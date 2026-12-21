@@ -98,6 +98,10 @@ namespace Vista
 
         #region Carga inicial
 
+        /// <summary>Cliente con el que arranca la primera venta (por ejemplo, el de una devolución). null = Consumidor Final.</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public int? ClienteInicial { get; set; }
+
         private async void FrmRealizarVenta_Load(object sender, EventArgs e)
         {
             ActualizarEncabezado();
@@ -108,7 +112,7 @@ namespace Vista
             {
                 UseWaitCursor = true;
                 panelCarga.Enabled = panelCierre.Enabled = panelEncabezado.Enabled = false;
-                await Task.WhenAll(CargarCatalogoAsync(), CargarClientesAsync(), CargarMetodosPagoAsync(), CargarCajaAsync());
+                await Task.WhenAll(CargarCatalogoAsync(), CargarClientesAsync(ClienteInicial), CargarMetodosPagoAsync(), CargarCajaAsync());
             }
             catch (Exception cancelada) when (ManejadorErrores.EsCancelacion(cancelada, cts.Token)) { }
             catch (Exception ex)

@@ -40,6 +40,10 @@ namespace Vista.ControlCaja
             lblMovimientos = new Label();
             lblReintegrosTitulo = new Label();
             lblReintegros = new Label();
+            lblDevolucionesTitulo = new Label();
+            lblDevoluciones = new Label();
+            lblOtrosMediosTitulo = new Label();
+            lblOtrosMedios = new Label();
             lblEsperadoTitulo = new Label();
             lblEsperado = new Label();
             lblContado = new Label();
@@ -150,11 +154,47 @@ namespace Vista.ControlCaja
             lblReintegros.TabIndex = 8;
             lblReintegros.TextAlign = ContentAlignment.MiddleRight;
             //
+            // lblDevolucionesTitulo
+            //
+            lblDevolucionesTitulo.AutoSize = true;
+            lblDevolucionesTitulo.Location = new Point(16, 348);
+            lblDevolucionesTitulo.Name = "lblDevolucionesTitulo";
+            lblDevolucionesTitulo.Size = new Size(190, 20);
+            lblDevolucionesTitulo.TabIndex = 30;
+            lblDevolucionesTitulo.Text = "Devoluciones en efectivo";
+            //
+            // lblDevoluciones
+            //
+            lblDevoluciones.Location = new Point(424, 348);
+            lblDevoluciones.Name = "lblDevoluciones";
+            lblDevoluciones.Size = new Size(200, 20);
+            lblDevoluciones.TabIndex = 31;
+            lblDevoluciones.TextAlign = ContentAlignment.MiddleRight;
+            //
+            // lblOtrosMediosTitulo
+            //
+            lblOtrosMediosTitulo.AutoSize = true;
+            lblOtrosMediosTitulo.Location = new Point(16, 348);
+            lblOtrosMediosTitulo.Name = "lblOtrosMediosTitulo";
+            lblOtrosMediosTitulo.Size = new Size(190, 20);
+            lblOtrosMediosTitulo.TabIndex = 32;
+            lblOtrosMediosTitulo.Text = "Devoluciones por otros medios (no salen de la caja)";
+            lblOtrosMediosTitulo.Visible = false;
+            //
+            // lblOtrosMedios
+            //
+            lblOtrosMedios.Location = new Point(424, 348);
+            lblOtrosMedios.Name = "lblOtrosMedios";
+            lblOtrosMedios.Size = new Size(200, 20);
+            lblOtrosMedios.TabIndex = 33;
+            lblOtrosMedios.TextAlign = ContentAlignment.MiddleRight;
+            lblOtrosMedios.Visible = false;
+            //
             // lblEsperadoTitulo
             //
             lblEsperadoTitulo.AutoSize = true;
             lblEsperadoTitulo.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            lblEsperadoTitulo.Location = new Point(16, 348);
+            lblEsperadoTitulo.Location = new Point(16, 374);
             lblEsperadoTitulo.Name = "lblEsperadoTitulo";
             lblEsperadoTitulo.Size = new Size(368, 20);
             lblEsperadoTitulo.TabIndex = 7;
@@ -163,7 +203,7 @@ namespace Vista.ControlCaja
             // lblEsperado
             //
             lblEsperado.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            lblEsperado.Location = new Point(424, 348);
+            lblEsperado.Location = new Point(424, 374);
             lblEsperado.Name = "lblEsperado";
             lblEsperado.Size = new Size(200, 20);
             lblEsperado.TabIndex = 8;
@@ -172,7 +212,7 @@ namespace Vista.ControlCaja
             // lblContado
             //
             lblContado.AutoSize = true;
-            lblContado.Location = new Point(16, 392);
+            lblContado.Location = new Point(16, 412);
             lblContado.Name = "lblContado";
             lblContado.Size = new Size(187, 20);
             lblContado.TabIndex = 9;
@@ -182,7 +222,7 @@ namespace Vista.ControlCaja
             //
             numContado.DecimalPlaces = 2;
             numContado.Font = new Font("Segoe UI", 12F);
-            numContado.Location = new Point(404, 384);
+            numContado.Location = new Point(404, 404);
             numContado.Maximum = new decimal(new int[] { 99999999, 0, 0, 0 });
             numContado.Name = "numContado";
             numContado.Size = new Size(220, 34);
@@ -193,7 +233,7 @@ namespace Vista.ControlCaja
             // lblDiferencia
             //
             lblDiferencia.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
-            lblDiferencia.Location = new Point(16, 428);
+            lblDiferencia.Location = new Point(16, 446);
             lblDiferencia.Name = "lblDiferencia";
             lblDiferencia.Size = new Size(608, 28);
             lblDiferencia.TabIndex = 10;
@@ -202,7 +242,7 @@ namespace Vista.ControlCaja
             // lblObservaciones
             //
             lblObservaciones.AutoSize = true;
-            lblObservaciones.Location = new Point(16, 466);
+            lblObservaciones.Location = new Point(16, 478);
             lblObservaciones.Name = "lblObservaciones";
             lblObservaciones.Size = new Size(330, 20);
             lblObservaciones.TabIndex = 11;
@@ -210,12 +250,12 @@ namespace Vista.ControlCaja
             //
             // txtObservaciones
             //
-            txtObservaciones.Location = new Point(16, 490);
+            txtObservaciones.Location = new Point(16, 502);
             txtObservaciones.MaxLength = 500;
             txtObservaciones.Multiline = true;
             txtObservaciones.Name = "txtObservaciones";
             txtObservaciones.ScrollBars = ScrollBars.Vertical;
-            txtObservaciones.Size = new Size(608, 84);
+            txtObservaciones.Size = new Size(608, 72);
             txtObservaciones.TabIndex = 1;
             //
             // btnActualizar
@@ -270,6 +310,10 @@ namespace Vista.ControlCaja
             Controls.Add(lblMovimientosTitulo);
             Controls.Add(lblReintegrosTitulo);
             Controls.Add(lblReintegros);
+            Controls.Add(lblDevolucionesTitulo);
+            Controls.Add(lblDevoluciones);
+            Controls.Add(lblOtrosMediosTitulo);
+            Controls.Add(lblOtrosMedios);
             Controls.Add(lblEsperadoTitulo);
             Controls.Add(lblTotalVentas);
             Controls.Add(lblTotalVentasTitulo);
@@ -305,6 +349,10 @@ namespace Vista.ControlCaja
         private Label lblMovimientos;
         private Label lblReintegrosTitulo;
         private Label lblReintegros;
+        private Label lblDevolucionesTitulo;
+        private Label lblDevoluciones;
+        private Label lblOtrosMediosTitulo;
+        private Label lblOtrosMedios;
         private Label lblEsperadoTitulo;
         private Label lblEsperado;
         private Label lblContado;

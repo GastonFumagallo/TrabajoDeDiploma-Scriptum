@@ -16,7 +16,7 @@ namespace Vista
     /// <summary>
     /// Panel de control y auditoría de ventas: filtros combinables (período, cliente/DNI, comprobante, estado,
     /// medio de pago) resueltos en SQL, métricas del período, paginación, detalle, reimpresión del comprobante,
-    /// exportación a CSV y anulación con reposición de stock.
+    /// exportación a CSV, devolución de libros y anulación con reposición de stock.
     ///
     /// Atajos: Enter o doble clic = ver detalle · F5 = refrescar · Ctrl+RePág/AvPág = cambiar de página.
     /// </summary>
@@ -53,9 +53,10 @@ namespace Vista
             btnCaja.Click += async (_, _) => await AbrirOCerrarCajaAsync();
             btnMovimientosCaja.Click += async (_, _) => await VerMovimientosCajaAsync();
             btnHistorialCajas.Click += (_, _) => { if (TopLevelControl is FrmMenu principal) principal.Navegar<ControlCaja.FrmHistorialCajas>(); };
-            btnVerDetalles.Click += (_, _) => VerDetalle();
+            btnVerDetalles.Click += async (_, _) => await VerDetalleAsync();
             btnVerTicket.Click += async (_, _) => await ReimprimirAsync();
             btnAnularVenta.Click += async (_, _) => await AnularAsync();
+            btnDevolver.Click += async (_, _) => await DevolverAsync();
             btnExportar.Click += async (_, _) => await ExportarAsync();
             btnSalir.Click += (_, _) => Salir();
             btnPaginaAnterior.Click += (_, _) => CambiarPagina(-1);
@@ -78,12 +79,17 @@ namespace Vista
             dgvVentas.DataSource = bsVentas;
             dgvVentas.DataBindingComplete += (_, _) =>
             {
-                Ocultar("VENDTO_ID", "Anulada", "MotivoAnulacion");
+                Ocultar("VENDTO_ID", "Anulada", "MotivoAnulacion", nameof(VentaDTO.TieneDevoluciones), nameof(VentaDTO.DevueltaCompleta));
                 Configurar("Comprobante", "Comprobante");
                 Configurar("Fecha", "Fecha", "dd/MM/yyyy HH:mm");
                 Configurar("MetodoPago", "Medio de pago");
                 Configurar("TotalVenta", "Total", "N2", DataGridViewContentAlignment.MiddleRight);
+                Configurar(nameof(VentaDTO.Devuelto), "Devuelto", "#,##0.00;-#,##0.00;''", DataGridViewContentAlignment.MiddleRight);
                 Configurar("Usuario", "Vendedor");
+                if (dgvVentas.Columns["TotalVenta"] is { } total && dgvVentas.Columns[nameof(VentaDTO.Devuelto)] is { } devuelto)
+                    devuelto.DisplayIndex = total.DisplayIndex + (devuelto.DisplayIndex > total.DisplayIndex ? 1 : 0);
+                Ancho(("Comprobante", 112), ("Fecha", 135), ("Cliente", 130), ("MetodoPago", 128), ("TotalVenta", 90),
+                    (nameof(VentaDTO.Devuelto), 90), ("Estado", 135), ("Usuario", 110));
             };
 
             // Las anuladas se ven tachadas y en gris para distinguirlas de un vistazo.
@@ -101,14 +107,16 @@ namespace Vista
                     e.ToolTipText = $"Anulada: {v.MotivoAnulacion}";
             };
 
+            // SelectionChanged puede llegar antes de que cambie la fila actual: con los dos, los botones no quedan atrasados.
             dgvVentas.SelectionChanged += (_, _) => ActualizarAcciones();
-            dgvVentas.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) VerDetalle(); };
-            dgvVentas.KeyDown += (_, e) =>
+            dgvVentas.CurrentCellChanged += (_, _) => ActualizarAcciones();
+            dgvVentas.CellDoubleClick += async (_, e) => { if (e.RowIndex >= 0) await VerDetalleAsync(); };
+            dgvVentas.KeyDown += async (_, e) =>
             {
                 if (e.KeyCode == Keys.Enter)
                 {
                     e.SuppressKeyPress = true;
-                    VerDetalle();
+                    await VerDetalleAsync();
                 }
             };
 
@@ -116,6 +124,11 @@ namespace Vista
             {
                 foreach (var c in columnas)
                     if (dgvVentas.Columns[c] is DataGridViewColumn col) col.Visible = false;
+            }
+            void Ancho(params (string Columna, float Peso)[] pesos)
+            {
+                foreach (var (columna, peso) in pesos)
+                    if (dgvVentas.Columns[columna] is DataGridViewColumn col) col.FillWeight = peso;
             }
             void Configurar(string columna, string encabezado, string? formato = null,
                 DataGridViewContentAlignment? alineacion = null)
@@ -129,7 +142,7 @@ namespace Vista
 
         private void ConfigurarFiltros()
         {
-            cbEstado.Items.AddRange(new object[] { "Todas", "Completadas", "Anuladas" });
+            cbEstado.Items.AddRange(new object[] { "Todas", "Completadas", "Anuladas", "Con devoluciones" });   // en el orden de EstadoVentaFiltro
             cbEstado.SelectedIndex = 0;
 
             // Por defecto, el mes en curso: las métricas tienen sentido sobre un período acotado.
@@ -189,6 +202,7 @@ namespace Vista
             btnRealizarVenta.Visible = PermisoService.Instancia.TienePermiso("RealizarVenta");
             btnVerDetalles.Visible = PermisoService.Instancia.TienePermiso("VerDetalles");
             btnAnularVenta.Visible = PermisoService.Instancia.TienePermiso("AnularVenta");
+            btnDevolver.Visible = PermisoService.Instancia.TienePermiso(DevolucionesService.Permiso);
             btnExportar.Visible = PermisoService.Instancia.TienePermiso("ExportarVentas");
             puedeAbrirCaja = PermisoService.Instancia.TienePermiso("AbrirCaja");
             puedeCerrarCaja = PermisoService.Instancia.TienePermiso("CerrarCaja");
@@ -363,7 +377,8 @@ namespace Vista
             bool hay = venta != null && !ocupado;
             btnVerDetalles.Enabled = hay;
             btnVerTicket.Enabled = hay;
-            btnAnularVenta.Enabled = hay && !venta!.Anulada;
+            btnAnularVenta.Enabled = hay && !venta!.Anulada && !venta.TieneDevoluciones;
+            btnDevolver.Enabled = hay && !venta!.Anulada && !venta.DevueltaCompleta;
             btnExportar.Enabled = !ocupado && bsVentas.Count > 0;
             btnPaginaAnterior.Enabled = !ocupado && paginaActual > 1;
             btnPaginaSiguiente.Enabled = !ocupado && paginaActual < totalPaginas;
@@ -373,7 +388,8 @@ namespace Vista
         /// Abre el punto de venta sólo si hay una caja abierta. Si no la hay, ofrece abrirla (si el usuario puede)
         /// o le avisa que la tiene que abrir un responsable. La venta igual se vuelve a validar en FacadeVentas.
         /// </summary>
-        private async Task NuevaVentaAsync()
+        /// <param name="clienteId">Cliente con el que arranca la venta; null = Consumidor Final.</param>
+        private async Task NuevaVentaAsync(int? clienteId = null)
         {
             if (!btnRealizarVenta.Visible) return;
 
@@ -393,7 +409,7 @@ namespace Vista
             }
 
             if (TopLevelControl is FrmMenu principal)
-                principal.Navegar<FrmRealizarVenta>();
+                principal.Navegar<FrmRealizarVenta>(f => f.ClienteInicial = clienteId);
         }
 
         // ── Caja ──────────────────────────────────────────────────────────────
@@ -477,7 +493,7 @@ namespace Vista
             await ActualizarCajaAsync();
         }
 
-        private void VerDetalle()
+        private async Task VerDetalleAsync()
         {
             if (!btnVerDetalles.Visible) return;
             if (VentaSeleccionada is not VentaDTO venta)
@@ -488,10 +504,13 @@ namespace Vista
 
             try
             {
-                using var detalles = new FrmDetalles();
-                detalles.Text = $"Detalle de {venta.Comprobante} — {venta.Cliente} — {venta.Estado}";
-                detalles.cargarDetalles(new Venta { VEN_ID = venta.VENDTO_ID });
-                detalles.ShowDialog(this);
+                bool huboCambios;
+                using (var detalles = new FrmDetalles(venta))
+                {
+                    detalles.ShowDialog(this);
+                    huboCambios = detalles.HuboCambios;
+                }
+                if (huboCambios && !IsDisposed) await CargarVentasAsync(venta.VENDTO_ID);
             }
             catch (Exception ex)
             {
@@ -620,6 +639,64 @@ namespace Vista
             }
         }
 
+        /// <summary>
+        /// Devolución de parte de la venta: si se puede, abre la pantalla; después informa cuánto devolver, ofrece el
+        /// comprobante y, para un cambio, una venta nueva al mismo cliente.
+        /// </summary>
+        private async Task DevolverAsync()
+        {
+            if (ocupado) return;
+            if (VentaSeleccionada is not VentaDTO venta)
+            {
+                AvisarSinSeleccion();
+                return;
+            }
+
+            DevolucionPreparadaDTO datos;
+            SetOcupado(true);
+            try
+            {
+                datos = await DevolucionesService.Instancia.PrepararAsync(venta.VENDTO_ID, ctsFormulario.Token);
+            }
+            catch (Exception ex) when (ManejadorErrores.EsCancelacion(ex, ctsFormulario.Token)) { return; }
+            catch (Exception ex)
+            {
+                MostrarError("No se pudo consultar la venta.", ex);
+                return;
+            }
+            finally
+            {
+                if (!IsDisposed) SetOcupado(false);
+            }
+            if (datos.Impedimento != null)
+            {
+                MessageBox.Show(this, datos.Impedimento, "No se puede devolver", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            ResultadoDevolucion? resultado;
+            using (var dialogo = new FrmDevolucion(datos))
+            {
+                dialogo.ShowDialog(this);
+                resultado = dialogo.Resultado;
+            }
+            if (IsDisposed) return;
+            await CargarVentasAsync(venta.VENDTO_ID);   // aunque se cancele: pudo cambiar desde otro puesto
+            if (resultado == null || IsDisposed) return;
+
+            string reintegro = resultado.Total == 0 ? "No hay dinero para devolver."
+                : resultado.EsEfectivo ? $"Devolvé {resultado.Total:C2} en efectivo: salen de la caja #{resultado.CajaId}."
+                : $"Devolvé {resultado.Total:C2} por {datos.MedioPago}: se hace por fuera del sistema.";
+            if (MessageBox.Show(this, $"La devolución {resultado.Comprobante} quedó registrada.\n\n{reintegro}\n\n¿Ver el comprobante para imprimirlo?",
+                    "Devolución registrada", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                await FrmDetalles.MostrarComprobanteAsync(this, resultado.DevolucionId);
+
+            if (!IsDisposed && btnRealizarVenta.Visible &&
+                MessageBox.Show(this, "¿Registrar una venta nueva para el mismo cliente?", "Cambio de libro",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+                await NuevaVentaAsync(datos.ClienteId);
+        }
+
         /// <summary>Exporta a CSV todas las ventas que cumplen el filtro actual (no sólo la página visible).</summary>
         private async Task ExportarAsync()
         {
@@ -644,7 +721,7 @@ namespace Vista
                 var todas = await ControladoraVentas.Instancia.BuscarVentasAsync(filtro, 1, null, ctsFormulario.Token);
 
                 var sb = new StringBuilder();
-                sb.AppendLine("Comprobante;Fecha;Cliente;Medio de pago;Total;Estado;Vendedor;Motivo anulación");
+                sb.AppendLine("Comprobante;Fecha;Cliente;Medio de pago;Total;Devuelto;Estado;Vendedor;Motivo anulación");
                 foreach (var v in todas.Ventas)
                 {
                     sb.AppendLine(string.Join(";",
@@ -653,12 +730,15 @@ namespace Vista
                         Csv(v.Cliente),
                         Csv(v.MetodoPago),
                         v.TotalVenta.ToString("0.00"),
+                        v.Devuelto.ToString("0.00"),
                         v.Estado,
                         Csv(v.Usuario),
                         Csv(v.MotivoAnulacion)));
                 }
                 var m = todas.Metricas;
                 sb.AppendLine();
+                sb.AppendLine($"Total vendido;{m.TotalVendido:0.00}");
+                sb.AppendLine($"Total devuelto;{m.TotalDevuelto:0.00}");
                 sb.AppendLine($"Total recaudado;{m.TotalRecaudado:0.00}");
                 sb.AppendLine($"Ventas completadas;{m.CantidadCompletadas}");
                 sb.AppendLine($"Ticket promedio;{m.TicketPromedio:0.00}");

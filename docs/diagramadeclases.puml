@@ -163,6 +163,8 @@ class TipoMovimientoStock <<constantes>> {
     +AltaInicial: string
     +Venta: string
     +AnulacionVenta: string
+    +Devolucion: string
+    +AnulacionDevolucion: string
     +RecepcionOrden: string
     +AjusteIngreso: string
     +AjusteEgreso: string
@@ -220,6 +222,54 @@ class DetalleVenta {
     +/DV_Subtotal: decimal
 }
 
+class Devolucion {
+    +DEV_ID: int
+    +VEN_ID: int
+    +DEV_Venta: Venta[1]
+    +CAJ_ID: int
+    +DEV_Caja: Caja[1]
+    +DEV_Fecha: DateTime
+    +DEV_Usuario: string
+    +DEV_Motivo: string
+    +DEV_Subtotal: decimal
+    +DEV_Total: decimal
+    +DEV_IVA: decimal
+    +DEV_Anulada: bool
+    +DEV_FechaAnulacion: DateTime
+    +DEV_MotivoAnulacion: string
+    +DEV_UsuarioAnulacion: string
+    +DEV_Detalles: List<DetalleDevolucion>
+    +DEV_Reintegros: List<ReintegroDevolucion>
+    --
+    +Preparar(ventaId: int): DevolucionPreparadaDTO
+    +Calcular(datos: DevolucionPreparadaDTO, items: List<ItemDevolucion>): CalculoDevolucion
+    +Registrar(solicitud: SolicitudDevolucion): ResultadoDevolucion
+    +Anular(devolucionId: int, motivo: string): void
+    +Listar(ventaId: int): List<DevolucionListadoDTO>
+    +GenerarTicket(devolucionId: int): TicketDevolucionDTO
+    +{static} FormatearComprobante(devolucionId: int): string
+}
+
+class DetalleDevolucion {
+    +DDV_ID: int
+    +DEV_ID: int
+    +DDV_Devolucion: Devolucion[1]
+    +DV_ID: int
+    +DDV_DetalleVenta: DetalleVenta[1]
+    +DDV_Cantidad: int
+    +DDV_Danados: int
+    +DDV_Importe: decimal
+}
+
+class ReintegroDevolucion {
+    +RDV_ID: int
+    +DEV_ID: int
+    +RDV_Devolucion: Devolucion[1]
+    +PAG_ID: int
+    +RDV_Pago: PagoVenta[1]
+    +RDV_Monto: decimal
+}
+
 class PagoVenta {
     +PAG_ID: int
     +VEN_ID: int
@@ -269,6 +319,7 @@ class Caja {
     +CAJ_CantidadVentas: int
     +CAJ_TotalVentas: decimal
     +CAJ_ReintegrosEfectivo: decimal
+    +CAJ_DevolucionesEfectivo: decimal
     +CAJ_IngresosEfectivo: decimal
     +CAJ_EgresosEfectivo: decimal
     +CAJ_EfectivoEsperado: decimal
@@ -413,8 +464,14 @@ Venta "0..*" -- "1" MetodoPago
 DetalleVenta "0..*" -- "1" Libro
 PagoVenta "0..*" -- "1" MetodoPago
 MetodoPago ..> TipoMedioPago
+Venta "1" -- "0..*" Devolucion
+Devolucion "1" *-- "1..*" DetalleDevolucion
+Devolucion "1" *-- "0..*" ReintegroDevolucion
+DetalleDevolucion "0..*" -- "1" DetalleVenta
+ReintegroDevolucion "0..*" -- "1" PagoVenta
 
 ' --- Caja ---
+Caja "1" -- "0..*" Devolucion
 Caja "0..1" o-- "0..*" Venta
 Caja "0..1" -- "0..*" Venta : reintegra
 Caja "1" *-- "0..*" CajaTotalMedio

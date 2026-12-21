@@ -238,6 +238,7 @@ los medios de pago y la caja, y conserva el carrito con los precios actualizados
    (`MovimientosCajaService`), que suman y restan en el mismo arqueo. El ingreso a la caja se deriva de las ventas no anuladas
    asociadas a ella y de sus `PagoVenta`, que se totalizan por medio de pago al hacer el arqueo. Al anular
    una venta en efectivo de otra caja, el dinero sale de la caja abierta: queda en `CAJ_ReintegroID` y se resta
-   del efectivo esperado.
+   del efectivo esperado. Las devoluciones en efectivo (CU-02) también se restan, en la caja abierta al registrarlas:
+   `Esperado = Inicial + Ventas en efectivo + Ingresos − Egresos − Reintegros − Devoluciones en efectivo`.
 3. **La estrategia de cobro se elige por el tipo del medio de pago** (clases `…Strategy`), y el porcentaje de
    ajuste es un dato del medio. El nombre es solo una etiqueta.

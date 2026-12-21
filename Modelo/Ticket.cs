@@ -25,7 +25,35 @@ namespace Modelo
         public string? MotivoAnulacion { get; set; }
 
         public List<DetalleTicketDTO> Detalles { get; set; } = new();
+        /// <summary>Devoluciones vigentes de la venta.</summary>
+        public List<DevolucionTicketDTO> Devoluciones { get; set; } = new();
     }
+
+    /// <summary>Una devolución al pie del ticket de la venta.</summary>
+    public sealed record DevolucionTicketDTO(string Comprobante, DateTime Fecha, decimal Total);
+
+    /// <summary>Comprobante de una devolución.</summary>
+    public class TicketDevolucionDTO
+    {
+        public string Comprobante { get; set; } = "";
+        public string ComprobanteVenta { get; set; } = "";
+        public DateTime Fecha { get; set; }
+        public string Cliente { get; set; } = "";
+        public string MedioPago { get; set; } = "";
+        public string Usuario { get; set; } = "";
+        public string Motivo { get; set; } = "";
+        public bool Anulada { get; set; }
+        public DateTime? FechaAnulacion { get; set; }
+        public string? MotivoAnulacion { get; set; }
+        public List<DetalleTicketDTO> Detalles { get; set; } = new();
+        /// <summary>Lo devuelto a precio de lista.</summary>
+        public decimal Subtotal { get; set; }
+        /// <summary>Parte de los descuentos y recargos de la venta que corresponde a lo devuelto.</summary>
+        public decimal Ajuste { get; set; }
+        public decimal IVA { get; set; }
+        public decimal Total { get; set; }
+    }
+
     public class DetalleTicketDTO
     {
         public string Libro { get; set; }

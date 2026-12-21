@@ -77,7 +77,8 @@ namespace Vista
         /// Muestra la sección <typeparamref name="T"/> en el panel central. Si ya está abierta no la recrea.
         /// Devuelve false si no hay permiso, si la sección actual canceló su cierre o si la nueva no pudo crearse.
         /// </summary>
-        public bool Navegar<T>() where T : Form, new()
+        /// <param name="preparar">Datos iniciales de la sección; se aplica al crearla, antes de mostrarla.</param>
+        public bool Navegar<T>(Action<T>? preparar = null) where T : Form, new()
         {
             if (seccionActual is T abierta)
             {
@@ -106,6 +107,7 @@ namespace Vista
                     FormBorderStyle = FormBorderStyle.None,
                     Dock = DockStyle.Fill
                 };
+                preparar?.Invoke(formulario);
                 panelForm.Controls.Add(formulario);
                 // Se tematiza ya emparentado y antes de mostrarse: así no se repinta después en Application.Idle.
                 ScriptumTheme.ApplyToForm(formulario);

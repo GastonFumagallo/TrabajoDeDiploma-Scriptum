@@ -57,6 +57,62 @@ namespace Pruebas.Integracion
             }
         }
 
+        [Fact(DisplayName = "Devoluciones: el permiso lo recibe quien ya anulaba ventas, y las cajas y ventas anteriores no cambian")]
+        public async Task Devoluciones_PermisoYDatosAnteriores()
+        {
+            await using var db = await BaseVaciaAsync();
+            try
+            {
+                var migrador = db.GetService<IMigrator>();
+                await migrador.MigrateAsync("20261221210345_MovimientosDeCaja");
+                await db.Database.ExecuteSqlRawAsync(@"
+                    DELETE FROM Grupos WHERE GRU_Nombre IN (N'Administrador', N'Mostrador', N'Depósito');
+                    DECLARE @estado int = (SELECT TOP 1 EST_GRU_ID FROM Estados_Grupos WHERE EST_GRU_Nombre = N'Activo');
+                    INSERT INTO Grupos (GRU_Nombre, GRU_Descripcion, EST_GRU_ID)
+                    VALUES (N'Administrador', N'', @estado), (N'Mostrador', N'', @estado), (N'Depósito', N'', @estado);
+                    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+                    SELECT a.ACC_ID, g.GRU_ID FROM Acciones a CROSS JOIN Grupos g
+                    WHERE a.ACC_Nombre = N'AnularVenta' AND g.GRU_Nombre = N'Mostrador';");
+
+                db.Personas.Add(new Modelo.Seguridad.Persona { PER_Nombre = "x", PER_Mail = "", PER_Telefono = "" });
+                await db.SaveChangesAsync();
+                await db.Database.ExecuteSqlRawAsync(@"
+                    DECLARE @persona int = (SELECT MAX(PER_ID) FROM Personas);
+                    INSERT INTO Clientes (PER_ID, CLI_Activo, CLI_ConsumidorFinal) VALUES (@persona, 1, 0);
+                    DECLARE @cliente int = SCOPE_IDENTITY();
+                    INSERT INTO MetodosPago (MP_Nombre, MP_Estado, MP_Tipo, MP_PorcentajeAjuste) VALUES (N'Efectivo', 1, 1, 0);
+                    DECLARE @medio int = SCOPE_IDENTITY();
+                    DECLARE @usuario int = (SELECT TOP 1 USU_ID FROM Usuarios);
+                    IF @usuario IS NULL
+                    BEGIN
+                        INSERT INTO Usuarios (USU_Nombre, USU_Clave, USU_Mail, PER_ID) VALUES (N'x', N'x', N'x@x', @persona);
+                        SET @usuario = SCOPE_IDENTITY();
+                    END
+                    INSERT INTO Cajas (CAJ_Estado, CAJ_FechaApertura, CAJ_UsuarioAperturaId, CAJ_MontoInicial, CAJ_FechaCierre,
+                                       CAJ_UsuarioCierreId, CAJ_EfectivoEsperado, CAJ_EfectivoContado, CAJ_Diferencia)
+                    VALUES (1, '20261201', @usuario, 100, '20261202', @usuario, 1100, 1100, 0);
+                    INSERT INTO Ventas (VEN_Fecha, CLI_ID, MP_ID, CAJ_ID, VEN_Subtotal, VEN_PorcentajeDescuento, VEN_Descuento,
+                                        VEN_AjusteMedioPago, VEN_IVA, VEN_Total, VEN_Anulada)
+                    VALUES ('20261201', @cliente, @medio, SCOPE_IDENTITY(), 1000, 0, 0, 0, 0, 1000, 0);");
+
+                await migrador.MigrateAsync();
+
+                var grupos = await db.Grupos.Where(g => g.Acciones.Any(a => a.ACC_Nombre == "RegistrarDevolucion"))
+                    .Select(g => g.GRU_Nombre).OrderBy(n => n).ToListAsync();
+                Assert.Equal(new[] { "Administrador", "Mostrador" }, grupos);
+
+                var caja = await db.Cajas.AsNoTracking().SingleAsync();
+                Assert.Equal((1_100m, 1_100m, (decimal?)null), (caja.CAJ_EfectivoEsperado, caja.CAJ_EfectivoContado, caja.CAJ_DevolucionesEfectivo));
+                var venta = await db.Ventas.AsNoTracking().SingleAsync();
+                Assert.Equal((1_000m, 1_000m, false), (venta.VEN_Subtotal, venta.VEN_Total, venta.VEN_Anulada));
+                Assert.False(await db.Devoluciones.AnyAsync());
+            }
+            finally
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+
         [Fact(DisplayName = "La migración conserva los ajustes que cobraba cada medio de pago")]
         public async Task ConservaLosAjustesActuales()
         {

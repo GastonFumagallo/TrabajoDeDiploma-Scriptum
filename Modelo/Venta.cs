@@ -59,6 +59,7 @@ namespace Modelo
 
         public ICollection<DetalleVenta> VEN_Detalles { get; set; } = new List<DetalleVenta>();
         public ICollection<PagoVenta> VEN_Pagos { get; set; } = new List<PagoVenta>();
+        public ICollection<Devolucion> VEN_Devoluciones { get; set; } = new List<Devolucion>();
 
         /// <summary>Número de comprobante visible (TK-000123).</summary>
         public static string FormatearComprobante(int ventaId) => $"TK-{ventaId:D6}";
@@ -82,13 +83,22 @@ namespace Modelo
         public string Cliente { get; set; }
         public string MetodoPago { get; set; }
         public decimal TotalVenta { get; set; }
-        public string Estado { get; set; } = "Completada";
+        public string Estado => Anulada ? "Anulada"
+            : DevueltaCompleta ? "Devuelta"
+            : TieneDevoluciones ? "Devolución parcial"
+            : "Completada";
         public string? Usuario { get; set; }
         public bool Anulada { get; set; }
+        /// <summary>Lo reintegrado en devoluciones vigentes, sin importar cuándo se hicieron.</summary>
+        public decimal Devuelto { get; set; }
+        public bool TieneDevoluciones { get; set; }
+        /// <summary>Se devolvieron todas las unidades vendidas.</summary>
+        public bool DevueltaCompleta { get; set; }
         public string? MotivoAnulacion { get; set; }
     }
 
-    public enum EstadoVentaFiltro { Todas, Completadas, Anuladas }
+    /// <summary>"Completadas" incluye todas las no anuladas, también las que tienen devoluciones.</summary>
+    public enum EstadoVentaFiltro { Todas, Completadas, Anuladas, ConDevoluciones }
 
     /// <summary>Criterios de búsqueda del listado de ventas. Todos opcionales y combinables.</summary>
     public class FiltroVentas
@@ -108,8 +118,11 @@ namespace Modelo
     {
         public int CantidadCompletadas { get; set; }
         public int CantidadAnuladas { get; set; }
-        public decimal TotalRecaudado { get; set; }
-        public decimal TicketPromedio => CantidadCompletadas == 0 ? 0 : Math.Round(TotalRecaudado / CantidadCompletadas, 2);
+        public decimal TotalVendido { get; set; }
+        /// <summary>Devoluciones hechas en el período, aunque la venta sea anterior.</summary>
+        public decimal TotalDevuelto { get; set; }
+        public decimal TotalRecaudado => TotalVendido - TotalDevuelto;
+        public decimal TicketPromedio => CantidadCompletadas == 0 ? 0 : Math.Round(TotalVendido / CantidadCompletadas, 2);
     }
 
     public class PaginaVentas

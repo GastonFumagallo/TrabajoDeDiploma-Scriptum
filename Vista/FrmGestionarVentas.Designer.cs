@@ -32,6 +32,7 @@ namespace Vista
             btnRealizarVenta = new Button();
             btnVerDetalles = new Button();
             btnVerTicket = new Button();
+            btnDevolver = new Button();
             btnAnularVenta = new Button();
             btnExportar = new Button();
             btnCaja = new Button();
@@ -79,88 +80,99 @@ namespace Vista
             panelAcciones.Controls.Add(btnRealizarVenta);
             panelAcciones.Controls.Add(btnVerDetalles);
             panelAcciones.Controls.Add(btnVerTicket);
+            panelAcciones.Controls.Add(btnDevolver);
             panelAcciones.Controls.Add(btnAnularVenta);
             panelAcciones.Controls.Add(btnExportar);
             panelAcciones.Controls.Add(btnCaja);
+            panelAcciones.Controls.Add(btnMovimientosCaja);
             panelAcciones.Controls.Add(btnHistorialCajas);
             panelAcciones.Controls.Add(lblCaja);
             panelAcciones.Controls.Add(btnSalir);
             panelAcciones.Dock = DockStyle.Top;
             panelAcciones.Location = new Point(0, 0);
             panelAcciones.Name = "panelAcciones";
-            panelAcciones.Size = new Size(1427, 80);
+            panelAcciones.Size = new Size(1427, 90);
             panelAcciones.TabIndex = 0;
             //
             // btnRealizarVenta
             //
-            btnRealizarVenta.Location = new Point(12, 6);
+            btnRealizarVenta.Location = new Point(12, 4);
             btnRealizarVenta.Name = "btnRealizarVenta";
-            btnRealizarVenta.Size = new Size(120, 68);
+            btnRealizarVenta.Size = new Size(106, 38);
             btnRealizarVenta.TabIndex = 0;
             btnRealizarVenta.Text = "Nueva venta";
             btnRealizarVenta.UseVisualStyleBackColor = true;
             //
             // btnVerDetalles
             //
-            btnVerDetalles.Location = new Point(138, 6);
+            btnVerDetalles.Location = new Point(122, 4);
             btnVerDetalles.Name = "btnVerDetalles";
-            btnVerDetalles.Size = new Size(120, 68);
+            btnVerDetalles.Size = new Size(106, 38);
             btnVerDetalles.TabIndex = 1;
             btnVerDetalles.Text = "Ver detalle";
             btnVerDetalles.UseVisualStyleBackColor = true;
             //
             // btnVerTicket
             //
-            btnVerTicket.Location = new Point(264, 6);
+            btnVerTicket.Location = new Point(232, 4);
             btnVerTicket.Name = "btnVerTicket";
-            btnVerTicket.Size = new Size(120, 68);
+            btnVerTicket.Size = new Size(106, 38);
             btnVerTicket.TabIndex = 2;
             btnVerTicket.Text = "Reimprimir comprobante";
             btnVerTicket.UseVisualStyleBackColor = true;
             //
+            // btnDevolver
+            //
+            btnDevolver.Location = new Point(342, 4);
+            btnDevolver.Name = "btnDevolver";
+            btnDevolver.Size = new Size(106, 38);
+            btnDevolver.TabIndex = 3;
+            btnDevolver.Tag = "Neutro";
+            btnDevolver.Text = "Devolver libros";
+            btnDevolver.UseVisualStyleBackColor = true;
+            //
             // btnAnularVenta
             //
-            btnAnularVenta.Location = new Point(390, 6);
+            btnAnularVenta.Location = new Point(452, 4);
             btnAnularVenta.Name = "btnAnularVenta";
-            btnAnularVenta.Size = new Size(120, 68);
+            btnAnularVenta.Size = new Size(106, 38);
             btnAnularVenta.TabIndex = 3;
             btnAnularVenta.Text = "Anular venta";
             btnAnularVenta.UseVisualStyleBackColor = true;
             //
             // btnExportar
             //
-            btnExportar.Location = new Point(516, 6);
+            btnExportar.Location = new Point(562, 4);
             btnExportar.Name = "btnExportar";
-            btnExportar.Size = new Size(120, 68);
+            btnExportar.Size = new Size(106, 38);
             btnExportar.TabIndex = 4;
             btnExportar.Text = "Exportar listado";
             btnExportar.UseVisualStyleBackColor = true;
             //
             // btnCaja
             //
-            btnCaja.Location = new Point(660, 6);
+            btnCaja.Location = new Point(12, 46);
             btnCaja.Name = "btnCaja";
-            btnCaja.Size = new Size(120, 68);
+            btnCaja.Size = new Size(106, 38);
             btnCaja.TabIndex = 5;
             btnCaja.Text = "Abrir caja";
             btnCaja.UseVisualStyleBackColor = true;
             //
             // btnHistorialCajas
             //
-            btnHistorialCajas.Location = new Point(786, 6);
+            btnHistorialCajas.Location = new Point(232, 46);
             btnHistorialCajas.Name = "btnHistorialCajas";
-            btnHistorialCajas.Size = new Size(120, 68);
+            btnHistorialCajas.Size = new Size(106, 38);
             btnHistorialCajas.TabIndex = 6;
             btnHistorialCajas.Text = "Historial de cajas";
             btnHistorialCajas.UseVisualStyleBackColor = true;
             //
             // btnMovimientosCaja
             //
-            btnMovimientosCaja.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnMovimientosCaja.Enabled = false;
-            btnMovimientosCaja.Location = new Point(1295, 2);
+            btnMovimientosCaja.Location = new Point(122, 46);
             btnMovimientosCaja.Name = "btnMovimientosCaja";
-            btnMovimientosCaja.Size = new Size(120, 68);
+            btnMovimientosCaja.Size = new Size(106, 38);
             btnMovimientosCaja.TabIndex = 7;
             btnMovimientosCaja.Text = "Movimientos de caja";
             btnMovimientosCaja.UseVisualStyleBackColor = true;
@@ -168,9 +180,9 @@ namespace Vista
             // lblCaja
             //
             lblCaja.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            lblCaja.Location = new Point(912, 6);
+            lblCaja.Location = new Point(346, 44);
             lblCaja.Name = "lblCaja";
-            lblCaja.Size = new Size(373, 68);
+            lblCaja.Size = new Size(940, 42);
             lblCaja.TabIndex = 6;
             lblCaja.Tag = "BLANCO";
             lblCaja.TextAlign = ContentAlignment.MiddleLeft;
@@ -178,9 +190,9 @@ namespace Vista
             // btnSalir
             //
             btnSalir.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnSalir.Location = new Point(1295, 6);
+            btnSalir.Location = new Point(1295, 46);
             btnSalir.Name = "btnSalir";
-            btnSalir.Size = new Size(120, 68);
+            btnSalir.Size = new Size(120, 38);
             btnSalir.TabIndex = 5;
             btnSalir.Text = "Salir";
             btnSalir.UseVisualStyleBackColor = true;
@@ -200,7 +212,7 @@ namespace Vista
             panelFiltros.Controls.Add(cbMetodoPago);
             panelFiltros.Controls.Add(btnBorrarFiltros);
             panelFiltros.Dock = DockStyle.Top;
-            panelFiltros.Location = new Point(0, 80);
+            panelFiltros.Location = new Point(0, 90);
             panelFiltros.Name = "panelFiltros";
             panelFiltros.Size = new Size(1427, 76);
             panelFiltros.TabIndex = 1;
@@ -314,7 +326,6 @@ namespace Vista
             //
             // panelMetricas
             //
-            panelMetricas.Controls.Add(btnMovimientosCaja);
             panelMetricas.Controls.Add(lblRecaudadoTitulo);
             panelMetricas.Controls.Add(lblRecaudado);
             panelMetricas.Controls.Add(lblCantidadTitulo);
@@ -324,7 +335,7 @@ namespace Vista
             panelMetricas.Controls.Add(lblAnuladasTitulo);
             panelMetricas.Controls.Add(lblAnuladas);
             panelMetricas.Dock = DockStyle.Top;
-            panelMetricas.Location = new Point(0, 156);
+            panelMetricas.Location = new Point(0, 166);
             panelMetricas.Name = "panelMetricas";
             panelMetricas.Size = new Size(1427, 72);
             panelMetricas.TabIndex = 2;
@@ -512,6 +523,7 @@ namespace Vista
         private Button btnRealizarVenta;
         private Button btnVerDetalles;
         private Button btnVerTicket;
+        private Button btnDevolver;
         private Button btnAnularVenta;
         private Button btnExportar;
         private Button btnCaja;
