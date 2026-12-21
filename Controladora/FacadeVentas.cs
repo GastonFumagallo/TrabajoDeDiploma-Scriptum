@@ -244,7 +244,53 @@ namespace Controladora
         #region Anular venta
 
         /// <summary>
+        /// Qué pasaría al anular la venta, para avisarlo antes de confirmar. No bloquea nada:
+        /// <see cref="AnularVentaAsync"/> vuelve a evaluarlo con la caja bloqueada.
+        /// </summary>
+        public async Task<VistaPreviaAnulacion> PrevisualizarAnulacionAsync(int ventaId, CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir("AnularVenta");
+            await using var db = new Libreria();
+            var abierta = await db.Cajas.AsNoTracking().FirstOrDefaultAsync(c => c.CAJ_Estado == EstadoCaja.Abierta, ct);
+            return await EvaluarAnulacionAsync(db, ventaId, abierta, ct);
+        }
+
+        /// <summary>
+        /// Regla del reintegro. Si la venta es de la caja abierta, sale de su arqueo y no hay reintegro. Si es de otra
+        /// caja (o anterior al control de caja), el efectivo cobrado sale de la abierta. En los dos casos la caja
+        /// abierta tiene que tener ese efectivo.
+        /// </summary>
+        private static async Task<VistaPreviaAnulacion> EvaluarAnulacionAsync(Libreria db, int ventaId, Caja? abierta, CancellationToken ct)
+        {
+            static VistaPreviaAnulacion Impedir(string motivo) => new(0m, null, motivo);
+
+            var venta = await db.Ventas.AsNoTracking()
+                .Where(v => v.VEN_ID == ventaId)
+                .Select(v => new
+                {
+                    v.VEN_Anulada,
+                    v.CAJ_ID,
+                    Efectivo = v.VEN_Pagos.Where(p => p.PAG_MetodoPago.MP_Tipo == TipoMedioPago.Efectivo).Sum(p => p.PAG_Monto),
+                })
+                .FirstOrDefaultAsync(ct);
+            if (venta == null) return Impedir("La venta no existe.");
+            if (venta.VEN_Anulada) return Impedir("La venta ya estaba anulada.");
+            if (venta.Efectivo <= 0) return new VistaPreviaAnulacion(0m, null, null);
+
+            if (abierta == null)
+                return Impedir("Para devolver el efectivo de esta venta hace falta una caja abierta.");
+            if (await Controladora.CajaService.EfectivoDisponibleAsync(db, abierta, ct) < venta.Efectivo)
+                return Impedir($"La caja abierta no tiene efectivo suficiente para reintegrar {venta.Efectivo:C2}.");
+
+            return venta.CAJ_ID == abierta.CAJ_ID
+                ? new VistaPreviaAnulacion(0m, null, null)
+                : new VistaPreviaAnulacion(venta.Efectivo, abierta.CAJ_ID, null);
+        }
+
+        /// <summary>
         /// Anula una venta (baja lógica) y devuelve al stock las unidades vendidas, todo en una transacción.
+        /// Si se cobró en efectivo en otra caja, el dinero sale de la caja abierta (<see cref="Venta.CAJ_ReintegroID"/>)
+        /// y el arqueo ya cerrado no cambia.
         /// La venta no se borra: queda en el historial con fecha, motivo y usuario de la anulación (auditoría).
         /// </summary>
         public async Task<ResultadoVenta> AnularVentaAsync(int ventaId, string motivo, CancellationToken ct = default)
@@ -263,12 +309,20 @@ namespace Controladora
 
             try
             {
+                // Mismo orden de bloqueo que la venta: caja, venta, libros. Con la caja bloqueada no se puede cerrar ni
+                // gastar su efectivo en otra anulación hasta terminar esta.
+                var abierta = await Controladora.CajaService.BloquearCajaAbiertaAsync(db, ct);
+                var evaluacion = await EvaluarAnulacionAsync(db, ventaId, abierta, ct);
+                if (evaluacion.Impedimento != null)
+                    return await FallarAsync(tx, evaluacion.Impedimento);
+
                 // UPDATE condicional: si dos usuarios anulan la misma venta a la vez, sólo uno afecta la fila,
                 // y por lo tanto el stock se repone una única vez.
                 int filas = await db.Ventas
                     .Where(v => v.VEN_ID == ventaId && !v.VEN_Anulada)
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(v => v.VEN_Anulada, true)
+                        .SetProperty(v => v.CAJ_ReintegroID, evaluacion.CajaId)
                         .SetProperty(v => v.VEN_FechaAnulacion, DateTime.Now)
                         .SetProperty(v => v.VEN_MotivoAnulacion, motivo)
                         .SetProperty(v => v.VEN_UsuarioAnulacion, usuario), ct);

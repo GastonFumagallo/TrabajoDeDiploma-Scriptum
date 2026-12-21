@@ -40,7 +40,8 @@ namespace Controladora
     /// <item>No se vende sin caja abierta: <see cref="FacadeVentas"/> bloquea la fila de la caja dentro de la misma
     /// transacción de la venta (<see cref="BloquearCajaAbiertaAsync"/>) y el cierre bloquea la misma fila antes de
     /// totalizar. Así ninguna venta queda afuera del arqueo ni entra en una caja ya cerrada.</item>
-    /// <item>El arqueo cuenta las ventas no anuladas; efectivo esperado = monto inicial + ventas en efectivo.</item>
+    /// <item>El arqueo cuenta las ventas no anuladas; efectivo esperado = monto inicial + ventas en efectivo −
+    /// reintegros en efectivo de ventas de otras cajas anuladas durante esta.</item>
     /// <item>Permisos exigidos en esta capa: <c>AbrirCaja</c> y <c>CerrarCaja</c>.</item>
     /// </list>
     /// </summary>
@@ -117,7 +118,7 @@ namespace Controladora
                 .FirstOrDefaultAsync(ct)
                 ?? throw new ReglaNegocioException("La caja ya no existe.");
 
-            var (totales, cantidad) = await TotalizarAsync(db, cajaId, ct);
+            var (totales, cantidad, reintegros, cantidadReintegros) = await TotalizarAsync(db, cajaId, ct);
             return new ArqueoCajaDTO
             {
                 CajaId = caja.CAJ_ID,
@@ -127,6 +128,8 @@ namespace Controladora
                 TotalesPorMedio = totales,
                 CantidadVentas = cantidad,
                 TotalVentas = totales.Sum(t => t.Total),
+                ReintegrosEfectivo = reintegros,
+                CantidadReintegros = cantidadReintegros,
             };
         }
 
@@ -157,8 +160,8 @@ namespace Controladora
             if (caja.CAJ_Estado == EstadoCaja.Cerrada)
                 throw new ReglaNegocioException($"La caja #{cajaId} ya fue cerrada{(caja.CAJ_FechaCierre is DateTime f ? $" el {f:dd/MM HH:mm}" : "")}.");
 
-            var (totales, cantidad) = await TotalizarAsync(db, cajaId, ct);
-            var esperado = caja.CAJ_MontoInicial + totales.Where(t => t.EsEfectivo).Sum(t => t.Total);
+            var (totales, cantidad, reintegros, cantidadReintegros) = await TotalizarAsync(db, cajaId, ct);
+            var esperado = caja.CAJ_MontoInicial + totales.Where(t => t.EsEfectivo).Sum(t => t.Total) - reintegros;
             var diferencia = efectivoContado - esperado;
 
             // Un sobrante o faltante tiene que quedar explicado.
@@ -172,6 +175,7 @@ namespace Controladora
             caja.CAJ_UsuarioCierreId = usuarioId;
             caja.CAJ_CantidadVentas = cantidad;
             caja.CAJ_TotalVentas = totales.Sum(t => t.Total);
+            caja.CAJ_ReintegrosEfectivo = reintegros;
             caja.CAJ_EfectivoEsperado = esperado;
             caja.CAJ_EfectivoContado = efectivoContado;
             caja.CAJ_Diferencia = diferencia;
@@ -204,6 +208,8 @@ namespace Controladora
                 TotalesPorMedio = totales,
                 CantidadVentas = cantidad,
                 TotalVentas = totales.Sum(t => t.Total),
+                ReintegrosEfectivo = reintegros,
+                CantidadReintegros = cantidadReintegros,
                 FechaCierre = ahora,
                 Contado = efectivoContado,
             };
@@ -247,6 +253,7 @@ namespace Controladora
             MontoInicial = c.CAJ_MontoInicial,
             CantidadVentas = c.CAJ_CantidadVentas ?? 0,
             TotalVentas = c.CAJ_TotalVentas ?? 0m,
+            ReintegrosEfectivo = c.CAJ_ReintegrosEfectivo ?? 0m,
             EfectivoEsperado = c.CAJ_EfectivoEsperado ?? 0m,
             EfectivoContado = c.CAJ_EfectivoContado ?? 0m,
             Diferencia = c.CAJ_Diferencia ?? 0m,
@@ -348,8 +355,22 @@ namespace Controladora
         public const string MensajeSinCajaAbierta =
             "No hay una caja abierta. Abrí la caja desde Ventas antes de registrar ventas.";
 
-        /// <summary>Ventas no anuladas de la caja, agrupadas por medio de pago (un único pago por venta).</summary>
-        private static async Task<(List<TotalMedioCajaDTO> Totales, int Cantidad)> TotalizarAsync(Libreria db, int cajaId, CancellationToken ct)
+        /// <summary>
+        /// Para <see cref="FacadeVentas"/>: el efectivo que tiene que haber ahora en la caja. Si la caja está
+        /// bloqueada, el saldo no cambia hasta el fin de la transacción.
+        /// </summary>
+        internal static async Task<decimal> EfectivoDisponibleAsync(Libreria db, Caja caja, CancellationToken ct)
+        {
+            var (totales, _, reintegros, _) = await TotalizarAsync(db, caja.CAJ_ID, ct);
+            return caja.CAJ_MontoInicial + totales.Where(t => t.EsEfectivo).Sum(t => t.Total) - reintegros;
+        }
+
+        /// <summary>
+        /// Ventas no anuladas de la caja, agrupadas por medio de pago (un único pago por venta), y efectivo que salió
+        /// de ella por anular ventas de otras cajas.
+        /// </summary>
+        private static async Task<(List<TotalMedioCajaDTO> Totales, int Cantidad, decimal Reintegros, int CantidadReintegros)>
+            TotalizarAsync(Libreria db, int cajaId, CancellationToken ct)
         {
             var filas = await db.PagosVenta.AsNoTracking()
                 .Where(p => p.PAG_Venta.CAJ_ID == cajaId && !p.PAG_Venta.VEN_Anulada)
@@ -362,7 +383,12 @@ namespace Controladora
                 .Select(f => new TotalMedioCajaDTO(f.MP_ID, f.Medio, f.Tipo == TipoMedioPago.Efectivo, f.Cantidad, f.Total))
                 .OrderByDescending(t => t.EsEfectivo).ThenBy(t => t.MedioPago)
                 .ToList();
-            return (totales, cantidad);
+
+            var reintegros = await db.PagosVenta.AsNoTracking()
+                .Where(p => p.PAG_Venta.CAJ_ReintegroID == cajaId && p.PAG_MetodoPago.MP_Tipo == TipoMedioPago.Efectivo)
+                .Select(p => new { p.VEN_ID, p.PAG_Monto })
+                .ToListAsync(ct);
+            return (totales, cantidad, reintegros.Sum(r => r.PAG_Monto), reintegros.Select(r => r.VEN_ID).Distinct().Count());
         }
 
         private static int UsuarioLogueadoId() =>

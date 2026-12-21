@@ -55,4 +55,10 @@ namespace Modelo
         public static ResultadoVenta Error(string mensaje) =>
             new() { Exito = false, Mensaje = mensaje };
     }
+
+    /// <summary>
+    /// Qué pasaría al anular una venta: cuánto efectivo hay que devolver y de qué caja sale (0 y null si no hay
+    /// reintegro), o el motivo por el que no se puede.
+    /// </summary>
+    public sealed record VistaPreviaAnulacion(decimal EfectivoAReintegrar, int? CajaId, string? Impedimento);
 }
