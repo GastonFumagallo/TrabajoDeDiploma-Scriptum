@@ -59,6 +59,7 @@ namespace Modelo
 
         public ICollection<DetalleVenta> VEN_Detalles { get; set; } = new List<DetalleVenta>();
         public ICollection<PagoVenta> VEN_Pagos { get; set; } = new List<PagoVenta>();
+        public ICollection<Devolucion> VEN_Devoluciones { get; set; } = new List<Devolucion>();
 
         /// <summary>Número de comprobante visible (TK-000123).</summary>
         public static string FormatearComprobante(int ventaId) => $"TK-{ventaId:D6}";

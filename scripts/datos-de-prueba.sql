@@ -58,6 +58,10 @@ BEGIN TRY
        1. Limpieza de tablas de negocio (de hijas a padres)
        --------------------------------------------------------------------------------------- */
     DELETE FROM CajaTotalesMedio;
+    DELETE FROM MovimientosCaja;
+    DELETE FROM ReintegrosDevolucion;
+    DELETE FROM DetallesDevolucion;
+    DELETE FROM Devoluciones;
     DELETE FROM PagosVenta;
     DELETE FROM DetallesVenta;
     DELETE FROM Ventas;

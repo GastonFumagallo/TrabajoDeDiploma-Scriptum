@@ -131,6 +131,9 @@ namespace Modelo.Migrations
                     b.Property<int?>("CAJ_CantidadVentas")
                         .HasColumnType("int");
 
+                    b.Property<decimal?>("CAJ_DevolucionesEfectivo")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<decimal?>("CAJ_Diferencia")
                         .HasColumnType("decimal(18,2)");
 
@@ -287,6 +290,41 @@ namespace Modelo.Migrations
                     b.ToTable("Clientes");
                 });
 
+            modelBuilder.Entity("Modelo.DetalleDevolucion", b =>
+                {
+                    b.Property<int>("DDV_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("DDV_ID"));
+
+                    b.Property<int>("DDV_Cantidad")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DDV_Danados")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("DDV_Importe")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("DEV_ID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DV_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("DDV_ID");
+
+                    b.HasIndex("DEV_ID");
+
+                    b.HasIndex("DV_ID");
+
+                    b.ToTable("DetallesDevolucion", t =>
+                        {
+                            t.HasCheckConstraint("CK_DetallesDevolucion_Cantidad", "[DDV_Cantidad] > 0 AND [DDV_Danados] BETWEEN 0 AND [DDV_Cantidad]");
+                        });
+                });
+
             modelBuilder.Entity("Modelo.DetalleOrdenReposicion", b =>
                 {
                     b.Property<int>("DOR_ID")
@@ -352,6 +390,70 @@ namespace Modelo.Migrations
                     b.HasIndex("VEN_ID");
 
                     b.ToTable("DetallesVenta");
+                });
+
+            modelBuilder.Entity("Modelo.Devolucion", b =>
+                {
+                    b.Property<int>("DEV_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("DEV_ID"));
+
+                    b.Property<int>("CAJ_ID")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("DEV_Anulada")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("DEV_Fecha")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DEV_FechaAnulacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("DEV_IVA")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("DEV_Motivo")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("DEV_MotivoAnulacion")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<decimal>("DEV_Subtotal")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("DEV_Total")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("DEV_Usuario")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("DEV_UsuarioAnulacion")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("VEN_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("DEV_ID");
+
+                    b.HasIndex("CAJ_ID");
+
+                    b.HasIndex("DEV_Fecha");
+
+                    b.HasIndex("VEN_ID");
+
+                    b.ToTable("Devoluciones", t =>
+                        {
+                            t.HasCheckConstraint("CK_Devoluciones_Total", "[DEV_Total] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Modelo.Genero", b =>
@@ -738,6 +840,35 @@ namespace Modelo.Migrations
                     b.HasIndex("LIB_ID");
 
                     b.ToTable("ProveedoresLibros");
+                });
+
+            modelBuilder.Entity("Modelo.ReintegroDevolucion", b =>
+                {
+                    b.Property<int>("RDV_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("RDV_ID"));
+
+                    b.Property<int>("DEV_ID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PAG_ID")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("RDV_Monto")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("RDV_ID");
+
+                    b.HasIndex("DEV_ID");
+
+                    b.HasIndex("PAG_ID");
+
+                    b.ToTable("ReintegrosDevolucion", t =>
+                        {
+                            t.HasCheckConstraint("CK_ReintegrosDevolucion_Monto", "[RDV_Monto] > 0");
+                        });
                 });
 
             modelBuilder.Entity("Modelo.Seguridad.Accion", b =>
@@ -1211,6 +1342,25 @@ namespace Modelo.Migrations
                     b.Navigation("CLI_Persona");
                 });
 
+            modelBuilder.Entity("Modelo.DetalleDevolucion", b =>
+                {
+                    b.HasOne("Modelo.Devolucion", "DDV_Devolucion")
+                        .WithMany("DEV_Detalles")
+                        .HasForeignKey("DEV_ID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Modelo.DetalleVenta", "DDV_DetalleVenta")
+                        .WithMany()
+                        .HasForeignKey("DV_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DDV_DetalleVenta");
+
+                    b.Navigation("DDV_Devolucion");
+                });
+
             modelBuilder.Entity("Modelo.DetalleOrdenReposicion", b =>
                 {
                     b.HasOne("Modelo.Libro", "DOR_Libro")
@@ -1247,6 +1397,25 @@ namespace Modelo.Migrations
                     b.Navigation("DV_Libro");
 
                     b.Navigation("DV_Venta");
+                });
+
+            modelBuilder.Entity("Modelo.Devolucion", b =>
+                {
+                    b.HasOne("Modelo.Caja", "DEV_Caja")
+                        .WithMany()
+                        .HasForeignKey("CAJ_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Modelo.Venta", "DEV_Venta")
+                        .WithMany("VEN_Devoluciones")
+                        .HasForeignKey("VEN_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DEV_Caja");
+
+                    b.Navigation("DEV_Venta");
                 });
 
             modelBuilder.Entity("Modelo.Libro", b =>
@@ -1340,6 +1509,25 @@ namespace Modelo.Migrations
                     b.Navigation("PL_Libro");
 
                     b.Navigation("PL_Proveedor");
+                });
+
+            modelBuilder.Entity("Modelo.ReintegroDevolucion", b =>
+                {
+                    b.HasOne("Modelo.Devolucion", "RDV_Devolucion")
+                        .WithMany("DEV_Reintegros")
+                        .HasForeignKey("DEV_ID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Modelo.PagoVenta", "RDV_Pago")
+                        .WithMany()
+                        .HasForeignKey("PAG_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("RDV_Devolucion");
+
+                    b.Navigation("RDV_Pago");
                 });
 
             modelBuilder.Entity("Modelo.Seguridad.Accion", b =>
@@ -1439,6 +1627,13 @@ namespace Modelo.Migrations
                     b.Navigation("CAJ_Ventas");
                 });
 
+            modelBuilder.Entity("Modelo.Devolucion", b =>
+                {
+                    b.Navigation("DEV_Detalles");
+
+                    b.Navigation("DEV_Reintegros");
+                });
+
             modelBuilder.Entity("Modelo.Genero", b =>
                 {
                     b.Navigation("GEN_Libros");
@@ -1481,6 +1676,8 @@ namespace Modelo.Migrations
             modelBuilder.Entity("Modelo.Venta", b =>
                 {
                     b.Navigation("VEN_Detalles");
+
+                    b.Navigation("VEN_Devoluciones");
 
                     b.Navigation("VEN_Pagos");
                 });

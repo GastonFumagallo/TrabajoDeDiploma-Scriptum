@@ -167,6 +167,7 @@ namespace Controladora
             caja.CAJ_ReintegrosEfectivo = totales.Reintegros;
             caja.CAJ_IngresosEfectivo = totales.Ingresos;
             caja.CAJ_EgresosEfectivo = totales.Egresos;
+            caja.CAJ_DevolucionesEfectivo = totales.Devoluciones;
             caja.CAJ_EfectivoEsperado = esperado;
             caja.CAJ_EfectivoContado = efectivoContado;
             caja.CAJ_Diferencia = diferencia;
@@ -207,6 +208,9 @@ namespace Controladora
             CantidadReintegros = totales.CantidadReintegros,
             IngresosEfectivo = totales.Ingresos,
             EgresosEfectivo = totales.Egresos,
+            DevolucionesEfectivo = totales.Devoluciones,
+            CantidadDevoluciones = totales.CantidadDevoluciones,
+            DevolucionesOtrosMedios = totales.DevolucionesOtrosMedios,
             FechaCierre = fechaCierre,
             Contado = contado,
         };
@@ -252,6 +256,7 @@ namespace Controladora
             ReintegrosEfectivo = c.CAJ_ReintegrosEfectivo ?? 0m,
             IngresosEfectivo = c.CAJ_IngresosEfectivo ?? 0m,
             EgresosEfectivo = c.CAJ_EgresosEfectivo ?? 0m,
+            DevolucionesEfectivo = c.CAJ_DevolucionesEfectivo ?? 0m,
             EfectivoEsperado = c.CAJ_EfectivoEsperado ?? 0m,
             EfectivoContado = c.CAJ_EfectivoContado ?? 0m,
             Diferencia = c.CAJ_Diferencia ?? 0m,
@@ -312,7 +317,15 @@ namespace Controladora
             var anuladasLuego = await db.Ventas.CountAsync(
                 v => v.CAJ_ID == cajaId && v.VEN_Anulada && v.VEN_FechaAnulacion > caja.FechaCierre, ct);
 
-            return new CajaDetalleDTO { Caja = caja, TotalesPorMedio = totales, VentasAnuladasLuego = anuladasLuego };
+            // Se puede calcular ahora: las devoluciones de una caja cerrada ya no se agregan ni se anulan.
+            var otrosMedios = await Reintegrado(db, cajaId)
+                .Where(r => r.RDV_Pago.PAG_MetodoPago.MP_Tipo != TipoMedioPago.Efectivo)
+                .SumAsync(r => r.RDV_Monto, ct);
+
+            return new CajaDetalleDTO
+            {
+                Caja = caja, TotalesPorMedio = totales, VentasAnuladasLuego = anuladasLuego, DevolucionesOtrosMedios = otrosMedios,
+            };
         }
 
         public async Task<IReadOnlyList<UsuarioCajaDTO>> ObtenerUsuariosConCajasAsync(CancellationToken ct = default)
@@ -361,15 +374,20 @@ namespace Controladora
             (await TotalizarAsync(db, caja.CAJ_ID, ct)).EfectivoEsperado(caja.CAJ_MontoInicial);
 
         private sealed record TotalesCaja(List<TotalMedioCajaDTO> PorMedio, int CantidadVentas, decimal Reintegros,
-            int CantidadReintegros, decimal Ingresos, decimal Egresos)
+            int CantidadReintegros, decimal Ingresos, decimal Egresos, decimal Devoluciones, int CantidadDevoluciones,
+            decimal DevolucionesOtrosMedios)
         {
             public decimal EfectivoEsperado(decimal montoInicial) =>
-                montoInicial + PorMedio.Where(t => t.EsEfectivo).Sum(t => t.Total) + Ingresos - Egresos - Reintegros;
+                montoInicial + PorMedio.Where(t => t.EsEfectivo).Sum(t => t.Total) + Ingresos - Egresos - Reintegros - Devoluciones;
         }
+
+        /// <summary>Lo reintegrado por las devoluciones no anuladas de la caja.</summary>
+        private static IQueryable<ReintegroDevolucion> Reintegrado(Libreria db, int cajaId) =>
+            db.ReintegrosDevolucion.AsNoTracking().Where(r => r.RDV_Devolucion.CAJ_ID == cajaId && !r.RDV_Devolucion.DEV_Anulada);
 
         /// <summary>
         /// Ventas no anuladas de la caja, agrupadas por medio de pago (un único pago por venta), efectivo que salió
-        /// de ella por anular ventas de otras cajas e ingresos y egresos manuales no anulados.
+        /// de ella por anular ventas de otras cajas, ingresos y egresos manuales y devoluciones no anulados.
         /// </summary>
         private static async Task<TotalesCaja> TotalizarAsync(Libreria db, int cajaId, CancellationToken ct)
         {
@@ -396,9 +414,16 @@ namespace Controladora
                 .Select(g => new { Tipo = g.Key, Total = g.Sum(m => m.MCJ_Importe) })
                 .ToDictionaryAsync(g => g.Tipo, g => g.Total, ct);
 
+            var devoluciones = await Reintegrado(db, cajaId)
+                .Select(r => new { r.DEV_ID, r.RDV_Monto, Efectivo = r.RDV_Pago.PAG_MetodoPago.MP_Tipo == TipoMedioPago.Efectivo })
+                .ToListAsync(ct);
+            var enEfectivo = devoluciones.Where(d => d.Efectivo).ToList();
+
             return new TotalesCaja(totales, cantidad, reintegros.Sum(r => r.PAG_Monto),
                 reintegros.Select(r => r.VEN_ID).Distinct().Count(),
-                movimientos.GetValueOrDefault(TipoMovimientoCaja.Ingreso), movimientos.GetValueOrDefault(TipoMovimientoCaja.Egreso));
+                movimientos.GetValueOrDefault(TipoMovimientoCaja.Ingreso), movimientos.GetValueOrDefault(TipoMovimientoCaja.Egreso),
+                enEfectivo.Sum(d => d.RDV_Monto), enEfectivo.Select(d => d.DEV_ID).Distinct().Count(),
+                devoluciones.Where(d => !d.Efectivo).Sum(d => d.RDV_Monto));
         }
 
         private static int UsuarioLogueadoId() =>

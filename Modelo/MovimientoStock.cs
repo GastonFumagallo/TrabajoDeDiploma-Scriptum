@@ -12,6 +12,8 @@ namespace Modelo
         public const string AltaInicial = "ALTA_INICIAL";
         public const string Venta = "VENTA";
         public const string AnulacionVenta = "ANULACION_VENTA";
+        public const string Devolucion = "DEVOLUCION";
+        public const string AnulacionDevolucion = "ANULACION_DEVOLUCION";
         public const string RecepcionOrden = "RECEPCION_ORDEN";
         public const string AjusteIngreso = "AJUSTE_INGRESO";
         public const string AjusteEgreso = "AJUSTE_EGRESO";
@@ -22,6 +24,8 @@ namespace Modelo
             AltaInicial => "Alta inicial",
             Venta => "Venta",
             AnulacionVenta => "Anulación de venta",
+            Devolucion => "Devolución",
+            AnulacionDevolucion => "Anulación de devolución",
             RecepcionOrden => "Recepción de orden",
             AjusteIngreso => "Ajuste (ingreso)",
             AjusteEgreso => "Ajuste (egreso)",

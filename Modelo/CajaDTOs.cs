@@ -33,8 +33,15 @@ namespace Modelo
         public decimal IngresosEfectivo { get; init; }
         public decimal EgresosEfectivo { get; init; }
 
-        /// <summary>Monto inicial + ventas en efectivo + ingresos − egresos − reintegros.</summary>
-        public decimal EfectivoEsperado => MontoInicial + VentasEfectivo + IngresosEfectivo - EgresosEfectivo - ReintegrosEfectivo;
+        /// <summary>Efectivo devuelto por devoluciones no anuladas, y cuántas fueron.</summary>
+        public decimal DevolucionesEfectivo { get; init; }
+        public int CantidadDevoluciones { get; init; }
+        /// <summary>Informativo: se reintegran por fuera del sistema y no cambian el efectivo.</summary>
+        public decimal DevolucionesOtrosMedios { get; init; }
+
+        /// <summary>Monto inicial + ventas en efectivo + ingresos − egresos − reintegros − devoluciones en efectivo.</summary>
+        public decimal EfectivoEsperado =>
+            MontoInicial + VentasEfectivo + IngresosEfectivo - EgresosEfectivo - ReintegrosEfectivo - DevolucionesEfectivo;
 
         // Sólo en el resultado del cierre.
         public DateTime? FechaCierre { get; init; }
@@ -110,6 +117,8 @@ namespace Modelo
         public decimal IngresosEfectivo { get; init; }
         /// <summary>0 en las cajas cerradas antes de que se registraran.</summary>
         public decimal EgresosEfectivo { get; init; }
+        /// <summary>0 en las cajas cerradas antes de que se registraran.</summary>
+        public decimal DevolucionesEfectivo { get; init; }
         public decimal EfectivoEsperado { get; init; }
         public decimal EfectivoContado { get; init; }
         /// <summary>Contado − esperado: positivo = sobrante, negativo = faltante.</summary>
@@ -148,6 +157,8 @@ namespace Modelo
         public CajaHistorialDTO Caja { get; init; } = new();
         public IReadOnlyList<TotalMedioCajaDTO> TotalesPorMedio { get; init; } = Array.Empty<TotalMedioCajaDTO>();
         public string? Observaciones => Caja.Observaciones;
+        /// <summary>Devoluciones de la caja por medios distintos del efectivo (informativo).</summary>
+        public decimal DevolucionesOtrosMedios { get; init; }
         /// <summary>
         /// Ventas de la caja anuladas después del cierre. El arqueo guardado no las descuenta (es una foto),
         /// pero conviene verlas al auditar.

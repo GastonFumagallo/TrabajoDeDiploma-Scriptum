@@ -46,6 +46,9 @@ namespace Modelo.Contexto
         public virtual DbSet<Caja> Cajas { get; set; }
         public virtual DbSet<CajaTotalMedio> CajaTotalesMedio { get; set; }
         public virtual DbSet<MovimientoCaja> MovimientosCaja { get; set; }
+        public virtual DbSet<Devolucion> Devoluciones { get; set; }
+        public virtual DbSet<DetalleDevolucion> DetallesDevolucion { get; set; }
+        public virtual DbSet<ReintegroDevolucion> ReintegrosDevolucion { get; set; }
         public virtual DbSet<AuditoriaLibro> AuditoriaLibros { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -190,6 +193,55 @@ namespace Modelo.Contexto
                     .OnDelete(DeleteBehavior.Restrict);
 
                 movimiento.ToTable(t => t.HasCheckConstraint("CK_MovimientosCaja_Importe", "[MCJ_Importe] > 0"));
+            });
+
+            // ── Devoluciones ─────────────────────────────────────────────────────────────
+            // Sólo los detalles y reintegros caen con su devolución; una venta devuelta no se puede borrar.
+            modelBuilder.Entity<Devolucion>(devolucion =>
+            {
+                devolucion.HasOne(d => d.DEV_Venta)
+                    .WithMany(v => v.VEN_Devoluciones)
+                    .HasForeignKey(d => d.VEN_ID)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                devolucion.HasOne(d => d.DEV_Caja)
+                    .WithMany()
+                    .HasForeignKey(d => d.CAJ_ID)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                devolucion.HasIndex(d => d.DEV_Fecha);
+                devolucion.ToTable(t => t.HasCheckConstraint("CK_Devoluciones_Total", "[DEV_Total] >= 0"));
+            });
+
+            modelBuilder.Entity<DetalleDevolucion>(detalle =>
+            {
+                detalle.HasOne(d => d.DDV_Devolucion)
+                    .WithMany(d => d.DEV_Detalles)
+                    .HasForeignKey(d => d.DEV_ID)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                detalle.HasOne(d => d.DDV_DetalleVenta)
+                    .WithMany()
+                    .HasForeignKey(d => d.DV_ID)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                detalle.ToTable(t => t.HasCheckConstraint("CK_DetallesDevolucion_Cantidad",
+                    "[DDV_Cantidad] > 0 AND [DDV_Danados] BETWEEN 0 AND [DDV_Cantidad]"));
+            });
+
+            modelBuilder.Entity<ReintegroDevolucion>(reintegro =>
+            {
+                reintegro.HasOne(r => r.RDV_Devolucion)
+                    .WithMany(d => d.DEV_Reintegros)
+                    .HasForeignKey(r => r.DEV_ID)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                reintegro.HasOne(r => r.RDV_Pago)
+                    .WithMany()
+                    .HasForeignKey(r => r.PAG_ID)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                reintegro.ToTable(t => t.HasCheckConstraint("CK_ReintegrosDevolucion_Monto", "[RDV_Monto] > 0"));
             });
 
             // Una caja con ventas no se puede borrar (el historial de ventas manda).

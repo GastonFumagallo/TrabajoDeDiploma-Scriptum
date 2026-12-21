@@ -2643,3 +2643,160 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221221212_DevolucionesParciales'
+)
+BEGIN
+    ALTER TABLE [Cajas] ADD [CAJ_DevolucionesEfectivo] decimal(18,2) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221221212_DevolucionesParciales'
+)
+BEGIN
+    CREATE TABLE [Devoluciones] (
+        [DEV_ID] int NOT NULL IDENTITY,
+        [VEN_ID] int NOT NULL,
+        [CAJ_ID] int NOT NULL,
+        [DEV_Fecha] datetime2 NOT NULL,
+        [DEV_Usuario] nvarchar(100) NOT NULL,
+        [DEV_Motivo] nvarchar(250) NOT NULL,
+        [DEV_Subtotal] decimal(18,2) NOT NULL,
+        [DEV_Total] decimal(18,2) NOT NULL,
+        [DEV_IVA] decimal(18,2) NOT NULL,
+        [DEV_Anulada] bit NOT NULL,
+        [DEV_FechaAnulacion] datetime2 NULL,
+        [DEV_MotivoAnulacion] nvarchar(250) NULL,
+        [DEV_UsuarioAnulacion] nvarchar(100) NULL,
+        CONSTRAINT [PK_Devoluciones] PRIMARY KEY ([DEV_ID]),
+        CONSTRAINT [CK_Devoluciones_Total] CHECK ([DEV_Total] >= 0),
+        CONSTRAINT [FK_Devoluciones_Cajas_CAJ_ID] FOREIGN KEY ([CAJ_ID]) REFERENCES [Cajas] ([CAJ_ID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_Devoluciones_Ventas_VEN_ID] FOREIGN KEY ([VEN_ID]) REFERENCES [Ventas] ([VEN_ID]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221221212_DevolucionesParciales'
+)
+BEGIN
+    CREATE TABLE [DetallesDevolucion] (
+        [DDV_ID] int NOT NULL IDENTITY,
+        [DEV_ID] int NOT NULL,
+        [DV_ID] int NOT NULL,
+        [DDV_Cantidad] int NOT NULL,
+        [DDV_Danados] int NOT NULL,
+        [DDV_Importe] decimal(18,2) NOT NULL,
+        CONSTRAINT [PK_DetallesDevolucion] PRIMARY KEY ([DDV_ID]),
+        CONSTRAINT [CK_DetallesDevolucion_Cantidad] CHECK ([DDV_Cantidad] > 0 AND [DDV_Danados] BETWEEN 0 AND [DDV_Cantidad]),
+        CONSTRAINT [FK_DetallesDevolucion_DetallesVenta_DV_ID] FOREIGN KEY ([DV_ID]) REFERENCES [DetallesVenta] ([DV_ID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_DetallesDevolucion_Devoluciones_DEV_ID] FOREIGN KEY ([DEV_ID]) REFERENCES [Devoluciones] ([DEV_ID]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221221212_DevolucionesParciales'
+)
+BEGIN
+    CREATE TABLE [ReintegrosDevolucion] (
+        [RDV_ID] int NOT NULL IDENTITY,
+        [DEV_ID] int NOT NULL,
+        [PAG_ID] int NOT NULL,
+        [RDV_Monto] decimal(18,2) NOT NULL,
+        CONSTRAINT [PK_ReintegrosDevolucion] PRIMARY KEY ([RDV_ID]),
+        CONSTRAINT [CK_ReintegrosDevolucion_Monto] CHECK ([RDV_Monto] > 0),
+        CONSTRAINT [FK_ReintegrosDevolucion_Devoluciones_DEV_ID] FOREIGN KEY ([DEV_ID]) REFERENCES [Devoluciones] ([DEV_ID]) ON DELETE CASCADE,
+        CONSTRAINT [FK_ReintegrosDevolucion_PagosVenta_PAG_ID] FOREIGN KEY ([PAG_ID]) REFERENCES [PagosVenta] ([PAG_ID]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221221212_DevolucionesParciales'
+)
+BEGIN
+    CREATE INDEX [IX_DetallesDevolucion_DEV_ID] ON [DetallesDevolucion] ([DEV_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221221212_DevolucionesParciales'
+)
+BEGIN
+    CREATE INDEX [IX_DetallesDevolucion_DV_ID] ON [DetallesDevolucion] ([DV_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221221212_DevolucionesParciales'
+)
+BEGIN
+    CREATE INDEX [IX_Devoluciones_CAJ_ID] ON [Devoluciones] ([CAJ_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221221212_DevolucionesParciales'
+)
+BEGIN
+    CREATE INDEX [IX_Devoluciones_DEV_Fecha] ON [Devoluciones] ([DEV_Fecha]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221221212_DevolucionesParciales'
+)
+BEGIN
+    CREATE INDEX [IX_Devoluciones_VEN_ID] ON [Devoluciones] ([VEN_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221221212_DevolucionesParciales'
+)
+BEGIN
+    CREATE INDEX [IX_ReintegrosDevolucion_DEV_ID] ON [ReintegrosDevolucion] ([DEV_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221221212_DevolucionesParciales'
+)
+BEGIN
+    CREATE INDEX [IX_ReintegrosDevolucion_PAG_ID] ON [ReintegrosDevolucion] ([PAG_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221221212_DevolucionesParciales'
+)
+BEGIN
+
+    DECLARE @form int = (SELECT TOP 1 FORM_ID FROM Formularios WHERE FORM_Nombre = N'FrmGestionarVentas');
+    IF NOT EXISTS (SELECT 1 FROM Acciones WHERE ACC_Nombre = N'RegistrarDevolucion')
+        INSERT INTO Acciones (ACC_Nombre, FORM_ID) VALUES (N'RegistrarDevolucion', @form);
+    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+    SELECT a.ACC_ID, g.GRU_ID FROM Acciones a CROSS JOIN Grupos g
+    WHERE a.ACC_Nombre = N'RegistrarDevolucion'
+      AND (g.GRU_Nombre = N'Administrador' OR EXISTS (
+            SELECT 1 FROM AccionGrupo anular JOIN Acciones v ON v.ACC_ID = anular.AccionesACC_ID
+            WHERE anular.GruposGRU_ID = g.GRU_ID AND v.ACC_Nombre = N'AnularVenta'))
+      AND NOT EXISTS (SELECT 1 FROM AccionGrupo ag WHERE ag.AccionesACC_ID = a.ACC_ID AND ag.GruposGRU_ID = g.GRU_ID);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221221212_DevolucionesParciales'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261221221212_DevolucionesParciales', N'10.0.8');
+END;
+
+COMMIT;
+GO
+
