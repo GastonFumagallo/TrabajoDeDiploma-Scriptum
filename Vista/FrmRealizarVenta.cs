@@ -640,6 +640,7 @@ namespace Vista
             btnImprimir.Click += async (_, _) => await ImprimirUltimoTicketAsync();
             btnMediosPago.Click += async (_, _) => await GestionarMediosPagoAsync();
             toolTip.SetToolTip(btnMediosPago, "Administrar medios de pago");
+            btnMediosPago.Visible = PermisoService.Instancia.TienePermiso(ControladoraMetodosPago.PermisoGestionar);
 
             btnRegistrar.Enabled = false;
             btnImprimir.Enabled = false;

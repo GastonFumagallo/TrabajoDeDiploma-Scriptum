@@ -34,4 +34,36 @@ namespace Modelo
         [Column(TypeName = "decimal(5,2)")]
         public decimal MP_PorcentajeAjuste { get; set; }
     }
+
+    /// <summary>Un medio de pago en la pantalla de gestión.</summary>
+    public sealed class MetodoPagoListadoDTO
+    {
+        public int Id { get; init; }
+        public string Nombre { get; init; } = "";
+        public TipoMedioPago Tipo { get; init; }
+        public string TipoDescripcion => Describir(Tipo);
+        public decimal PorcentajeAjuste { get; init; }
+        public bool Activo { get; init; }
+        public string Estado => Activo ? "Activo" : "Inactivo";
+        /// <summary>Ya se usó para cobrar: el tipo no se puede cambiar.</summary>
+        public bool TieneVentas { get; init; }
+
+        public static string Describir(TipoMedioPago tipo) => tipo switch
+        {
+            TipoMedioPago.Efectivo => "Efectivo",
+            TipoMedioPago.Debito => "Débito",
+            TipoMedioPago.Credito => "Crédito",
+            TipoMedioPago.Transferencia => "Transferencia",
+            _ => "Otro",
+        };
+    }
+
+    /// <summary>Alta (<see cref="Id"/> null) o edición de un medio de pago.</summary>
+    public sealed class MetodoPagoEdicionDTO
+    {
+        public int? Id { get; init; }
+        public string Nombre { get; init; } = "";
+        public TipoMedioPago Tipo { get; init; }
+        public decimal PorcentajeAjuste { get; init; }
+    }
 }
