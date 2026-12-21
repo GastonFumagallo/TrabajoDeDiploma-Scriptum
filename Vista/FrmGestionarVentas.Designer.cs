@@ -36,6 +36,7 @@ namespace Vista
             btnExportar = new Button();
             btnCaja = new Button();
             btnHistorialCajas = new Button();
+            btnMovimientosCaja = new Button();
             lblCaja = new Label();
             btnSalir = new Button();
             panelFiltros = new Panel();
@@ -82,7 +83,7 @@ namespace Vista
             panelAcciones.Controls.Add(btnExportar);
             panelAcciones.Controls.Add(btnCaja);
             panelAcciones.Controls.Add(btnHistorialCajas);
-            panelAcciones.Controls.Add(lblCaja);
+            panelAcciones.Controls.Add(btnMovimientosCaja);
             panelAcciones.Controls.Add(btnSalir);
             panelAcciones.Dock = DockStyle.Top;
             panelAcciones.Location = new Point(0, 0);
@@ -153,12 +154,22 @@ namespace Vista
             btnHistorialCajas.Text = "Historial de cajas";
             btnHistorialCajas.UseVisualStyleBackColor = true;
             //
+            // btnMovimientosCaja
+            //
+            btnMovimientosCaja.Enabled = false;
+            btnMovimientosCaja.Location = new Point(912, 6);
+            btnMovimientosCaja.Name = "btnMovimientosCaja";
+            btnMovimientosCaja.Size = new Size(120, 68);
+            btnMovimientosCaja.TabIndex = 7;
+            btnMovimientosCaja.Text = "Mov. de caja";
+            btnMovimientosCaja.UseVisualStyleBackColor = true;
+            //
             // lblCaja
             //
             lblCaja.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            lblCaja.Location = new Point(912, 6);
+            lblCaja.Location = new Point(960, 4);
             lblCaja.Name = "lblCaja";
-            lblCaja.Size = new Size(373, 68);
+            lblCaja.Size = new Size(455, 64);
             lblCaja.TabIndex = 6;
             lblCaja.Tag = "BLANCO";
             lblCaja.TextAlign = ContentAlignment.MiddleLeft;
@@ -302,6 +313,7 @@ namespace Vista
             //
             // panelMetricas
             //
+            panelMetricas.Controls.Add(lblCaja);
             panelMetricas.Controls.Add(lblRecaudadoTitulo);
             panelMetricas.Controls.Add(lblRecaudado);
             panelMetricas.Controls.Add(lblCantidadTitulo);
@@ -503,6 +515,7 @@ namespace Vista
         private Button btnExportar;
         private Button btnCaja;
         private Button btnHistorialCajas;
+        private Button btnMovimientosCaja;
         private Label lblCaja;
         private Button btnSalir;
         private Panel panelFiltros;
