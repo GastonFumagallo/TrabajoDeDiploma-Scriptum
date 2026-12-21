@@ -23,8 +23,9 @@ Redactada a partir del código real: `Vista/FrmRealizarVenta.cs`, `Vista/FrmGest
 | Permiso | Tipo | Efecto |
 |---|---|---|
 | `FrmGestionarVentas` | Formulario | Habilita la sección *Ventas* del menú, desde donde se llega al punto de venta. |
-| `RealizarVenta` | Acción | Hace visible el botón "Realizar venta". Sin él no se puede iniciar el caso de uso. |
-| `AplicarDescuento` | Acción (opcional) | Habilita el campo de descuento manual. Sin él, el descuento queda fijo en 0 %. |
+| `RealizarVenta` | Acción | Hace visible el botón "Realizar venta". `FacadeVentas` lo vuelve a exigir al registrar. |
+| `AplicarDescuento` | Acción (opcional) | Habilita el campo de descuento manual. Sin él, el descuento queda fijo en 0 %; `FacadeVentas` lo exige si la venta trae descuento. |
+| `GestionarMediosPago` | Acción (opcional) | Hace visible el botón para administrar los medios de pago (A7). |
 | `AbrirCaja` | Acción (opcional) | Permite abrir la caja desde el mismo flujo si no hay ninguna abierta. |
 
 **Descripción / Objetivo:**
@@ -137,7 +138,8 @@ cada libro, todo dentro de una única transacción. Al finalizar ofrece imprimir
 2. No hay vuelto. El flujo continúa en el paso 15.
 
 **A7 — Administrar medios de pago** (antes del paso 15)
-1. El actor abre la administración de medios de pago desde el punto de venta.
+1. Si tiene el permiso `GestionarMediosPago`, el actor abre la administración de medios de pago desde el punto de
+   venta. Puede dar de alta un medio, cambiar su nombre o su porcentaje de ajuste, y activarlo o desactivarlo.
 2. Al cerrarla, el sistema recarga la lista de medios activos y conserva el seleccionado si sigue activo.
 
 **A8 — No imprimir el ticket** (paso 26)
@@ -172,8 +174,8 @@ cada libro, todo dentro de una única transacción. Al finalizar ofrece imprimir
 | E6 | 16 | La caja mostrada en pantalla ya no está abierta. | *"No hay una caja abierta: no se pueden registrar ventas…"* |
 | E7 | 16 | Efectivo con monto recibido menor al total. | *"El monto recibido ($…) no cubre el total ($…)."* |
 
-**Detectados al registrar** (rollback; el sistema muestra *"La venta NO se registró"*, recarga el catálogo y
-la caja, y conserva el carrito):
+**Detectados al registrar** (rollback; el sistema muestra *"La venta NO se registró"*, recarga el catálogo,
+los medios de pago y la caja, y conserva el carrito con los precios actualizados):
 
 | # | Paso | Condición | Mensaje |
 |---|---|---|---|
@@ -181,9 +183,10 @@ la caja, y conserva el carrito):
 | E9 | 20 | El cliente fue eliminado o dado de baja. | *"El cliente seleccionado ya no existe."* / *"…está dado de baja."* |
 | E10 | 20 | El medio de pago ya no existe o está inactivo. | *"El medio de pago seleccionado no existe o está inactivo."* |
 | E11 | 20 | Un libro del carrito ya no existe o fue dado de baja. | *"Uno o más libros del carrito ya no existen."* / *"'…' está dado de baja y no se puede vender."* |
-| E12 | 21 | El total cambió porque se modificaron precios. | *"El total cambió desde que se armó el carrito (antes $…, ahora $…)… Revise la venta antes de cobrar."* |
+| E12 | 21 | El total cambió porque se modificaron precios o el ajuste del medio de pago. | *"El total cambió desde que se armó el carrito (antes $…, ahora $…). Revise la venta antes de cobrar."*, con la lista de lo que cambió (por ejemplo, *"Rayuela: $18.000,00 → $19.500,00"*). El carrito queda con los valores nuevos. |
 | E13 | 22 | Otra venta simultánea consumió el stock. | *"Stock insuficiente para '…'."* |
-| E14 | 19–24 | Error técnico (conexión, base de datos). | *"No se pudo registrar la venta. No se guardó ningún cambio; puede reintentar."* más el detalle técnico. |
+| E14 | 19–24 | Error técnico (conexión, base de datos). | *"No se pudo registrar la venta. No se guardó ningún cambio; puede reintentar."* |
+| E16 | 19 | La sesión venció o el actor no tiene `RealizarVenta` (o `AplicarDescuento`, si hay descuento). | Se informa que no tiene permiso para la operación. No se inicia la transacción. |
 
 **Posterior al registro:**
 
@@ -201,7 +204,7 @@ la caja, y conserva el carrito):
 | RN-02 | Solo puede haber una caja abierta a la vez. |
 | RN-03 | Si no se elige cliente, la venta se registra a nombre de "Consumidor Final". |
 | RN-04 | El descuento manual va de 0 % al tope configurado en `Ventas:DescuentoMaximoPorcentaje` (30 % por defecto) y requiere el permiso `AplicarDescuento`. |
-| RN-05 | El medio de pago ajusta el total sobre la base ya descontada: **Efectivo** sin ajuste, **Tarjeta de débito** −5 %, **Tarjeta de crédito** +10 %, **Transferencia** −2 %. Cualquier otro medio se trata sin ajuste. |
+| RN-05 | El medio de pago ajusta el total sobre la base ya descontada. Cada medio tiene un **tipo** (efectivo, débito, crédito, transferencia u otro) y un **porcentaje de ajuste** configurable entre −50 % y +50 %. Valores iniciales: efectivo 0 %, débito −5 %, crédito +10 %, transferencia −2 %. Cambiar el porcentaje no altera las ventas registradas; el tipo no se puede cambiar si el medio ya tiene ventas. |
 | RN-06 | Fórmula de importes: `Subtotal = Σ precio × cantidad`; `Descuento = Subtotal × %`; `Base = Subtotal − Descuento`; `Total = Base con el ajuste del medio`; `Vuelto = Recibido − Total`. Se redondea a 2 decimales. |
 | RN-07 | El IVA se informa como contenido en el precio, según `Ventas:TasaIVA`. Por defecto es 0 (venta de libros exenta), por lo que el IVA registrado es $0. |
 | RN-08 | Solo el efectivo admite monto recibido y vuelto. En los demás medios se cobra el total exacto. |
@@ -229,10 +232,11 @@ la caja, y conserva el carrito):
 
 ## 9. Observaciones sobre la implementación
 
-1. **El permiso `RealizarVenta` se controla solo en la interfaz** (visibilidad del botón en *Gestionar
-   ventas*). `FacadeVentas.RegistrarVentaAsync` no lo vuelve a exigir, a diferencia de `CajaService`, que sí
-   exige `AbrirCaja` y `CerrarCaja` en la capa de negocio.
+1. **Los permisos se exigen en la capa de negocio** (`FacadeVentas` y `ControladoraMetodosPago`), además de
+   ocultar los botones, y el usuario que queda registrado se toma de la sesión, no de la pantalla.
 2. **No existe una entidad "MovimientoCaja".** El ingreso a la caja se deriva de las ventas no anuladas
-   asociadas a ella y de sus `PagoVenta`, que se totalizan por medio de pago al hacer el arqueo.
-3. **Los porcentajes de ajuste por medio de pago están fijos en el código** (clases `…Strategy`) y se
-   eligen por el nombre del medio. Un medio con otro nombre no aplica ajuste.
+   asociadas a ella y de sus `PagoVenta`, que se totalizan por medio de pago al hacer el arqueo. Al anular
+   una venta en efectivo de otra caja, el dinero sale de la caja abierta: queda en `CAJ_ReintegroID` y se resta
+   del efectivo esperado.
+3. **La estrategia de cobro se elige por el tipo del medio de pago** (clases `…Strategy`), y el porcentaje de
+   ajuste es un dato del medio. El nombre es solo una etiqueta.
