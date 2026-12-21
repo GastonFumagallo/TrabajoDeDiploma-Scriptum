@@ -543,8 +543,7 @@ namespace Vista
             SetOcupado(true);
             try
             {
-                string usuario = PermisoService.Instancia.UsuarioActual?.USU_Nombre ?? "desconocido";
-                var resultado = await FacadeVentas.Instancia.AnularVentaAsync(venta.VENDTO_ID, motivo, usuario, ctsFormulario.Token);
+                var resultado = await FacadeVentas.Instancia.AnularVentaAsync(venta.VENDTO_ID, motivo, ctsFormulario.Token);
 
                 if (resultado.Exito)
                     MessageBox.Show($"La venta {venta.Comprobante} fue anulada y el stock fue repuesto.", "Venta anulada",
@@ -702,9 +701,7 @@ namespace Vista
         private void AvisarSinSeleccion() =>
             MessageBox.Show("Seleccioná una venta.", "Sin selección", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
-        private void MostrarError(string mensaje, Exception ex) =>
-            MessageBox.Show($"{mensaje}\n\nDetalle técnico: {ex.GetBaseException().Message}", "Error",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        private void MostrarError(string mensaje, Exception ex) => ManejadorErrores.Mostrar(this, ex, mensaje);
 
         #endregion
     }

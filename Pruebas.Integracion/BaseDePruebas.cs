@@ -127,7 +127,6 @@ namespace Pruebas.Integracion
             MetodoPagoId = medioId,
             PorcentajeDescuento = descuento,
             MontoRecibido = 9_999_999m,
-            Usuario = NombreUsuario,
             Items = new[] { new ItemVentaSolicitud(libroId, cantidad) },
         };
     }

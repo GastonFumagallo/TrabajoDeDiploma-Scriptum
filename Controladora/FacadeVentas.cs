@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Modelo;
 using Modelo.Contexto;
+using Modelo.Seguridad;
+using Servicios;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -19,6 +21,7 @@ namespace Controladora
     /// La vista no conoce esas clases ni el orden en que se coordinan.
     ///
     /// Operaciones de escritura (registrar y anular). Cada una:
+    ///  - exige el permiso de la operación y toma el usuario de la sesión,
     ///  - usa su propio DbContext de vida corta (nunca el contexto global compartido),
     ///  - corre dentro de una transacción explícita, con Commit al final y Rollback ante cualquier error,
     ///  - devuelve <see cref="ResultadoVenta.Error"/> para errores de negocio (mensaje apto para el usuario)
@@ -85,6 +88,11 @@ namespace Controladora
         /// </summary>
         public async Task<ResultadoVenta> RegistrarVentaAsync(SolicitudVenta solicitud, decimal? totalEsperado = null, CancellationToken ct = default)
         {
+            PermisoService.Instancia.Exigir("RealizarVenta");
+            if (solicitud.PorcentajeDescuento > 0)
+                PermisoService.Instancia.Exigir("AplicarDescuento");
+            string usuario = UsuarioDeSesion();
+
             string? error = ValidarSolicitud(solicitud);
             if (error != null)
                 return ResultadoVenta.Error(error);
@@ -146,7 +154,7 @@ namespace Controladora
                 foreach (var (libroId, cantidad) in cantidades)
                 {
                     var mov = await RegistroStock.AplicarAsync(db, libroId, -cantidad, TipoMovimientoStock.Venta,
-                        solicitud.Usuario, motivo: "Venta", ct: ct);
+                        usuario, motivo: "Venta", ct: ct);
 
                     if (mov == null)
                         return await FallarAsync(tx, $"Stock insuficiente para '{libros[libroId].LIB_Titulo}'.");
@@ -168,7 +176,7 @@ namespace Controladora
                     VEN_AjusteMedioPago = calculo.AjusteMedioPago,
                     VEN_IVA = calculo.IVA,
                     VEN_Total = calculo.Total,
-                    VEN_Usuario = solicitud.Usuario,
+                    VEN_Usuario = usuario,
                     CAJ_ID = caja.CAJ_ID,
                 };
 
@@ -239,8 +247,11 @@ namespace Controladora
         /// Anula una venta (baja lógica) y devuelve al stock las unidades vendidas, todo en una transacción.
         /// La venta no se borra: queda en el historial con fecha, motivo y usuario de la anulación (auditoría).
         /// </summary>
-        public async Task<ResultadoVenta> AnularVentaAsync(int ventaId, string motivo, string usuario, CancellationToken ct = default)
+        public async Task<ResultadoVenta> AnularVentaAsync(int ventaId, string motivo, CancellationToken ct = default)
         {
+            PermisoService.Instancia.Exigir("AnularVenta");
+            string usuario = UsuarioDeSesion();
+
             motivo = motivo?.Trim() ?? string.Empty;
             if (motivo.Length < 5)
                 return ResultadoVenta.Error("Indique un motivo de anulación (al menos 5 caracteres).");
@@ -297,6 +308,10 @@ namespace Controladora
         #endregion
 
         #region Helpers transaccionales
+
+        /// <summary>Quién opera sale de la sesión, nunca de lo que mande la pantalla.</summary>
+        private static string UsuarioDeSesion() =>
+            Sesion.Instancia.Usuario?.USU_Nombre ?? throw new AccesoDenegadoException("sesión iniciada");
 
         private static async Task<ResultadoVenta> FallarAsync(IDbContextTransaction tx, string mensaje)
         {

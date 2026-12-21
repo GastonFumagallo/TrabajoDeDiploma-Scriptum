@@ -16,7 +16,6 @@ namespace Modelo
         public decimal PorcentajeDescuento { get; init; }
         /// <summary>Importe entregado por el cliente. Sólo se exige en efectivo; en otros medios se toma el total.</summary>
         public decimal? MontoRecibido { get; init; }
-        public string Usuario { get; init; } = string.Empty;
         public IReadOnlyList<ItemVentaSolicitud> Items { get; init; } = Array.Empty<ItemVentaSolicitud>();
     }
 

@@ -779,7 +779,6 @@ namespace Vista
                 MetodoPagoId = metodo.MP_ID,
                 PorcentajeDescuento = numDescuento.Value,
                 MontoRecibido = EsEfectivo ? numMontoRecibido.Value : null,
-                Usuario = UsuarioActual,
                 Items = carrito.Select(l => new ItemVentaSolicitud(l.LibroId, l.Cantidad)).ToList(),
             };
 
@@ -973,9 +972,7 @@ namespace Vista
             cts.Cancel();
         }
 
-        private void MostrarError(string mensaje, Exception ex) =>
-            MessageBox.Show($"{mensaje}\n\nDetalle técnico: {ex.GetBaseException().Message}", "Error",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        private void MostrarError(string mensaje, Exception ex) => ManejadorErrores.Mostrar(this, ex, mensaje);
 
         #endregion
     }
