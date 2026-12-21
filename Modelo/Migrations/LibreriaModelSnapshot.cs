@@ -140,6 +140,9 @@ namespace Modelo.Migrations
                     b.Property<decimal?>("CAJ_EfectivoEsperado")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<decimal?>("CAJ_EgresosEfectivo")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<int>("CAJ_Estado")
                         .HasColumnType("int");
 
@@ -148,6 +151,9 @@ namespace Modelo.Migrations
 
                     b.Property<DateTime?>("CAJ_FechaCierre")
                         .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("CAJ_IngresosEfectivo")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("CAJ_MontoInicial")
                         .HasColumnType("decimal(18,2)");
@@ -465,6 +471,62 @@ namespace Modelo.Migrations
                     b.ToTable("MetodosPago", t =>
                         {
                             t.HasCheckConstraint("CK_MetodosPago_Ajuste", "[MP_PorcentajeAjuste] BETWEEN -50 AND 50");
+                        });
+                });
+
+            modelBuilder.Entity("Modelo.MovimientoCaja", b =>
+                {
+                    b.Property<int>("MCJ_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MCJ_ID"));
+
+                    b.Property<int>("CAJ_ID")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("MCJ_Anulado")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MCJ_Concepto")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MCJ_Detalle")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("MCJ_Fecha")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("MCJ_FechaAnulacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("MCJ_Importe")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("MCJ_MotivoAnulacion")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<int>("MCJ_Tipo")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MCJ_Usuario")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("MCJ_UsuarioAnulacion")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.HasKey("MCJ_ID");
+
+                    b.HasIndex("CAJ_ID");
+
+                    b.ToTable("MovimientosCaja", t =>
+                        {
+                            t.HasCheckConstraint("CK_MovimientosCaja_Importe", "[MCJ_Importe] > 0");
                         });
                 });
 
@@ -1196,6 +1258,17 @@ namespace Modelo.Migrations
                         .IsRequired();
 
                     b.Navigation("LIB_Genero");
+                });
+
+            modelBuilder.Entity("Modelo.MovimientoCaja", b =>
+                {
+                    b.HasOne("Modelo.Caja", "MCJ_Caja")
+                        .WithMany()
+                        .HasForeignKey("CAJ_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("MCJ_Caja");
                 });
 
             modelBuilder.Entity("Modelo.MovimientoStock", b =>
