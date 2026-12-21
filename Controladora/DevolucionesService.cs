@@ -188,6 +188,7 @@ namespace Controladora
                 Id = f.Devolucion.DEV_ID,
                 Fecha = f.Devolucion.DEV_Fecha,
                 Libros = string.Join(", ", f.Libros.Select(l => $"{l.DDV_Cantidad} × {l.LIB_Titulo}")),
+                Unidades = f.Libros.Sum(l => l.DDV_Cantidad),
                 Danados = f.Libros.Sum(l => l.DDV_Danados),
                 Total = f.Devolucion.DEV_Total,
                 Usuario = f.Devolucion.DEV_Usuario,

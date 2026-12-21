@@ -27,6 +27,8 @@ namespace Modelo
         public DateTime Fecha { get; init; }
         /// <summary>"1 × Rayuela, 2 × Ficciones".</summary>
         public string Libros { get; init; } = "";
+        public int Unidades { get; init; }
+        /// <summary>De las <see cref="Unidades"/>, las que no volvieron al stock.</summary>
         public int Danados { get; init; }
         public decimal Total { get; init; }
         public string Usuario { get; init; } = "";

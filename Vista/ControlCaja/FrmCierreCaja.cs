@@ -61,6 +61,11 @@ namespace Vista.ControlCaja
                 lblReintegros.Text = arqueo.CantidadReintegros == 0
                     ? 0m.ToString("C2")
                     : $"{-arqueo.ReintegrosEfectivo:C2} ({arqueo.CantidadReintegros:N0})";
+                lblDevoluciones.Text = arqueo.CantidadDevoluciones == 0
+                    ? 0m.ToString("C2")
+                    : $"{-arqueo.DevolucionesEfectivo:C2} ({arqueo.CantidadDevoluciones:N0})";
+                lblOtrosMedios.Text = arqueo.DevolucionesOtrosMedios.ToString("C2");
+                if (arqueo.DevolucionesOtrosMedios > 0) MostrarOtrosMedios();
                 lblEsperado.Text = arqueo.EfectivoEsperado.ToString("C2");
                 ActualizarDiferencia();
                 numContado.Focus();
@@ -74,6 +79,24 @@ namespace Vista.ControlCaja
             {
                 UseWaitCursor = false;
             }
+        }
+
+        /// <summary>
+        /// Agrega el renglón de las devoluciones por otros medios. Casi nunca hace falta, así que el lugar sale de la grilla:
+        /// la ventana no crece y sigue entrando en pantallas chicas.
+        /// </summary>
+        private void MostrarOtrosMedios()
+        {
+            if (lblOtrosMediosTitulo.Visible) return;
+            int renglon = lblDevoluciones.Top - lblReintegros.Top;
+            dgvTotales.Height -= renglon;
+            foreach (var l in new[]
+                     {
+                         lblCantidadTitulo, lblCantidad, lblTotalVentasTitulo, lblTotalVentas, lblMovimientosTitulo, lblMovimientos,
+                         lblReintegrosTitulo, lblReintegros, lblDevolucionesTitulo, lblDevoluciones,
+                     })
+                l.Top -= renglon;
+            lblOtrosMediosTitulo.Visible = lblOtrosMedios.Visible = true;
         }
 
         /// <summary>Lo tipeado aunque todavía no se haya confirmado en el control (para la diferencia en vivo).</summary>
@@ -152,6 +175,8 @@ namespace Vista.ControlCaja
             (r.IngresosEfectivo > 0 ? $"Ingresos de caja: {r.IngresosEfectivo:C2}\n" : "") +
             (r.EgresosEfectivo > 0 ? $"Egresos de caja: {r.EgresosEfectivo:C2}\n" : "") +
             (r.CantidadReintegros > 0 ? $"Reintegros en efectivo: {r.ReintegrosEfectivo:C2} ({r.CantidadReintegros})\n" : "") +
+            (r.CantidadDevoluciones > 0 ? $"Devoluciones en efectivo: {r.DevolucionesEfectivo:C2} ({r.CantidadDevoluciones})\n" : "") +
+            (r.DevolucionesOtrosMedios > 0 ? $"Devoluciones por otros medios: {r.DevolucionesOtrosMedios:C2} (no salen de la caja)\n" : "") +
             $"\nEfectivo esperado: {r.EfectivoEsperado:C2}\n" +
             $"Efectivo contado: {r.Contado:C2}\n" +
             (r.Diferencia is decimal d ? ArqueoCajaDTO.DescribirDiferencia(d) : "");

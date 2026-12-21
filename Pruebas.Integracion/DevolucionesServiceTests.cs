@@ -348,8 +348,8 @@ namespace Pruebas.Integracion
             Assert.Equal(30_000m, await EsperadoAsync(caja));
             Assert.Equal(0, (await Servicio.PrepararAsync(venta)).Lineas.Single().YaDevueltos);
             var listado = (await Servicio.ListarAsync(venta)).Single();
-            Assert.Equal((true, "Error de carga", false, "2 × Rayuela", 1, 20_000m),
-                (listado.Anulada, listado.MotivoAnulacion, listado.PuedeAnularse, listado.Libros, listado.Danados, listado.Total));
+            Assert.Equal((true, "Error de carga", false, "2 × Rayuela", 2, 1, 20_000m),
+                (listado.Anulada, listado.MotivoAnulacion, listado.PuedeAnularse, listado.Libros, listado.Unidades, listado.Danados, listado.Total));
             await using var db = new Libreria();
             var mov = await db.MovimientosStock.SingleAsync(m => m.MOV_Tipo == TipoMovimientoStock.AnulacionDevolucion);
             Assert.Equal((-1, Devolucion.FormatearComprobante(devolucion)), (mov.MOV_Cantidad, mov.MOV_Referencia));

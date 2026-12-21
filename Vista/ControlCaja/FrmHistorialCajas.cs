@@ -314,8 +314,15 @@ namespace Vista.ControlCaja
                 (c.ReintegrosEfectivo > 0 ? $" · reintegros {c.ReintegrosEfectivo:C2}" : "") + "\n" +
                 (c.IngresosEfectivo > 0 || c.EgresosEfectivo > 0
                     ? $"Ingresos de caja {c.IngresosEfectivo:C2} · egresos {c.EgresosEfectivo:C2}\n" : "") +
+                (c.DevolucionesEfectivo > 0 || detalle.DevolucionesOtrosMedios > 0
+                    ? $"Devoluciones: efectivo {c.DevolucionesEfectivo:C2} · otros {detalle.DevolucionesOtrosMedios:C2}\n" : "") +
                 $"Efectivo esperado {c.EfectivoEsperado:C2} · contado {c.EfectivoContado:C2}\n" +
                 c.Resultado;
+            // El texto cambia de alto según lo que haya tenido la caja: la grilla toma el resto.
+            int abajo = dgvMedios.Bottom;
+            lblDetalleInfo.Height = lblDetalleInfo.GetPreferredSize(new Size(lblDetalleInfo.Width, 0)).Height;
+            dgvMedios.Top = lblDetalleInfo.Bottom + 4;
+            dgvMedios.Height = abajo - dgvMedios.Top;
 
             bsMedios.DataSource = detalle.TotalesPorMedio.ToList();
             txtObservaciones.Text = string.IsNullOrWhiteSpace(detalle.Observaciones) ? "(sin observaciones)" : detalle.Observaciones;

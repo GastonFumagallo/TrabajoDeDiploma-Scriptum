@@ -5,7 +5,7 @@ using Modelo;
 namespace Vista
 {
     /// <summary>
-    /// Comprobante de una venta en pantalla e impreso. El texto y el reparto en páginas los arma
+    /// Comprobante de una venta o de una devolución, en pantalla e impreso. El texto y el reparto en páginas los arma
     /// <see cref="ComponedorTicket"/>; acá sólo se muestra y se dibuja.
     /// </summary>
     public partial class FrmTickets : Form
@@ -14,7 +14,7 @@ namespace Vista
         private const int LadoLogo = 100;          // centésimas de pulgada, como todo el dibujo de la impresión
         private const int EspacioLogo = 120;
 
-        private readonly TicketVentaDTO? ticketActual;
+        private readonly Func<int, IReadOnlyList<LineaTicket>>? componer;   // renglones según el ancho en caracteres
 
         // Impresión en curso: se arman en la primera página y BeginPrint las descarta (la vista previa puede repetirla).
         private IReadOnlyList<IReadOnlyList<LineaTicket>>? paginas;
@@ -26,10 +26,14 @@ namespace Vista
             InitializeComponent();
         }
 
-        public FrmTickets(TicketVentaDTO ticket) : this()
+        public FrmTickets(TicketVentaDTO ticket) : this(ancho => ComponedorTicket.Componer(ticket, ancho)) { }
+
+        public FrmTickets(TicketDevolucionDTO ticket) : this(ancho => ComponedorTicket.Componer(ticket, ancho)) { }
+
+        private FrmTickets(Func<int, IReadOnlyList<LineaTicket>> componer) : this()
         {
-            ticketActual = ticket;
-            MostrarTicket(ticket);
+            this.componer = componer;
+            MostrarTicket();
         }
 
         /// <summary>
@@ -54,10 +58,10 @@ namespace Vista
             if (Bottom > area.Bottom) Top = Math.Max(area.Top, area.Bottom - Height);
         }
 
-        private void MostrarTicket(TicketVentaDTO ticket)
+        private void MostrarTicket()
         {
             rtbTicket.Font = new Font("Consolas", 12);
-            rtbTicket.Lines = ComponedorTicket.Componer(ticket, AnchoPantalla)
+            rtbTicket.Lines = componer!(AnchoPantalla)
                 .Select(l => l.Centrada ? new string(' ', (AnchoPantalla - l.Texto.Length) / 2) + l.Texto : l.Texto)
                 .ToArray();
             AjustarAltoAlTicket();
@@ -73,7 +77,7 @@ namespace Vista
 
         private void printDocument1_PrintPage(object sender, PrintPageEventArgs e)
         {
-            if (ticketActual == null || e.Graphics is not Graphics g) return;
+            if (componer == null || e.Graphics is not Graphics g) return;
 
             using var normal = new Font("Consolas", 11);
             using var negrita = new Font("Consolas", 12, FontStyle.Bold);
@@ -83,7 +87,7 @@ namespace Vista
 
             var area = e.MarginBounds;
             float alto = normal.GetHeight(g) * 1.2f;
-            paginas ??= ArmarPaginas(ticketActual, area, alto, g.MeasureString(new string('0', 50), normal, PointF.Empty, formato).Width / 50);
+            paginas ??= ArmarPaginas(componer, area, alto, g.MeasureString(new string('0', 50), normal, PointF.Empty, formato).Width / 50);
 
             if (paginaActual == 0 && conLogo)
                 g.DrawImage(Properties.Resources.scriptumLogo, area.Left + (area.Width - LadoLogo) / 2, area.Top, LadoLogo, LadoLogo);
@@ -116,14 +120,14 @@ namespace Vista
         /// Reserva el último renglón para el número de página y, al principio, los que ocupa el logo
         /// (en un papel donde el logo no deja lugar al texto, no se imprime).
         /// </summary>
-        private IReadOnlyList<IReadOnlyList<LineaTicket>> ArmarPaginas(TicketVentaDTO ticket, Rectangle area, float alto, float anchoCaracter)
+        private IReadOnlyList<IReadOnlyList<LineaTicket>> ArmarPaginas(Func<int, IReadOnlyList<LineaTicket>> componer, Rectangle area, float alto, float anchoCaracter)
         {
             int renglones = Math.Max(1, (int)(area.Height / alto) - 1);
             int renglonesLogo = (int)Math.Ceiling(EspacioLogo / alto);
             conLogo = renglonesLogo < renglones / 2;
 
             var lineas = Enumerable.Repeat(new LineaTicket(""), conLogo ? renglonesLogo : 0)
-                .Concat(ComponedorTicket.Componer(ticket, (int)(area.Width / anchoCaracter)));
+                .Concat(componer((int)(area.Width / anchoCaracter)));
             return ComponedorTicket.Paginar(lineas.ToList(), renglones);
         }
 
