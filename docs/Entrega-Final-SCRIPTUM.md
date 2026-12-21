@@ -99,7 +99,8 @@ datos.
   defecto.
 - Gestión de medios de pago: alta, modificación (nombre, tipo y porcentaje de ajuste) y activación o
   desactivación.
-- Control de caja diaria: apertura con monto inicial, arqueo y cierre.
+- Control de caja diaria: apertura con monto inicial, ingresos y egresos de efectivo ajenos a las ventas,
+  arqueo y cierre.
 - Registro de ventas en el punto de venta (caso de uso core), con descuento de stock y emisión de ticket.
 - Consulta, detalle, reimpresión de comprobante y anulación de ventas, con reintegro del efectivo desde la
   caja abierta.
@@ -125,8 +126,6 @@ datos.
   transferencia se registra, pero no se procesa.
 - Cuenta corriente de clientes. El límite de crédito se registra como dato, pero no se lleva saldo ni
   cobranza.
-- Registro manual de ingresos y egresos de caja ajenos a las ventas (retiros, gastos, pagos a
-  proveedores).
 - Pagos combinados con más de un medio en una misma venta y devoluciones parciales (la anulación es
   total).
 - Gestión de compras y pagos a proveedores más allá de la orden de reposición y su recepción.
@@ -150,7 +149,7 @@ datos.
 | **RF7** | Gestionar géneros *(primera iteración)* | El encargado podrá registrar géneros literarios con nombre y descripción, para clasificar los libros y filtrarlos en listados, inventario y reportes. |
 | **RF8** | Gestionar clientes *(primera iteración)* | El vendedor o encargado podrá dar de alta, modificar, dar de baja y reactivar clientes, con documento (DNI o CUIT, sin repetir), nombre y apellido, teléfono, correo, dirección, localidad y límite de crédito. El sistema mantiene un cliente “Consumidor Final” que se usa por defecto en las ventas y no puede darse de baja. |
 | **RF9** | Gestionar medios de pago *(primera iteración)* | El encargado, con el permiso correspondiente, podrá registrar medios de pago, modificarlos y activarlos o desactivarlos. Cada medio tiene un tipo (efectivo, débito, crédito, transferencia u otro) y un porcentaje de ajuste entre −50 % y +50 % que se aplica sobre el total; los valores iniciales son tarjeta de crédito +10 %, tarjeta de débito −5 %, transferencia −2 % y efectivo sin ajuste. Un cambio de porcentaje solo afecta a las ventas futuras, y el tipo no puede cambiarse si el medio ya tiene ventas. Solo los medios activos se ofrecen al vender y siempre queda al menos uno. |
-| **RF10** | Controlar caja diaria *(primera iteración)* | El encargado podrá abrir la caja indicando el monto inicial en efectivo; solo puede haber una caja abierta a la vez. Al cerrarla, el sistema muestra las ventas del turno totalizadas por medio de pago y el efectivo esperado (monto inicial más ventas en efectivo, menos los reintegros en efectivo). El encargado ingresa el efectivo contado; si hay diferencia, la observación es obligatoria. El cierre deja registrados el arqueo y la diferencia. |
+| **RF10** | Controlar caja diaria *(primera iteración)* | El encargado podrá abrir la caja indicando el monto inicial en efectivo; solo puede haber una caja abierta a la vez. Al cerrarla, el sistema muestra las ventas del turno totalizadas por medio de pago y el efectivo esperado (monto inicial más ventas en efectivo e ingresos, menos egresos y reintegros en efectivo). El encargado ingresa el efectivo contado; si hay diferencia, la observación es obligatoria. El cierre deja registrados el arqueo y la diferencia. Con la caja abierta, el usuario autorizado podrá registrar ingresos (cambio, aporte, otro) y egresos (retiro, gasto, pago a proveedor, otro) de efectivo; un egreso no puede superar el efectivo de la caja. Un movimiento no se modifica ni se borra: se anula con motivo mientras la caja siga abierta. |
 | **RF11** | Registrar venta *(primera iteración — CORE)* | El vendedor podrá registrar una venta de mostrador: buscar libros por ISBN, título, autor o editorial; armar el carrito validando el stock disponible; elegir cliente (o Consumidor Final) y medio de pago; aplicar un descuento manual (hasta 30 %, solo con permiso); e ingresar el monto recibido en efectivo para calcular el vuelto. El sistema exige una caja abierta, revalida precios y stock contra la base de datos, descuenta el stock, asocia la venta a la caja y emite el comprobante, todo en una única transacción. |
 | **RF12** | Gestionar ventas *(primera iteración)* | El usuario podrá consultar las ventas filtrando por período, cliente o DNI, número de comprobante, estado y medio de pago, con totales de recaudación, cantidad de ventas, ticket promedio y anuladas. Podrá ver el detalle de una venta, reimprimir su comprobante y anularla indicando un motivo; la anulación devuelve el stock y conserva la venta en el historial. Si la venta se cobró en efectivo en una caja ya cerrada, el dinero se descuenta de la caja abierta, que debe tener efectivo suficiente; el arqueo cerrado no cambia. |
 | **RF13** | Consultar historial de cajas *(segunda iteración)* | El encargado podrá consultar las cajas cerradas filtrando por fecha y por cajero, y ver para cada una el desglose por medio de pago, el arqueo, la diferencia y las observaciones, junto con el total recaudado, el total neto de diferencias y los faltantes acumulados. |
@@ -163,7 +162,7 @@ datos.
 
 | Código | Nombre | Descripción |
 |---|---|---|
-| **RNF1** | Seguridad y permisos | El sistema debe autenticar a los usuarios y autorizar cada sección y acción según los permisos de sus grupos y su configuración personal. Las contraseñas se almacenan con hash PBKDF2-SHA256 (600 000 iteraciones y salt aleatorio), nunca en texto plano. Las operaciones sensibles (abrir y cerrar caja, consultar el historial de cajas, registrar y anular ventas, aplicar descuentos, gestionar medios de pago) se validan también en la capa de negocio. |
+| **RNF1** | Seguridad y permisos | El sistema debe autenticar a los usuarios y autorizar cada sección y acción según los permisos de sus grupos y su configuración personal. Las contraseñas se almacenan con hash PBKDF2-SHA256 (600 000 iteraciones y salt aleatorio), nunca en texto plano. Las operaciones sensibles (abrir y cerrar caja, registrar ingresos y egresos, consultar el historial de cajas, registrar y anular ventas, aplicar descuentos, gestionar medios de pago) se validan también en la capa de negocio. |
 | **RNF2** | Auditoría y trazabilidad | El sistema debe registrar los inicios y cierres de sesión, los eventos de seguridad (intentos fallidos, bloqueos, cambios de clave) y todo movimiento de stock con fecha, usuario, stock anterior, stock resultante y comprobante de referencia. Las ventas y órdenes no se eliminan: se anulan o cancelan conservando fecha, usuario y motivo. |
 | **RNF3** | Usabilidad | La interfaz debe ser clara, minimalista y consistente en todas las pantallas: fondo azul claro, paneles en azul pizarra, texto blanco de alto contraste sobre los paneles y menú lateral sin bordes. Las operaciones frecuentes deben poder realizarse con el teclado (atajos F2 a F8, Enter, Esc y Supr), y los campos obligatorios deben señalarse con asterisco y validarse antes de guardar. |
 | **RNF4** | Disponibilidad | El sistema debe estar disponible y operativo durante todo el horario de atención de la librería, y permitir que varios puestos trabajen en simultáneo sobre la misma base de datos. |
@@ -415,7 +414,8 @@ documentarla o replicarla en Figma o Draw.io.
 ## 6. Gestión de Caja Diaria
 
 La caja se opera desde la sección **Ventas**: el botón **Abrir caja** cambia a **Cerrar caja** cuando hay
-una caja abierta, y **Historial de cajas** abre la consulta de cajas cerradas.
+una caja abierta, **Mov. de caja** registra ingresos y egresos de efectivo, e **Historial de cajas** abre la
+consulta de cajas cerradas.
 
 **a) Descripción funcional de los controles**
 
@@ -423,14 +423,18 @@ una caja abierta, y **Historial de cajas** abre la consulta de cajas cerradas.
 |---|---|---|
 | Apertura | Monto inicial en efectivo * | Numérico, mayor o igual a cero. |
 | | Abrir caja / Cancelar | Requiere el permiso *AbrirCaja*. Rechaza la apertura si ya hay una caja abierta. |
+| Movimientos | Efectivo en caja ahora | De solo lectura: lo que tiene que haber en la caja en ese momento. |
+| | Grilla de movimientos | Fecha, tipo, concepto con su detalle, importe y usuario. Los anulados quedan tachados, con el motivo a la vista al pasar el mouse. |
+| | Nuevo ingreso / Nuevo egreso | Requieren el permiso *RegistrarMovimientoCaja*. Piden concepto, importe mayor a cero y detalle (opcional en cambio y retiro). Un egreso no puede superar el efectivo de la caja. |
+| | Anular | Pide motivo y confirmación. Solo con la caja abierta. No permite anular un ingreso cuyo efectivo ya salió. |
 | Cierre | Ventas en la caja | Grilla con cantidad y total por medio de pago (solo ventas no anuladas). |
-| | Total vendido / Reintegros en efectivo / Efectivo esperado | De solo lectura. Reintegros = efectivo devuelto por anular ventas de otras cajas. Efectivo esperado = monto inicial + ventas en efectivo − reintegros. |
+| | Total vendido / Ingresos y egresos / Reintegros en efectivo / Efectivo esperado | De solo lectura. Reintegros = efectivo devuelto por anular ventas de otras cajas. Efectivo esperado = monto inicial + ventas en efectivo + ingresos − egresos − reintegros. |
 | | Efectivo contado en caja * | Lo ingresa el cajero; el sistema muestra la diferencia (faltante o sobrante). |
 | | Observaciones | Obligatorias si hay diferencia. |
 | | Actualizar totales / Cerrar caja / Cancelar | Cerrar requiere el permiso *CerrarCaja* y confirmación. |
 | Historial | Filtros | Abiertas desde y hasta, Cajero (abrió o cerró), Buscar, Limpiar filtros. |
 | | Indicadores | Cajas cerradas, Total recaudado acumulado, Total de diferencias (neto), Faltantes. |
-| | Grilla de cajas y panel de detalle | Al seleccionar una caja, el detalle muestra el desglose por medio de pago y las observaciones del cierre. Paginación con ◀ ▶. |
+| | Grilla de cajas y panel de detalle | Al seleccionar una caja, el detalle muestra el desglose por medio de pago y las observaciones del cierre. *Ver movimientos* muestra sus ingresos y egresos en solo lectura. Paginación con ◀ ▶. |
 
 **b) Wireframes**
 
@@ -448,10 +452,10 @@ una caja abierta, y **Historial de cajas** abre la consulta de cajas cerradas.
 │  [ Abrir caja ]  [ Cancelar ] │        │ └──────────────────┴──────┴────────────┘ │
 └───────────────────────────────┘        │ Total vendido (todos los medios)         │
                                          │                            $305.480,00   │
+                                         │ Ingresos / egresos de caja               │
+                                         │                    $5.000,00 / -$3.000,00│
                                          │ Reintegros en efectivo           $0,00   │
-                                         │ Efectivo esperado (inicial + efectivo    │
-                                         │ − reintegros)                            │
-                                         │                            $230.300,00   │
+                                         │ Efectivo esperado en caja  $232.300,00   │
                                          │ Efectivo contado en caja * [__________]  │
                                          │ Diferencia:                      $0,00   │
                                          │ Observaciones (obligatorias si hay       │

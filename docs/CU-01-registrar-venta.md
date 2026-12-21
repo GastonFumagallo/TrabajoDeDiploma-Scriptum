@@ -58,7 +58,7 @@ cada libro, todo dentro de una única transacción. Al finalizar ofrece imprimir
 2. Se persiste un **`DetalleVenta`** por cada libro distinto, con cantidad, precio unitario y costo unitario
    vigentes en la base al momento de la venta.
 3. Se persiste un **`PagoVenta`** con el monto, lo recibido y el vuelto. Este registro, junto con el `CAJ_ID`
-   de la venta, es lo que la caja totaliza al cerrar (no existe una entidad "MovimientoCaja").
+   de la venta, es lo que la caja totaliza al cerrar (la venta no genera un `MovimientoCaja`).
 4. Se descuenta `LIB_Stock` de cada libro vendido.
 5. Se persiste un **`MovimientoStock`** de tipo `VENTA` por cada libro, con stock anterior, stock resultante,
    usuario y el número de comprobante como referencia (formato `TK-000123`).
@@ -234,7 +234,8 @@ los medios de pago y la caja, y conserva el carrito con los precios actualizados
 
 1. **Los permisos se exigen en la capa de negocio** (`FacadeVentas` y `ControladoraMetodosPago`), además de
    ocultar los botones, y el usuario que queda registrado se toma de la sesión, no de la pantalla.
-2. **No existe una entidad "MovimientoCaja".** El ingreso a la caja se deriva de las ventas no anuladas
+2. **La venta no genera un `MovimientoCaja`.** Esa entidad es solo para ingresos y egresos ajenos a las ventas
+   (`MovimientosCajaService`), que suman y restan en el mismo arqueo. El ingreso a la caja se deriva de las ventas no anuladas
    asociadas a ella y de sus `PagoVenta`, que se totalizan por medio de pago al hacer el arqueo. Al anular
    una venta en efectivo de otra caja, el dinero sale de la caja abierta: queda en `CAJ_ReintegroID` y se resta
    del efectivo esperado.
