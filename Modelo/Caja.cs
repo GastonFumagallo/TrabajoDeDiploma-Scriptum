@@ -45,7 +45,13 @@ namespace Modelo
         [Column(TypeName = "decimal(18,2)")]
         public decimal? CAJ_TotalVentas { get; set; }
 
-        /// <summary>Monto inicial + ventas en efectivo: lo que debería haber en el cajón.</summary>
+        /// <summary>
+        /// Efectivo devuelto por anular ventas de cajas anteriores. Null en cajas cerradas antes de registrarlo (= 0).
+        /// </summary>
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal? CAJ_ReintegrosEfectivo { get; set; }
+
+        /// <summary>Monto inicial + ventas en efectivo − reintegros: lo que debería haber en el cajón.</summary>
         [Column(TypeName = "decimal(18,2)")]
         public decimal? CAJ_EfectivoEsperado { get; set; }
 

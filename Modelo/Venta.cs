@@ -50,6 +50,13 @@ namespace Modelo
         public int? CAJ_ID { get; set; }
         public Caja? VEN_Caja { get; set; }
 
+        /// <summary>
+        /// Caja de la que salió el efectivo al anular una venta cuya caja ya estaba cerrada. Null si no hubo
+        /// reintegro: la caja original seguía abierta (la venta sale de su arqueo) o no se cobró en efectivo.
+        /// </summary>
+        public int? CAJ_ReintegroID { get; set; }
+        public Caja? VEN_CajaReintegro { get; set; }
+
         public ICollection<DetalleVenta> VEN_Detalles { get; set; } = new List<DetalleVenta>();
         public ICollection<PagoVenta> VEN_Pagos { get; set; } = new List<PagoVenta>();
 

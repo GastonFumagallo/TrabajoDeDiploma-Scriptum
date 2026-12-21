@@ -1,4 +1,3 @@
-using Controladora.MetodoPagoStrategy;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Modelo;
@@ -354,13 +353,13 @@ namespace Controladora
         {
             var filas = await db.PagosVenta.AsNoTracking()
                 .Where(p => p.PAG_Venta.CAJ_ID == cajaId && !p.PAG_Venta.VEN_Anulada)
-                .GroupBy(p => new { p.MP_ID, p.PAG_MetodoPago.MP_Nombre })
-                .Select(g => new { g.Key.MP_ID, Medio = g.Key.MP_Nombre, Cantidad = g.Select(p => p.VEN_ID).Distinct().Count(), Total = g.Sum(p => p.PAG_Monto) })
+                .GroupBy(p => new { p.MP_ID, p.PAG_MetodoPago.MP_Nombre, p.PAG_MetodoPago.MP_Tipo })
+                .Select(g => new { g.Key.MP_ID, Medio = g.Key.MP_Nombre, Tipo = g.Key.MP_Tipo, Cantidad = g.Select(p => p.VEN_ID).Distinct().Count(), Total = g.Sum(p => p.PAG_Monto) })
                 .ToListAsync(ct);
 
             var cantidad = await db.Ventas.CountAsync(v => v.CAJ_ID == cajaId && !v.VEN_Anulada, ct);
             var totales = filas
-                .Select(f => new TotalMedioCajaDTO(f.MP_ID, f.Medio, MetodoPagoStrategyFactory.EsEfectivo(f.Medio), f.Cantidad, f.Total))
+                .Select(f => new TotalMedioCajaDTO(f.MP_ID, f.Medio, f.Tipo == TipoMedioPago.Efectivo, f.Cantidad, f.Total))
                 .OrderByDescending(t => t.EsEfectivo).ThenBy(t => t.MedioPago)
                 .ToList();
             return (totales, cantidad);

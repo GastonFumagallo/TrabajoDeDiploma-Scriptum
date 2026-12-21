@@ -96,13 +96,13 @@ BEGIN TRY
           El ajuste replica las estrategias del sistema: crédito +10 %, débito −5 %, transferencia −2 %.
        --------------------------------------------------------------------------------------- */
     IF NOT EXISTS (SELECT 1 FROM MetodosPago WHERE UPPER(LTRIM(RTRIM(MP_Nombre))) = N'EFECTIVO')
-        INSERT INTO MetodosPago (MP_Nombre, MP_Estado) VALUES (N'Efectivo', 1);
+        INSERT INTO MetodosPago (MP_Nombre, MP_Estado, MP_Tipo, MP_PorcentajeAjuste) VALUES (N'Efectivo', 1, 1, 0);
     IF NOT EXISTS (SELECT 1 FROM MetodosPago WHERE UPPER(LTRIM(RTRIM(MP_Nombre))) IN (N'TARJETA DE DEBITO', N'TARJETA DE DÉBITO'))
-        INSERT INTO MetodosPago (MP_Nombre, MP_Estado) VALUES (N'Tarjeta de débito', 1);
+        INSERT INTO MetodosPago (MP_Nombre, MP_Estado, MP_Tipo, MP_PorcentajeAjuste) VALUES (N'Tarjeta de débito', 1, 2, -5);
     IF NOT EXISTS (SELECT 1 FROM MetodosPago WHERE UPPER(LTRIM(RTRIM(MP_Nombre))) IN (N'TARJETA DE CREDITO', N'TARJETA DE CRÉDITO'))
-        INSERT INTO MetodosPago (MP_Nombre, MP_Estado) VALUES (N'Tarjeta de crédito', 1);
+        INSERT INTO MetodosPago (MP_Nombre, MP_Estado, MP_Tipo, MP_PorcentajeAjuste) VALUES (N'Tarjeta de crédito', 1, 3, 10);
     IF NOT EXISTS (SELECT 1 FROM MetodosPago WHERE UPPER(LTRIM(RTRIM(MP_Nombre))) = N'TRANSFERENCIA')
-        INSERT INTO MetodosPago (MP_Nombre, MP_Estado) VALUES (N'Transferencia', 1);
+        INSERT INTO MetodosPago (MP_Nombre, MP_Estado, MP_Tipo, MP_PorcentajeAjuste) VALUES (N'Transferencia', 1, 4, -2);
 
     DECLARE @mp TABLE (k char(2) PRIMARY KEY, MP_ID int NOT NULL, Factor decimal(5,2) NOT NULL, EsEfectivo bit NOT NULL);
     INSERT INTO @mp

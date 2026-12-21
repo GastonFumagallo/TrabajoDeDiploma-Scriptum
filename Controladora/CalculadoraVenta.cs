@@ -42,17 +42,16 @@ namespace Controladora
             decimal descuento = Redondear(subtotal * porcentajeDescuento / 100m);
             decimal baseImponible = subtotal - descuento;
 
-            decimal total = metodoPago == null
-                ? baseImponible
-                : Redondear(MetodoPagoStrategyFactory.Obtener(metodoPago).CalcularTotal(baseImponible));
+            var estrategia = metodoPago == null ? null : MetodoPagoStrategyFactory.Obtener(metodoPago);
+            decimal total = estrategia == null ? baseImponible : Redondear(estrategia.CalcularTotal(baseImponible));
 
             decimal ajuste = total - baseImponible;
             decimal iva = tasaIva > 0 ? Redondear(total - total / (1 + tasaIva)) : 0m;
 
             // Sólo en efectivo el cliente entrega un monto distinto del total; en el resto se cobra exacto.
-            bool esEfectivo = metodoPago != null && MetodoPagoStrategyFactory.EsEfectivo(metodoPago);
-            decimal recibido = esEfectivo ? Redondear(montoRecibido ?? 0m) : total;
-            decimal vuelto = esEfectivo ? Math.Max(0m, recibido - total) : 0m;
+            bool admiteVuelto = estrategia is { AdmiteVuelto: true };
+            decimal recibido = admiteVuelto ? Redondear(montoRecibido ?? 0m) : total;
+            decimal vuelto = admiteVuelto ? Math.Max(0m, recibido - total) : 0m;
 
             return new CalculoVenta(subtotal, porcentajeDescuento, descuento, ajuste, total, iva, recibido, vuelto);
         }

@@ -156,6 +156,9 @@ namespace Modelo.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<decimal?>("CAJ_ReintegrosEfectivo")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<decimal?>("CAJ_TotalVentas")
                         .HasColumnType("decimal(18,2)");
 
@@ -451,9 +454,18 @@ namespace Modelo.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<decimal>("MP_PorcentajeAjuste")
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<int>("MP_Tipo")
+                        .HasColumnType("int");
+
                     b.HasKey("MP_ID");
 
-                    b.ToTable("MetodosPago");
+                    b.ToTable("MetodosPago", t =>
+                        {
+                            t.HasCheckConstraint("CK_MetodosPago_Ajuste", "[MP_PorcentajeAjuste] BETWEEN -50 AND 50");
+                        });
                 });
 
             modelBuilder.Entity("Modelo.MovimientoStock", b =>
@@ -972,6 +984,9 @@ namespace Modelo.Migrations
                     b.Property<int?>("CAJ_ID")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CAJ_ReintegroID")
+                        .HasColumnType("int");
+
                     b.Property<int>("CLI_ID")
                         .HasColumnType("int");
 
@@ -1020,6 +1035,8 @@ namespace Modelo.Migrations
                     b.HasKey("VEN_ID");
 
                     b.HasIndex("CAJ_ID");
+
+                    b.HasIndex("CAJ_ReintegroID");
 
                     b.HasIndex("CLI_ID");
 
@@ -1316,6 +1333,11 @@ namespace Modelo.Migrations
                         .HasForeignKey("CAJ_ID")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Modelo.Caja", "VEN_CajaReintegro")
+                        .WithMany()
+                        .HasForeignKey("CAJ_ReintegroID")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Modelo.Cliente", "VEN_Cliente")
                         .WithMany()
                         .HasForeignKey("CLI_ID")
@@ -1329,6 +1351,8 @@ namespace Modelo.Migrations
                         .IsRequired();
 
                     b.Navigation("VEN_Caja");
+
+                    b.Navigation("VEN_CajaReintegro");
 
                     b.Navigation("VEN_Cliente");
 

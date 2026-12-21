@@ -55,10 +55,10 @@ namespace Pruebas.Integracion
             await db.MetodosPago.ExecuteDeleteAsync();
 
             db.MetodosPago.AddRange(
-                new MetodoPago { MP_Nombre = "Efectivo", MP_Estado = true },
-                new MetodoPago { MP_Nombre = "Tarjeta de débito", MP_Estado = true },
-                new MetodoPago { MP_Nombre = "Tarjeta de crédito", MP_Estado = true },
-                new MetodoPago { MP_Nombre = "Transferencia", MP_Estado = true });
+                new MetodoPago { MP_Nombre = "Efectivo", MP_Estado = true, MP_Tipo = TipoMedioPago.Efectivo },
+                new MetodoPago { MP_Nombre = "Tarjeta de débito", MP_Estado = true, MP_Tipo = TipoMedioPago.Debito, MP_PorcentajeAjuste = -5m },
+                new MetodoPago { MP_Nombre = "Tarjeta de crédito", MP_Estado = true, MP_Tipo = TipoMedioPago.Credito, MP_PorcentajeAjuste = 10m },
+                new MetodoPago { MP_Nombre = "Transferencia", MP_Estado = true, MP_Tipo = TipoMedioPago.Transferencia, MP_PorcentajeAjuste = -2m });
             if (!await db.Generos.AnyAsync())
                 db.Generos.Add(new Genero { GEN_Nombre = "Novela", GEN_Descripcion = "" });
 

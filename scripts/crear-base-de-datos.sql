@@ -2467,3 +2467,100 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221142223_VentasControlYMediosPago'
+)
+BEGIN
+    ALTER TABLE [Ventas] ADD [CAJ_ReintegroID] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221142223_VentasControlYMediosPago'
+)
+BEGIN
+    ALTER TABLE [MetodosPago] ADD [MP_PorcentajeAjuste] decimal(5,2) NOT NULL DEFAULT 0.0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221142223_VentasControlYMediosPago'
+)
+BEGIN
+    ALTER TABLE [MetodosPago] ADD [MP_Tipo] int NOT NULL DEFAULT 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221142223_VentasControlYMediosPago'
+)
+BEGIN
+    ALTER TABLE [Cajas] ADD [CAJ_ReintegrosEfectivo] decimal(18,2) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221142223_VentasControlYMediosPago'
+)
+BEGIN
+    CREATE INDEX [IX_Ventas_CAJ_ReintegroID] ON [Ventas] ([CAJ_ReintegroID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221142223_VentasControlYMediosPago'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [MetodosPago] ADD CONSTRAINT [CK_MetodosPago_Ajuste] CHECK ([MP_PorcentajeAjuste] BETWEEN -50 AND 50)');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221142223_VentasControlYMediosPago'
+)
+BEGIN
+    ALTER TABLE [Ventas] ADD CONSTRAINT [FK_Ventas_Cajas_CAJ_ReintegroID] FOREIGN KEY ([CAJ_ReintegroID]) REFERENCES [Cajas] ([CAJ_ID]) ON DELETE NO ACTION;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221142223_VentasControlYMediosPago'
+)
+BEGIN
+
+    EXEC(N'UPDATE m SET MP_Tipo = v.Tipo, MP_PorcentajeAjuste = v.Ajuste
+    FROM MetodosPago m
+    JOIN (VALUES (N''EFECTIVO'', 1, 0), (N''TARJETA DE DEBITO'', 2, -5), (N''TARJETA DE DÉBITO'', 2, -5),
+                 (N''TARJETA DE CREDITO'', 3, 10), (N''TARJETA DE CRÉDITO'', 3, 10), (N''TRANSFERENCIA'', 4, -2)) v(Nombre, Tipo, Ajuste)
+      ON UPPER(LTRIM(RTRIM(m.MP_Nombre))) = v.Nombre;');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221142223_VentasControlYMediosPago'
+)
+BEGIN
+
+    DECLARE @form int = (SELECT TOP 1 FORM_ID FROM Formularios WHERE FORM_Nombre = N'FrmGestionarVentas');
+    IF NOT EXISTS (SELECT 1 FROM Acciones WHERE ACC_Nombre = N'GestionarMediosPago')
+        INSERT INTO Acciones (ACC_Nombre, FORM_ID) VALUES (N'GestionarMediosPago', @form);
+    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+    SELECT a.ACC_ID, g.GRU_ID FROM Acciones a CROSS JOIN Grupos g
+    WHERE a.ACC_Nombre = N'GestionarMediosPago' AND g.GRU_Nombre = N'Administrador'
+      AND NOT EXISTS (SELECT 1 FROM AccionGrupo ag WHERE ag.AccionesACC_ID = a.ACC_ID AND ag.GruposGRU_ID = g.GRU_ID);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221142223_VentasControlYMediosPago'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261221142223_VentasControlYMediosPago', N'10.0.8');
+END;
+
+COMMIT;
+GO
+
