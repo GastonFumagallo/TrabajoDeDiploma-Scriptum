@@ -48,6 +48,8 @@ namespace Modelo
         public int Cantidad { get; set; }
         public decimal PrecioUnitario { get; set; }
         public decimal Subtotal { get; set; }
+        /// <summary>Unidades devueltas en devoluciones vigentes.</summary>
+        public int Devueltos { get; set; }
     }
 
 

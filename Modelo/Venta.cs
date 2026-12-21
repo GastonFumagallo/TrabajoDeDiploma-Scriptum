@@ -83,13 +83,22 @@ namespace Modelo
         public string Cliente { get; set; }
         public string MetodoPago { get; set; }
         public decimal TotalVenta { get; set; }
-        public string Estado { get; set; } = "Completada";
+        public string Estado => Anulada ? "Anulada"
+            : DevueltaCompleta ? "Devuelta"
+            : TieneDevoluciones ? "Devolución parcial"
+            : "Completada";
         public string? Usuario { get; set; }
         public bool Anulada { get; set; }
+        /// <summary>Lo reintegrado en devoluciones vigentes, sin importar cuándo se hicieron.</summary>
+        public decimal Devuelto { get; set; }
+        public bool TieneDevoluciones { get; set; }
+        /// <summary>Se devolvieron todas las unidades vendidas.</summary>
+        public bool DevueltaCompleta { get; set; }
         public string? MotivoAnulacion { get; set; }
     }
 
-    public enum EstadoVentaFiltro { Todas, Completadas, Anuladas }
+    /// <summary>"Completadas" incluye todas las no anuladas, también las que tienen devoluciones.</summary>
+    public enum EstadoVentaFiltro { Todas, Completadas, Anuladas, ConDevoluciones }
 
     /// <summary>Criterios de búsqueda del listado de ventas. Todos opcionales y combinables.</summary>
     public class FiltroVentas
@@ -109,8 +118,11 @@ namespace Modelo
     {
         public int CantidadCompletadas { get; set; }
         public int CantidadAnuladas { get; set; }
-        public decimal TotalRecaudado { get; set; }
-        public decimal TicketPromedio => CantidadCompletadas == 0 ? 0 : Math.Round(TotalRecaudado / CantidadCompletadas, 2);
+        public decimal TotalVendido { get; set; }
+        /// <summary>Devoluciones hechas en el período, aunque la venta sea anterior.</summary>
+        public decimal TotalDevuelto { get; set; }
+        public decimal TotalRecaudado => TotalVendido - TotalDevuelto;
+        public decimal TicketPromedio => CantidadCompletadas == 0 ? 0 : Math.Round(TotalVendido / CantidadCompletadas, 2);
     }
 
     public class PaginaVentas

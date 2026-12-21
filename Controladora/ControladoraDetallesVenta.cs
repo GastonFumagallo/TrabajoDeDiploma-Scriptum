@@ -30,6 +30,9 @@ namespace Controladora
                     Cantidad = d.DV_Cantidad,
                     PrecioUnitario = d.DV_PrecioUnitario,
                     Subtotal = d.DV_Subtotal,
+                    Devueltos = db.DetallesDevolucion
+                        .Where(x => x.DV_ID == d.DV_ID && !x.DDV_Devolucion.DEV_Anulada)
+                        .Sum(x => (int?)x.DDV_Cantidad) ?? 0,
                 }).ToList();
         }
 

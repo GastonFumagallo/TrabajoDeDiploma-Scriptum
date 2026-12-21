@@ -34,7 +34,8 @@ namespace Controladora
         public async Task<PaginaVentas> BuscarVentasAsync(FiltroVentas filtro, int pagina, int? tamañoPagina, CancellationToken ct = default)
         {
             await using var db = new Libreria();
-            var query = AplicarFiltro(db.Ventas.AsNoTracking(), filtro);
+            var sinPeriodo = AplicarFiltro(db.Ventas.AsNoTracking(), filtro);
+            var query = EnPeriodo(sinPeriodo, filtro);
 
             // Una sola consulta agregada para las métricas (GROUP BY constante → un único SELECT con COUNT/SUM).
             var metricas = await query
@@ -43,9 +44,10 @@ namespace Controladora
                 {
                     CantidadCompletadas = g.Count(v => !v.VEN_Anulada),
                     CantidadAnuladas = g.Count(v => v.VEN_Anulada),
-                    TotalRecaudado = g.Where(v => !v.VEN_Anulada).Sum(v => (decimal?)v.VEN_Total) ?? 0m,
+                    TotalVendido = g.Where(v => !v.VEN_Anulada).Sum(v => (decimal?)v.VEN_Total) ?? 0m,
                 })
                 .FirstOrDefaultAsync(ct) ?? new MetricasVentas();
+            metricas.TotalDevuelto = await DevueltoEnPeriodoAsync(sinPeriodo, filtro, ct);
 
             var ordenada = query.OrderByDescending(v => v.VEN_Fecha).ThenByDescending(v => v.VEN_ID);
             var paginada = tamañoPagina is int tam
@@ -61,7 +63,11 @@ namespace Controladora
                     MetodoPago = v.VEN_MetodoPago.MP_Nombre,
                     TotalVenta = v.VEN_Total,
                     Anulada = v.VEN_Anulada,
-                    Estado = v.VEN_Anulada ? "Anulada" : "Completada",
+                    Devuelto = v.VEN_Devoluciones.Where(d => !d.DEV_Anulada).Sum(d => (decimal?)d.DEV_Total) ?? 0m,
+                    TieneDevoluciones = v.VEN_Devoluciones.Any(d => !d.DEV_Anulada),
+                    DevueltaCompleta = v.VEN_Devoluciones.Any(d => !d.DEV_Anulada)
+                        && v.VEN_Detalles.Sum(d => d.DV_Cantidad) ==
+                           (v.VEN_Devoluciones.Where(d => !d.DEV_Anulada).SelectMany(d => d.DEV_Detalles).Sum(d => (int?)d.DDV_Cantidad) ?? 0),
                     Usuario = v.VEN_Usuario,
                     MotivoAnulacion = v.VEN_MotivoAnulacion,
                 })
@@ -75,6 +81,37 @@ namespace Controladora
             };
         }
 
+        /// <summary>
+        /// Lo reintegrado en el período, sobre ventas que cumplen los demás filtros: el período se compara con la fecha
+        /// de la devolución, no con la de la venta.
+        /// </summary>
+        private static async Task<decimal> DevueltoEnPeriodoAsync(IQueryable<Venta> ventas, FiltroVentas filtro, CancellationToken ct)
+        {
+            var devoluciones = ventas.SelectMany(v => v.VEN_Devoluciones).Where(d => !d.DEV_Anulada);
+            if (filtro.Desde is DateTime desde)
+                devoluciones = devoluciones.Where(d => d.DEV_Fecha >= desde.Date);
+            if (filtro.Hasta is DateTime hasta)
+            {
+                var hastaExclusivo = hasta.Date.AddDays(1);
+                devoluciones = devoluciones.Where(d => d.DEV_Fecha < hastaExclusivo);
+            }
+            return await devoluciones.SumAsync(d => (decimal?)d.DEV_Total, ct) ?? 0m;
+        }
+
+        private static IQueryable<Venta> EnPeriodo(IQueryable<Venta> query, FiltroVentas filtro)
+        {
+            if (filtro.Desde is DateTime desde)
+                query = query.Where(v => v.VEN_Fecha >= desde.Date);
+
+            if (filtro.Hasta is DateTime hasta)
+            {
+                var hastaExclusivo = hasta.Date.AddDays(1);  // incluye todo el día "hasta"
+                query = query.Where(v => v.VEN_Fecha < hastaExclusivo);
+            }
+            return query;
+        }
+
+        /// <summary>Todos los filtros menos el período (ver <see cref="EnPeriodo"/>).</summary>
         private static IQueryable<Venta> AplicarFiltro(IQueryable<Venta> query, FiltroVentas filtro)
         {
             // El número de comprobante identifica una venta: si viene, los demás filtros igual se combinan.
@@ -90,15 +127,6 @@ namespace Controladora
                                       || (v.VEN_Cliente.CLI_Documento != null && v.VEN_Cliente.CLI_Documento.Contains(texto)));
             }
 
-            if (filtro.Desde is DateTime desde)
-                query = query.Where(v => v.VEN_Fecha >= desde.Date);
-
-            if (filtro.Hasta is DateTime hasta)
-            {
-                var hastaExclusivo = hasta.Date.AddDays(1);  // incluye todo el día "hasta"
-                query = query.Where(v => v.VEN_Fecha < hastaExclusivo);
-            }
-
             if (filtro.MetodoPagoId is int metodoId)
                 query = query.Where(v => v.MP_ID == metodoId);
 
@@ -106,6 +134,7 @@ namespace Controladora
             {
                 EstadoVentaFiltro.Completadas => query.Where(v => !v.VEN_Anulada),
                 EstadoVentaFiltro.Anuladas => query.Where(v => v.VEN_Anulada),
+                EstadoVentaFiltro.ConDevoluciones => query.Where(v => v.VEN_Devoluciones.Any(d => !d.DEV_Anulada)),
                 _ => query,
             };
 
@@ -149,6 +178,8 @@ namespace Controladora
                         PrecioUnitario = d.DV_PrecioUnitario,
                         Subtotal = d.DV_Cantidad * d.DV_PrecioUnitario,
                     }).ToList(),
+                    Devoluciones = v.VEN_Devoluciones.Where(d => !d.DEV_Anulada).OrderBy(d => d.DEV_ID)
+                        .Select(d => new DevolucionTicketDTO(Devolucion.FormatearComprobante(d.DEV_ID), d.DEV_Fecha, d.DEV_Total)).ToList(),
                 })
                 .FirstOrDefaultAsync(ct);
         }

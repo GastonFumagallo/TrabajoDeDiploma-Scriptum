@@ -16,7 +16,8 @@ namespace Controladora
     /// (como mucho una por día del período), nunca las ventas o detalles individuales.</item>
     /// <item>Lo único que se hace en C# es agrupar días en semanas/meses y completar períodos sin ventas.</item>
     /// </list>
-    /// Las ventas anuladas se excluyen de todos los reportes de ventas.
+    /// Las ventas anuladas se excluyen de todos los reportes de ventas. Las devoluciones vigentes restan en la fecha en que
+    /// se hicieron, no en la de la venta: un período puede dar negativo.
     /// </summary>
     public sealed class ReporteService
     {
@@ -73,7 +74,24 @@ namespace Controladora
             return q;
         }
 
-        /// <summary>KPIs de ventas: dos consultas agregadas (cabeceras y detalles), sin materializar ventas.</summary>
+        /// <summary>Devoluciones vigentes hechas en el período (mismos filtros que <see cref="Ventas"/>).</summary>
+        private static IQueryable<Devolucion> Devoluciones(Libreria db, ParametrosReporte p)
+        {
+            DateTime desde = p.Desde.Date, hastaExclusivo = p.Hasta.Date.AddDays(1);
+            var q = db.Devoluciones.AsNoTracking().Where(d => !d.DEV_Anulada && d.DEV_Fecha >= desde && d.DEV_Fecha < hastaExclusivo);
+            if (p.MetodoPagoId is int mp) q = q.Where(d => d.DEV_Venta.MP_ID == mp);
+            return q;
+        }
+
+        /// <summary>Detalles de las devoluciones del período (mismos filtros que <see cref="Detalles"/>).</summary>
+        private static IQueryable<DetalleDevolucion> DetallesDevueltos(Libreria db, ParametrosReporte p)
+        {
+            var q = Devoluciones(db, p).SelectMany(d => d.DEV_Detalles);
+            if (p.GeneroId is int g) q = q.Where(d => d.DDV_DetalleVenta.DV_Libro.GEN_ID == g);
+            return q;
+        }
+
+        /// <summary>KPIs de ventas: consultas agregadas (cabeceras y detalles), sin materializar ventas.</summary>
         public async Task<ResumenKpisDTO> ObtenerKpisVentasAsync(ParametrosReporte p, CancellationToken ct = default)
         {
             await using var db = new Libreria();
@@ -94,13 +112,47 @@ namespace Controladora
                 .Select(g => new { Unidades = g.Sum(d => d.DV_Cantidad), Cmv = g.Sum(d => d.DV_Cantidad * d.DV_CostoUnitario) })
                 .FirstOrDefaultAsync(ct);
 
+            var devuelto = await Devoluciones(db, p).SumAsync(d => (decimal?)d.DEV_Total, ct) ?? 0;
+            var detalleDevuelto = await DetallesDevueltos(db, sinCategoria)
+                .GroupBy(_ => 1)
+                .Select(g => new
+                {
+                    Unidades = g.Sum(d => d.DDV_Cantidad),
+                    Cmv = g.Sum(d => (d.DDV_Cantidad - d.DDV_Danados) * d.DDV_DetalleVenta.DV_CostoUnitario),
+                })
+                .FirstOrDefaultAsync(ct);
+
             return new ResumenKpisDTO
             {
                 CantidadVentas = cabecera?.Cantidad ?? 0,
-                TotalFacturado = cabecera?.Total ?? 0,
-                Unidades = detalle?.Unidades ?? 0,
-                CMV = detalle?.Cmv ?? 0,
+                Vendido = cabecera?.Total ?? 0,
+                Devuelto = devuelto,
+                Unidades = (detalle?.Unidades ?? 0) - (detalleDevuelto?.Unidades ?? 0),
+                CMV = (detalle?.Cmv ?? 0) - (detalleDevuelto?.Cmv ?? 0),
             };
+        }
+
+        /// <summary>
+        /// Vendido y devuelto de cada medio, del que más factura al que menos. Se unen en memoria (una fila por medio)
+        /// porque puede haber devoluciones de un medio sin ventas en el período.
+        /// </summary>
+        private static async Task<List<VentasMedioPagoDTO>> PorMedioAsync(Libreria db, ParametrosReporte p, CancellationToken ct)
+        {
+            var filas = await Ventas(db, p)
+                .GroupBy(v => v.VEN_MetodoPago.MP_Nombre)
+                .Select(g => new VentasMedioPagoDTO { MedioPago = g.Key, CantidadVentas = g.Count(), Vendido = g.Sum(v => v.VEN_Total) })
+                .ToListAsync(ct);
+            var devueltos = await Devoluciones(db, p)
+                .GroupBy(d => d.DEV_Venta.VEN_MetodoPago.MP_Nombre)
+                .Select(g => new { Medio = g.Key, Total = g.Sum(d => d.DEV_Total) })
+                .ToListAsync(ct);
+            foreach (var d in devueltos)
+            {
+                var fila = filas.FirstOrDefault(f => f.MedioPago == d.Medio);
+                if (fila == null) filas.Add(fila = new VentasMedioPagoDTO { MedioPago = d.Medio });
+                fila.Devuelto = d.Total;
+            }
+            return filas.OrderByDescending(f => f.Facturado).ToList();
         }
 
         #endregion
@@ -122,16 +174,29 @@ namespace Controladora
                 .Select(g => new { Dia = g.Key, Unidades = g.Sum(d => d.DV_Cantidad), Cmv = g.Sum(d => d.DV_Cantidad * d.DV_CostoUnitario) })
                 .ToListAsync(ct);
 
-            var medios = await Ventas(db, p)
-                .GroupBy(v => v.VEN_MetodoPago.MP_Nombre)
-                .Select(g => new { Medio = g.Key, Total = g.Sum(v => v.VEN_Total) })
-                .OrderByDescending(x => x.Total)
+            var devueltoPorDia = await Devoluciones(db, p)
+                .GroupBy(d => d.DEV_Fecha.Date)
+                .Select(g => new { Dia = g.Key, Total = g.Sum(d => d.DEV_Total) })
                 .ToListAsync(ct);
+
+            var detalleDevueltoPorDia = await DetallesDevueltos(db, new ParametrosReporte { Desde = p.Desde, Hasta = p.Hasta, MetodoPagoId = p.MetodoPagoId })
+                .GroupBy(d => d.DDV_Devolucion.DEV_Fecha.Date)
+                .Select(g => new
+                {
+                    Dia = g.Key,
+                    Unidades = g.Sum(d => d.DDV_Cantidad),
+                    Cmv = g.Sum(d => (d.DDV_Cantidad - d.DDV_Danados) * d.DDV_DetalleVenta.DV_CostoUnitario),
+                })
+                .ToListAsync(ct);
+
+            var medios = (await PorMedioAsync(db, p, ct)).Where(m => m.Facturado > 0).ToList();   // una torta no admite negativos
 
             // Agrupación por semana/mes en memoria (son, como mucho, cientos de filas) y relleno de períodos vacíos
             // para que el gráfico de evolución no "salte" los días sin ventas.
             var ventasDia = porDia.ToDictionary(x => x.Dia);
             var detalleDia = detallePorDia.ToDictionary(x => x.Dia);
+            var devueltoDia = devueltoPorDia.ToDictionary(x => x.Dia);
+            var detalleDevueltoDia = detalleDevueltoPorDia.ToDictionary(x => x.Dia);
             var filas = new List<ReporteVentasDTO>();
             for (var dia = p.Desde.Date; dia <= p.Hasta.Date; dia = dia.AddDays(1))
             {
@@ -142,8 +207,10 @@ namespace Controladora
                     fila = new ReporteVentasDTO { Inicio = inicio, Periodo = EtiquetaPeriodo(inicio, p.Agrupacion) };
                     filas.Add(fila);
                 }
-                if (ventasDia.TryGetValue(dia, out var v)) { fila.CantidadVentas += v.Cantidad; fila.Facturado += v.Total; }
+                if (ventasDia.TryGetValue(dia, out var v)) { fila.CantidadVentas += v.Cantidad; fila.Vendido += v.Total; }
                 if (detalleDia.TryGetValue(dia, out var d)) { fila.Unidades += d.Unidades; fila.CMV += d.Cmv; }
+                if (devueltoDia.TryGetValue(dia, out var dev)) fila.Devuelto += dev.Total;
+                if (detalleDevueltoDia.TryGetValue(dia, out var dd)) { fila.Unidades -= dd.Unidades; fila.CMV -= dd.Cmv; }
             }
 
             return new ResultadoReporte
@@ -156,6 +223,8 @@ namespace Controladora
                     new(nameof(ReporteVentasDTO.Periodo), "Período", FormatoValor.Texto, 120),
                     new(nameof(ReporteVentasDTO.CantidadVentas), "Ventas", FormatoValor.Entero, 60),
                     new(nameof(ReporteVentasDTO.Unidades), "Unidades", FormatoValor.Entero, 60),
+                    new(nameof(ReporteVentasDTO.Vendido), "Vendido", FormatoValor.Moneda),
+                    new(nameof(ReporteVentasDTO.Devuelto), "Devuelto", FormatoValor.Moneda),
                     new(nameof(ReporteVentasDTO.Facturado), "Facturado", FormatoValor.Moneda),
                     new(nameof(ReporteVentasDTO.CMV), "CMV", FormatoValor.Moneda),
                     new(nameof(ReporteVentasDTO.GananciaBruta), "Ganancia bruta", FormatoValor.Moneda),
@@ -181,8 +250,8 @@ namespace Controladora
                     {
                         Tipo = TipoGrafico.Torta,
                         Titulo = "Facturación por medio de pago",
-                        Etiquetas = medios.Select(m => m.Medio).ToArray(),
-                        Series = new() { new("Facturado", medios.Select(m => (double)m.Total).ToArray()) },
+                        Etiquetas = medios.Select(m => m.MedioPago).ToArray(),
+                        Series = new() { new("Facturado", medios.Select(m => (double)m.Facturado).ToArray()) },
                     },
                     new GraficoReporte
                     {
@@ -212,7 +281,8 @@ namespace Controladora
 
         private static List<KpiDTO> KpisVentas(ResumenKpisDTO k) => new()
         {
-            new("Recaudación total", k.TotalFacturado, FormatoValor.Moneda, $"CMV {k.CMV.ToString("C0", Cultura)}"),
+            new("Recaudación total", k.TotalFacturado, FormatoValor.Moneda,
+                (k.Devuelto == 0 ? "" : $"Devuelto {k.Devuelto.ToString("C0", Cultura)} · ") + $"CMV {k.CMV.ToString("C0", Cultura)}"),
             new("Ganancia bruta", k.GananciaBruta, FormatoValor.Moneda, $"Margen {k.Margen.ToString("P1", Cultura)}"),
             new("Ventas concretadas", k.CantidadVentas, FormatoValor.Entero, $"{k.Unidades:N0} unidades"),
             new("Ticket promedio", k.TicketPromedio, FormatoValor.Moneda),
@@ -225,14 +295,10 @@ namespace Controladora
         private static async Task<ResultadoReporte> VentasPorMedioPagoAsync(Libreria db, ParametrosReporte p, CancellationToken ct)
         {
             var kpis = await KpisAsync(db, p, ct);
-            var filas = await Ventas(db, p)
-                .GroupBy(v => v.VEN_MetodoPago.MP_Nombre)
-                .Select(g => new VentasMedioPagoDTO { MedioPago = g.Key, CantidadVentas = g.Count(), Facturado = g.Sum(v => v.VEN_Total) })
-                .OrderByDescending(x => x.Facturado)
-                .ToListAsync(ct);
-
+            var filas = await PorMedioAsync(db, p, ct);
             decimal total = filas.Sum(f => f.Facturado);
-            filas.ForEach(f => f.Participacion = total == 0 ? 0 : f.Facturado / total);
+            filas.ForEach(f => f.Participacion = total <= 0 ? 0 : f.Facturado / total);
+            var positivos = filas.Where(f => f.Facturado > 0).ToList();   // una torta no admite negativos
 
             return new ResultadoReporte
             {
@@ -243,6 +309,8 @@ namespace Controladora
                 {
                     new(nameof(VentasMedioPagoDTO.MedioPago), "Medio de pago", FormatoValor.Texto, 150),
                     new(nameof(VentasMedioPagoDTO.CantidadVentas), "Ventas", FormatoValor.Entero, 60),
+                    new(nameof(VentasMedioPagoDTO.Vendido), "Vendido", FormatoValor.Moneda),
+                    new(nameof(VentasMedioPagoDTO.Devuelto), "Devuelto", FormatoValor.Moneda),
                     new(nameof(VentasMedioPagoDTO.Facturado), "Facturado", FormatoValor.Moneda),
                     new(nameof(VentasMedioPagoDTO.Participacion), "Participación", FormatoValor.Porcentaje, 70),
                     new(nameof(VentasMedioPagoDTO.TicketPromedio), "Ticket promedio", FormatoValor.Moneda),
@@ -255,8 +323,8 @@ namespace Controladora
                     {
                         Tipo = TipoGrafico.Torta,
                         Titulo = "Participación en la facturación",
-                        Etiquetas = filas.Select(f => f.MedioPago).ToArray(),
-                        Series = new() { new("Facturado", filas.Select(f => (double)f.Facturado).ToArray()) },
+                        Etiquetas = positivos.Select(f => f.MedioPago).ToArray(),
+                        Series = new() { new("Facturado", positivos.Select(f => (double)f.Facturado).ToArray()) },
                     },
                     new GraficoReporte
                     {
@@ -275,20 +343,37 @@ namespace Controladora
 
         private static async Task<ResultadoReporte> RankingProductosAsync(Libreria db, ParametrosReporte p, CancellationToken ct)
         {
-            var detalles = Detalles(db, p);
+            // Ventas y, en negativo, devoluciones (UNION ALL), para que el orden y el tope se resuelvan sobre el neto.
+            // Se resta a precio de lista porque así se suman las ventas.
+            var detalles = Detalles(db, p)
+                .Select(d => new
+                {
+                    d.LIB_ID, d.DV_Libro.LIB_Titulo, d.DV_Libro.LIB_Autor, Categoria = d.DV_Libro.LIB_Genero.GEN_Nombre,
+                    Unidades = d.DV_Cantidad,
+                    Recaudado = d.DV_Cantidad * d.DV_PrecioUnitario,
+                    Cmv = d.DV_Cantidad * d.DV_CostoUnitario,
+                })
+                .Concat(DetallesDevueltos(db, p).Select(d => new
+                {
+                    d.DDV_DetalleVenta.LIB_ID, d.DDV_DetalleVenta.DV_Libro.LIB_Titulo, d.DDV_DetalleVenta.DV_Libro.LIB_Autor,
+                    Categoria = d.DDV_DetalleVenta.DV_Libro.LIB_Genero.GEN_Nombre,
+                    Unidades = -d.DDV_Cantidad,
+                    Recaudado = -d.DDV_Cantidad * d.DDV_DetalleVenta.DV_PrecioUnitario,
+                    Cmv = (d.DDV_Danados - d.DDV_Cantidad) * d.DDV_DetalleVenta.DV_CostoUnitario,
+                }));
 
             // GROUP BY libro en SQL; ORDER BY + TOP N también en SQL.
             var agrupado = detalles
-                .GroupBy(d => new { d.LIB_ID, d.DV_Libro.LIB_Titulo, d.DV_Libro.LIB_Autor, Categoria = d.DV_Libro.LIB_Genero.GEN_Nombre })
+                .GroupBy(d => new { d.LIB_ID, d.LIB_Titulo, d.LIB_Autor, d.Categoria })
                 .Select(g => new ReporteProductoRankingDTO
                 {
                     LibroId = g.Key.LIB_ID,
                     Titulo = g.Key.LIB_Titulo,
                     Autor = g.Key.LIB_Autor,
                     Categoria = g.Key.Categoria,
-                    Unidades = g.Sum(d => d.DV_Cantidad),
-                    Recaudado = g.Sum(d => d.DV_Cantidad * d.DV_PrecioUnitario),
-                    CMV = g.Sum(d => d.DV_Cantidad * d.DV_CostoUnitario),
+                    Unidades = g.Sum(d => d.Unidades),
+                    Recaudado = g.Sum(d => d.Recaudado),
+                    CMV = g.Sum(d => d.Cmv),
                 });
 
             var filas = await (p.Criterio == CriterioRanking.Unidades
@@ -299,12 +384,14 @@ namespace Controladora
 
             var totales = await detalles
                 .GroupBy(_ => 1)
-                .Select(g => new { Unidades = g.Sum(d => d.DV_Cantidad), Recaudado = g.Sum(d => d.DV_Cantidad * d.DV_PrecioUnitario), Titulos = g.Select(d => d.LIB_ID).Distinct().Count() })
+                .Select(g => new { Unidades = g.Sum(d => d.Unidades), Recaudado = g.Sum(d => d.Recaudado) })
                 .FirstOrDefaultAsync(ct);
+            int titulos = await Detalles(db, p).Select(d => d.LIB_ID).Distinct().CountAsync(ct);
 
             var porCategoria = await detalles
-                .GroupBy(d => d.DV_Libro.LIB_Genero.GEN_Nombre)
-                .Select(g => new { Categoria = g.Key, Recaudado = g.Sum(d => d.DV_Cantidad * d.DV_PrecioUnitario) })
+                .GroupBy(d => d.Categoria)
+                .Select(g => new { Categoria = g.Key, Recaudado = g.Sum(d => d.Recaudado) })
+                .Where(x => x.Recaudado > 0)   // una torta no admite negativos
                 .OrderByDescending(x => x.Recaudado)
                 .ToListAsync(ct);
 
@@ -314,8 +401,8 @@ namespace Controladora
             {
                 filas[i].Puesto = i + 1;
                 filas[i].Participacion = p.Criterio == CriterioRanking.Unidades
-                    ? (totalUnidades == 0 ? 0 : (decimal)filas[i].Unidades / totalUnidades)
-                    : (totalRecaudado == 0 ? 0 : filas[i].Recaudado / totalRecaudado);
+                    ? (totalUnidades <= 0 ? 0 : (decimal)filas[i].Unidades / totalUnidades)
+                    : (totalRecaudado <= 0 ? 0 : filas[i].Recaudado / totalRecaudado);
             }
 
             bool porUnidades = p.Criterio == CriterioRanking.Unidades;
@@ -328,7 +415,7 @@ namespace Controladora
                 {
                     new("Unidades vendidas", totalUnidades, FormatoValor.Entero),
                     new("Recaudado (precio de lista)", totalRecaudado, FormatoValor.Moneda),
-                    new("Títulos vendidos", totales?.Titulos ?? 0, FormatoValor.Entero),
+                    new("Títulos vendidos", titulos, FormatoValor.Entero),
                     new($"Top {p.TopN}: participación", filas.Sum(f => f.Participacion), FormatoValor.Porcentaje,
                         top != null ? $"N° 1: {top.Titulo}" : null),
                 },
@@ -513,19 +600,38 @@ namespace Controladora
         private static async Task<ResultadoReporte> MejoresClientesAsync(Libreria db, ParametrosReporte p, CancellationToken ct)
         {
             var ventas = Ventas(db, p);
-            if (p.ExcluirConsumidorFinal) ventas = ventas.Where(v => !v.VEN_Cliente.CLI_ConsumidorFinal);
+            var devoluciones = Devoluciones(db, p);
+            if (p.ExcluirConsumidorFinal)
+            {
+                ventas = ventas.Where(v => !v.VEN_Cliente.CLI_ConsumidorFinal);
+                devoluciones = devoluciones.Where(d => !d.DEV_Venta.VEN_Cliente.CLI_ConsumidorFinal);
+            }
 
-            var filas = await ventas
-                .GroupBy(v => new { v.CLI_ID, v.VEN_Cliente.CLI_Persona.PER_Nombre, v.VEN_Cliente.CLI_Documento })
+            // Compras y, en negativo, devoluciones (UNION ALL), para ordenar por el neto. Compras y fechas cuentan sólo ventas.
+            var movimientos = ventas
+                .Select(v => new
+                {
+                    v.CLI_ID, v.VEN_Cliente.CLI_Persona.PER_Nombre, v.VEN_Cliente.CLI_Documento,
+                    EsCompra = 1, Vendido = v.VEN_Total, Neto = v.VEN_Total, Fecha = v.VEN_Fecha,
+                })
+                .Concat(devoluciones.Select(d => new
+                {
+                    d.DEV_Venta.CLI_ID, d.DEV_Venta.VEN_Cliente.CLI_Persona.PER_Nombre, d.DEV_Venta.VEN_Cliente.CLI_Documento,
+                    EsCompra = 0, Vendido = d.DEV_Total - d.DEV_Total, Neto = -d.DEV_Total, Fecha = d.DEV_Fecha,
+                }));
+
+            var filas = await movimientos
+                .GroupBy(m => new { m.CLI_ID, m.PER_Nombre, m.CLI_Documento })
                 .Select(g => new ClienteRankingDTO
                 {
                     ClienteId = g.Key.CLI_ID,
                     Cliente = g.Key.PER_Nombre,
                     Documento = g.Key.CLI_Documento,
-                    Compras = g.Count(),
-                    Total = g.Sum(v => v.VEN_Total),
-                    PrimeraCompra = g.Min(v => v.VEN_Fecha),
-                    UltimaCompra = g.Max(v => v.VEN_Fecha),
+                    Compras = g.Sum(m => m.EsCompra),
+                    Vendido = g.Sum(m => m.Vendido),
+                    Total = g.Sum(m => m.Neto),
+                    PrimeraCompra = g.Min(m => m.EsCompra == 1 ? (DateTime?)m.Fecha : null),
+                    UltimaCompra = g.Max(m => m.EsCompra == 1 ? (DateTime?)m.Fecha : null),
                 })
                 .OrderByDescending(x => x.Total)
                 .Take(p.TopN)
@@ -533,16 +639,17 @@ namespace Controladora
 
             var totales = await ventas
                 .GroupBy(_ => 1)
-                .Select(g => new { Total = g.Sum(v => v.VEN_Total), Ventas = g.Count(), Clientes = g.Select(v => v.CLI_ID).Distinct().Count() })
+                .Select(g => new { Vendido = g.Sum(v => v.VEN_Total), Ventas = g.Count(), Clientes = g.Select(v => v.CLI_ID).Distinct().Count() })
                 .FirstOrDefaultAsync(ct);
+            decimal devuelto = await devoluciones.SumAsync(d => (decimal?)d.DEV_Total, ct) ?? 0;
 
             decimal meses = Math.Max(1m, (decimal)(p.Hasta.Date - p.Desde.Date).TotalDays / 30.4m);
-            decimal total = totales?.Total ?? 0;
+            decimal total = (totales?.Vendido ?? 0) - devuelto;
             for (int i = 0; i < filas.Count; i++)
             {
                 filas[i].Puesto = i + 1;
                 filas[i].ComprasPorMes = Math.Round(filas[i].Compras / meses, 1);
-                filas[i].Participacion = total == 0 ? 0 : filas[i].Total / total;
+                filas[i].Participacion = total <= 0 ? 0 : filas[i].Total / total;
             }
 
             return new ResultadoReporte
@@ -553,7 +660,7 @@ namespace Controladora
                 {
                     new("Clientes con compras", totales?.Clientes ?? 0, FormatoValor.Entero),
                     new("Total comprado", total, FormatoValor.Moneda, $"{totales?.Ventas ?? 0:N0} compras"),
-                    new("Ticket promedio", (totales?.Ventas ?? 0) == 0 ? 0 : total / totales!.Ventas, FormatoValor.Moneda),
+                    new("Ticket promedio", (totales?.Ventas ?? 0) == 0 ? 0 : totales!.Vendido / totales.Ventas, FormatoValor.Moneda),
                     new($"Top {p.TopN}: participación", filas.Sum(f => f.Participacion), FormatoValor.Porcentaje),
                 },
                 Columnas = new()

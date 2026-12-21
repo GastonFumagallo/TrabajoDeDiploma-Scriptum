@@ -17,61 +17,116 @@ namespace Controladora
     {
         public static IReadOnlyList<LineaTicket> Componer(TicketVentaDTO ticket, int anchoCaracteres)
         {
-            int ancho = Math.Max(1, anchoCaracteres);
-            var lineas = new List<LineaTicket>();
-            var vacia = new LineaTicket("");
-            var doble = new LineaTicket(new string('=', ancho));
-            var simple = new LineaTicket(new string('-', ancho));
+            var hoja = new Hoja(anchoCaracteres);
+            hoja.Encabezado(ticket.Anulada, ticket.FechaAnulacion, ticket.MotivoAnulacion);
 
-            void Texto(string texto) => lineas.AddRange(Partir(texto, ancho).Select(t => new LineaTicket(t)));
-            void Centrado(string texto, EstiloLinea estilo = EstiloLinea.Normal) =>
+            hoja.Texto($"Ticket: TK-{ticket.NumeroVenta:D6}");
+            hoja.Texto($"Venta N°: {ticket.NumeroVenta}");
+            hoja.Texto($"Fecha: {ticket.Fecha:dd/MM/yyyy HH:mm}");
+            hoja.Texto($"Cliente: {ticket.Cliente}");
+            hoja.Texto($"Método de Pago: {ticket.MetodoPago}");
+            if (!string.IsNullOrEmpty(ticket.Usuario))
+                hoja.Texto($"Atendió: {ticket.Usuario}");
+            hoja.Libros(ticket.Detalles);
+            hoja.Totales(Desglose(ticket), $"TOTAL: ${ticket.Total:N2}", Pago(ticket));
+
+            if (ticket.Devoluciones.Count > 0)
+            {
+                foreach (var d in ticket.Devoluciones)
+                    hoja.Texto($"Devolución {d.Comprobante} {d.Fecha:dd/MM/yyyy}: -${d.Total:N2}");
+                hoja.Renglon();
+            }
+            hoja.Centrado("Gracias por su compra");
+            return hoja.Lineas;
+        }
+
+        public static IReadOnlyList<LineaTicket> Componer(TicketDevolucionDTO ticket, int anchoCaracteres)
+        {
+            var hoja = new Hoja(anchoCaracteres);
+            hoja.Encabezado(ticket.Anulada, ticket.FechaAnulacion, ticket.MotivoAnulacion);
+            hoja.Centrado("DEVOLUCIÓN", EstiloLinea.Titulo);
+            hoja.Renglon();
+
+            hoja.Texto($"Comprobante: {ticket.Comprobante}");
+            hoja.Texto($"Venta: {ticket.ComprobanteVenta}");
+            hoja.Texto($"Fecha: {ticket.Fecha:dd/MM/yyyy HH:mm}");
+            hoja.Texto($"Cliente: {ticket.Cliente}");
+            hoja.Texto($"Se devuelve por: {ticket.MedioPago}");
+            hoja.Texto($"Atendió: {ticket.Usuario}");
+            hoja.Texto($"Motivo: {ticket.Motivo}");
+            hoja.Libros(ticket.Detalles);
+            hoja.Totales(Desglose(ticket), $"TOTAL DEVUELTO: ${ticket.Total:N2}", []);
+            return hoja.Lineas;
+        }
+
+        /// <summary>Los renglones de un comprobante a medida que se arma: lo que comparten la venta y la devolución.</summary>
+        private sealed class Hoja
+        {
+            private static readonly LineaTicket vacia = new("");
+            private readonly List<LineaTicket> lineas = new();
+            private readonly int ancho;
+            private readonly LineaTicket doble, simple;
+
+            public Hoja(int anchoCaracteres)
+            {
+                ancho = Math.Max(1, anchoCaracteres);
+                doble = new LineaTicket(new string('=', ancho));
+                simple = new LineaTicket(new string('-', ancho));
+            }
+
+            public IReadOnlyList<LineaTicket> Lineas => lineas;
+
+            public void Renglon() => lineas.Add(vacia);
+
+            public void Texto(string texto) => lineas.AddRange(Partir(texto, ancho).Select(t => new LineaTicket(t)));
+
+            public void Centrado(string texto, EstiloLinea estilo = EstiloLinea.Normal) =>
                 lineas.AddRange(Partir(texto, ancho).Select(t => new LineaTicket(t, estilo, Centrada: true)));
-            void Bloque(IEnumerable<LineaTicket> bloque)
+
+            /// <summary>Renglones que no se separan entre páginas.</summary>
+            private void Bloque(IEnumerable<LineaTicket> bloque)
             {
                 var b = bloque.ToList();
                 lineas.AddRange(b.Select((l, i) => l with { UnirConSiguiente = i < b.Count - 1 }));
             }
 
-            lineas.AddRange([doble, vacia]);
-            Centrado("LIBRERIA SCRIPTUM", EstiloLinea.Titulo);
-            lineas.AddRange([vacia, doble, vacia]);
-
-            if (ticket.Anulada)
+            public void Encabezado(bool anulada, DateTime? fechaAnulacion, string? motivoAnulacion)
             {
+                lineas.AddRange([doble, vacia]);
+                Centrado("LIBRERIA SCRIPTUM", EstiloLinea.Titulo);
+                lineas.AddRange([vacia, doble, vacia]);
+                if (!anulada) return;
+
                 Centrado("COMPROBANTE ANULADO", EstiloLinea.Anulado);
-                lineas.Add(vacia);
-                Texto($"Anulada el {ticket.FechaAnulacion:dd/MM/yyyy HH:mm}");
-                Texto($"Motivo: {ticket.MotivoAnulacion}");
-                lineas.Add(vacia);
+                Renglon();
+                Texto($"Anulada el {fechaAnulacion:dd/MM/yyyy HH:mm}");
+                Texto($"Motivo: {motivoAnulacion}");
+                Renglon();
             }
 
-            Texto($"Ticket: TK-{ticket.NumeroVenta:D6}");
-            Texto($"Venta N°: {ticket.NumeroVenta}");
-            Texto($"Fecha: {ticket.Fecha:dd/MM/yyyy HH:mm}");
-            Texto($"Cliente: {ticket.Cliente}");
-            Texto($"Método de Pago: {ticket.MetodoPago}");
-            if (!string.IsNullOrEmpty(ticket.Usuario))
-                Texto($"Atendió: {ticket.Usuario}");
-            lineas.AddRange([vacia, simple]);
-
-            foreach (var item in ticket.Detalles)
+            public void Libros(IEnumerable<DetalleTicketDTO> detalles)
             {
-                var importe = $"{item.Cantidad} x ${item.PrecioUnitario:N2} = ${item.Subtotal:N2}";
-                const int sangria = 3;
-                Bloque(Partir(item.Libro, ancho).Select(t => new LineaTicket(t))
-                    .Concat(ancho > sangria * 2
-                        ? Partir(importe, ancho - sangria).Select(t => new LineaTicket(new string(' ', sangria) + t))
-                        : Partir(importe, ancho).Select(t => new LineaTicket(t))));
-                lineas.Add(vacia);
+                lineas.AddRange([vacia, simple]);
+                foreach (var item in detalles)
+                {
+                    var importe = $"{item.Cantidad} x ${item.PrecioUnitario:N2} = ${item.Subtotal:N2}";
+                    const int sangria = 3;
+                    Bloque(Partir(item.Libro, ancho).Select(t => new LineaTicket(t))
+                        .Concat(ancho > sangria * 2
+                            ? Partir(importe, ancho - sangria).Select(t => new LineaTicket(new string(' ', sangria) + t))
+                            : Partir(importe, ancho).Select(t => new LineaTicket(t))));
+                    Renglon();
+                }
             }
 
-            Bloque(new[] { simple }
-                .Concat(Desglose(ticket).SelectMany(t => Partir(t, ancho)).Select(t => new LineaTicket(t)))
-                .Concat(Partir($"TOTAL: ${ticket.Total:N2}", ancho).Select(t => new LineaTicket(t, EstiloLinea.Total)))
-                .Concat(Pago(ticket).SelectMany(t => Partir(t, ancho)).Select(t => new LineaTicket(t))));
-            lineas.AddRange([simple, vacia]);
-            Centrado("Gracias por su compra");
-            return lineas;
+            public void Totales(IEnumerable<string> desglose, string total, IEnumerable<string> pago)
+            {
+                Bloque(new[] { simple }
+                    .Concat(desglose.SelectMany(t => Partir(t, ancho)).Select(t => new LineaTicket(t)))
+                    .Concat(Partir(total, ancho).Select(t => new LineaTicket(t, EstiloLinea.Total)))
+                    .Concat(pago.SelectMany(t => Partir(t, ancho)).Select(t => new LineaTicket(t))));
+                lineas.AddRange([simple, vacia]);
+            }
         }
 
         /// <summary>
@@ -142,6 +197,20 @@ namespace Controladora
                 yield return $"Recargo medio de pago: +${t.AjusteMedioPago:N2}";
             else if (t.AjusteMedioPago < 0)
                 yield return $"Descuento medio de pago: -${-t.AjusteMedioPago:N2}";
+            if (t.IVA > 0)
+                yield return $"IVA incluido: ${t.IVA:N2}";
+        }
+
+        /// <summary>Valor de lista y la parte de los descuentos y recargos de la venta, si los hubo.</summary>
+        private static IEnumerable<string> Desglose(TicketDevolucionDTO t)
+        {
+            if (t.Ajuste != 0)
+            {
+                yield return $"Subtotal: ${t.Subtotal:N2}";
+                yield return t.Ajuste < 0
+                    ? $"Descuentos de la venta: -${-t.Ajuste:N2}"
+                    : $"Recargos de la venta: +${t.Ajuste:N2}";
+            }
             if (t.IVA > 0)
                 yield return $"IVA incluido: ${t.IVA:N2}";
         }

@@ -92,6 +92,53 @@ namespace Pruebas
             Assert.Contains("Motivo: " + t.MotivoAnulacion, string.Join(' ', lineas.Select(l => l.Texto)));
         }
 
+        private static TicketDevolucionDTO Devolucion() => new()
+        {
+            Comprobante = "DV-000007", ComprobanteVenta = "TK-000123", Fecha = new DateTime(2026, 12, 21, 10, 30, 0),
+            Cliente = "Ana Pérez", MedioPago = "Efectivo", Usuario = "cajero", Motivo = "Ya lo tenía",
+            Subtotal = 18_000m, Ajuste = -1_800m, Total = 16_200m,
+            Detalles = [new DetalleTicketDTO { Libro = "Rayuela", Cantidad = 1, PrecioUnitario = 18_000m, Subtotal = 18_000m }],
+        };
+
+        [Fact(DisplayName = "El ticket de venta muestra sus devoluciones al pie")]
+        public void ElTicketDeVentaMuestraLasDevolucionesAlPie()
+        {
+            var t = TicketDe(1);
+            t.Devoluciones.Add(new("DV-000007", new DateTime(2026, 12, 21), 10_000m));
+            string texto = string.Join(' ', ComponedorTicket.Componer(t, 60).Select(l => l.Texto));
+            Assert.Contains($"Devolución DV-000007 21/12/2026: -${10_000m:N2}", texto);
+            Assert.True(texto.IndexOf("Devolución") > texto.IndexOf("TOTAL"));
+        }
+
+        [Fact(DisplayName = "Sin devoluciones, el ticket de venta no las menciona")]
+        public void SinDevoluciones_ElTicketNoCambia() =>
+            Assert.DoesNotContain(Componer(TicketDe(1)), l => l.Texto.Contains("Devoluci"));
+
+        [Fact(DisplayName = "El ticket de devolución menciona la venta y el total devuelto")]
+        public void ElTicketDeDevolucionMencionaLaVenta()
+        {
+            var textos = ComponedorTicket.Componer(Devolucion(), Ancho).Select(l => l.Texto).ToList();
+            foreach (var esperado in new[] { "DEVOLUCIÓN", "Venta: TK-000123", "Motivo: Ya lo tenía", "Rayuela",
+                         $"Subtotal: ${18_000m:N2}", $"TOTAL DEVUELTO: ${16_200m:N2}" })
+                Assert.Contains(esperado, textos);
+            Assert.Contains(textos, l => l.Contains("DV-000007"));
+            Assert.Contains(textos, l => l.EndsWith($"-${1_800m:N2}"));
+            Assert.DoesNotContain(textos, l => l.Contains("ANULAD"));
+            Assert.All(textos, l => Assert.True(l.Length <= Ancho, l));
+        }
+
+        [Fact(DisplayName = "El ticket de una devolución anulada lo indica")]
+        public void ElTicketDeDevolucionAnuladaLoIndica()
+        {
+            var d = Devolucion();
+            d.Anulada = true;
+            d.FechaAnulacion = d.Fecha;
+            d.MotivoAnulacion = "Error de carga";
+            var lineas = ComponedorTicket.Componer(d, Ancho);
+            Assert.Contains(lineas, l => l is { Texto: "COMPROBANTE ANULADO", Estilo: EstiloLinea.Anulado });
+            Assert.Contains(lineas, l => l.Texto == "Motivo: Error de carga");
+        }
+
         [Fact(DisplayName = "Incluye quién atendió")]
         public void IncluyeAtendio() => Assert.Contains(Componer(TicketDe(1)), l => l.Texto == "Atendió: cajero");
     }

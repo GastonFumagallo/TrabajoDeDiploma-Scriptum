@@ -93,12 +93,16 @@ namespace Modelo
     {
         public int CantidadVentas { get; set; }
         public int Unidades { get; set; }
-        public decimal TotalFacturado { get; set; }
-        /// <summary>Costo de mercadería vendida.</summary>
+        public decimal Vendido { get; set; }
+        /// <summary>Reintegrado en devoluciones hechas en el período, aunque la venta sea anterior.</summary>
+        public decimal Devuelto { get; set; }
+        /// <summary>Vendido menos devuelto. Puede ser negativo.</summary>
+        public decimal TotalFacturado => Vendido - Devuelto;
+        /// <summary>Costo de mercadería vendida, menos el de los libros que volvieron sanos.</summary>
         public decimal CMV { get; set; }
         public decimal GananciaBruta => TotalFacturado - CMV;
-        public decimal Margen => TotalFacturado == 0 ? 0 : GananciaBruta / TotalFacturado;
-        public decimal TicketPromedio => CantidadVentas == 0 ? 0 : TotalFacturado / CantidadVentas;
+        public decimal Margen => TotalFacturado <= 0 ? 0 : GananciaBruta / TotalFacturado;
+        public decimal TicketPromedio => CantidadVentas == 0 ? 0 : Vendido / CantidadVentas;
     }
 
     /// <summary>Ventas agregadas por período (día, semana o mes).</summary>
@@ -108,20 +112,24 @@ namespace Modelo
         public string Periodo { get; set; } = string.Empty;
         public int CantidadVentas { get; set; }
         public int Unidades { get; set; }
-        public decimal Facturado { get; set; }
+        public decimal Vendido { get; set; }
+        public decimal Devuelto { get; set; }
+        public decimal Facturado => Vendido - Devuelto;
         public decimal CMV { get; set; }
         public decimal GananciaBruta => Facturado - CMV;
-        public decimal Margen => Facturado == 0 ? 0 : GananciaBruta / Facturado;
-        public decimal TicketPromedio => CantidadVentas == 0 ? 0 : Facturado / CantidadVentas;
+        public decimal Margen => Facturado <= 0 ? 0 : GananciaBruta / Facturado;
+        public decimal TicketPromedio => CantidadVentas == 0 ? 0 : Vendido / CantidadVentas;
     }
 
     public sealed class VentasMedioPagoDTO
     {
         public string MedioPago { get; set; } = string.Empty;
         public int CantidadVentas { get; set; }
-        public decimal Facturado { get; set; }
+        public decimal Vendido { get; set; }
+        public decimal Devuelto { get; set; }
+        public decimal Facturado => Vendido - Devuelto;
         public decimal Participacion { get; set; }
-        public decimal TicketPromedio => CantidadVentas == 0 ? 0 : Facturado / CantidadVentas;
+        public decimal TicketPromedio => CantidadVentas == 0 ? 0 : Vendido / CantidadVentas;
     }
 
     public sealed class ReporteProductoRankingDTO
@@ -136,7 +144,7 @@ namespace Modelo
         public decimal Recaudado { get; set; }
         public decimal CMV { get; set; }
         public decimal Ganancia => Recaudado - CMV;
-        public decimal Margen => Recaudado == 0 ? 0 : Ganancia / Recaudado;
+        public decimal Margen => Recaudado <= 0 ? 0 : Ganancia / Recaudado;
         public decimal Participacion { get; set; }
     }
 
@@ -172,10 +180,13 @@ namespace Modelo
         public string Cliente { get; set; } = string.Empty;
         public string? Documento { get; set; }
         public int Compras { get; set; }
+        public decimal Vendido { get; set; }
+        /// <summary>Lo comprado menos lo devuelto en el período.</summary>
         public decimal Total { get; set; }
-        public decimal TicketPromedio => Compras == 0 ? 0 : Total / Compras;
-        public DateTime PrimeraCompra { get; set; }
-        public DateTime UltimaCompra { get; set; }
+        public decimal TicketPromedio => Compras == 0 ? 0 : Vendido / Compras;
+        /// <summary>null si en el período sólo hizo devoluciones.</summary>
+        public DateTime? PrimeraCompra { get; set; }
+        public DateTime? UltimaCompra { get; set; }
         /// <summary>Compras promedio por mes dentro del período consultado.</summary>
         public decimal ComprasPorMes { get; set; }
         public decimal Participacion { get; set; }

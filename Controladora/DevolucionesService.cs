@@ -169,9 +169,7 @@ namespace Controladora
         /// <summary>Todas las devoluciones de la venta, también las anuladas.</summary>
         public async Task<IReadOnlyList<DevolucionListadoDTO>> ListarAsync(int ventaId, CancellationToken ct = default)
         {
-            if (!PermisoService.Instancia.TienePermiso(PermisoVerDetalles))
-                PermisoService.Instancia.Exigir(Permiso);
-
+            ExigirVer();
             await using var db = new Libreria();
             var filas = await db.Devoluciones.AsNoTracking()
                 .Where(d => d.VEN_ID == ventaId)
@@ -198,6 +196,47 @@ namespace Controladora
                 MotivoAnulacion = f.Devolucion.DEV_MotivoAnulacion,
                 PuedeAnularse = !f.Devolucion.DEV_Anulada && f.CajaAbierta,
             }).ToList();
+        }
+
+        /// <summary>Comprobante de la devolución, también si está anulada. null si no existe.</summary>
+        public async Task<TicketDevolucionDTO?> GenerarTicketAsync(int devolucionId, CancellationToken ct = default)
+        {
+            ExigirVer();
+            await using var db = new Libreria();
+            return await db.Devoluciones.AsNoTracking()
+                .Where(d => d.DEV_ID == devolucionId)
+                .Select(d => new TicketDevolucionDTO
+                {
+                    Comprobante = Devolucion.FormatearComprobante(d.DEV_ID),
+                    ComprobanteVenta = Venta.FormatearComprobante(d.VEN_ID),
+                    Fecha = d.DEV_Fecha,
+                    Cliente = d.DEV_Venta.VEN_Cliente.CLI_Persona.PER_Nombre,
+                    MedioPago = d.DEV_Venta.VEN_MetodoPago.MP_Nombre,
+                    Usuario = d.DEV_Usuario,
+                    Motivo = d.DEV_Motivo,
+                    Anulada = d.DEV_Anulada,
+                    FechaAnulacion = d.DEV_FechaAnulacion,
+                    MotivoAnulacion = d.DEV_MotivoAnulacion,
+                    Subtotal = d.DEV_Subtotal,
+                    Ajuste = d.DEV_Total - d.DEV_Subtotal,
+                    IVA = d.DEV_IVA,
+                    Total = d.DEV_Total,
+                    Detalles = d.DEV_Detalles.OrderBy(x => x.DDV_ID).Select(x => new DetalleTicketDTO
+                    {
+                        Libro = x.DDV_DetalleVenta.DV_Libro.LIB_Titulo,
+                        Cantidad = x.DDV_Cantidad,
+                        PrecioUnitario = x.DDV_DetalleVenta.DV_PrecioUnitario,
+                        Subtotal = x.DDV_Cantidad * x.DDV_DetalleVenta.DV_PrecioUnitario,
+                    }).ToList(),
+                })
+                .FirstOrDefaultAsync(ct);
+        }
+
+        /// <summary>Las ve quien puede ver el detalle de una venta o registrar devoluciones.</summary>
+        private static void ExigirVer()
+        {
+            if (!PermisoService.Instancia.TienePermiso(PermisoVerDetalles))
+                PermisoService.Instancia.Exigir(Permiso);
         }
 
         /// <summary>
