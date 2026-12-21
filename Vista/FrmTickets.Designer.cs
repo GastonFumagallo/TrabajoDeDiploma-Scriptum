@@ -41,6 +41,7 @@
             // 
             // printDocument1
             // 
+            printDocument1.BeginPrint += printDocument1_BeginPrint;
             printDocument1.PrintPage += printDocument1_PrintPage;
             // 
             // rtbTicket

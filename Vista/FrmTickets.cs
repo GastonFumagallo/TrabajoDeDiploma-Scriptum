@@ -1,30 +1,35 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Drawing;
-using System.Drawing;
-using System.Text;
-using System.Windows.Forms;
+using System.Drawing.Printing;
+using Controladora;
 using Modelo;
 
 namespace Vista
 {
+    /// <summary>
+    /// Comprobante de una venta en pantalla e impreso. El texto y el reparto en páginas los arma
+    /// <see cref="ComponedorTicket"/>; acá sólo se muestra y se dibuja.
+    /// </summary>
     public partial class FrmTickets : Form
     {
-        private TicketVentaDTO ticketActual;
+        private const int AnchoPantalla = 40;      // caracteres
+        private const int LadoLogo = 100;          // centésimas de pulgada, como todo el dibujo de la impresión
+        private const int EspacioLogo = 120;
+
+        private readonly TicketVentaDTO? ticketActual;
+
+        // Impresión en curso: se arman en la primera página y BeginPrint las descarta (la vista previa puede repetirla).
+        private IReadOnlyList<IReadOnlyList<LineaTicket>>? paginas;
+        private int paginaActual;
+        private bool conLogo;
+
         public FrmTickets()
         {
             InitializeComponent();
-            // Evitar ejecución de lógica que requiere datos en tiempo de diseño
-            if (System.ComponentModel.LicenseManager.UsageMode == System.ComponentModel.LicenseUsageMode.Designtime)
-                return;
         }
 
         public FrmTickets(TicketVentaDTO ticket) : this()
         {
-            this.ticketActual = ticket;
-
-            MostrarTicket();
+            ticketActual = ticket;
+            MostrarTicket(ticket);
         }
 
         /// <summary>
@@ -49,237 +54,77 @@ namespace Vista
             if (Bottom > area.Bottom) Top = Math.Max(area.Top, area.Bottom - Height);
         }
 
-        private void MostrarTicket()
+        private void MostrarTicket(TicketVentaDTO ticket)
         {
             rtbTicket.Font = new Font("Consolas", 12);
-            StringBuilder sb = new StringBuilder();
-
-            sb.AppendLine("========================================");
-            sb.AppendLine();
-            sb.AppendLine("           LIBRERIA SCRIPTUM");
-            sb.AppendLine();
-            sb.AppendLine("========================================");
-            sb.AppendLine();
-
-            if (ticketActual.Anulada)
-            {
-                sb.AppendLine("  *****  COMPROBANTE ANULADO  *****");
-                sb.AppendLine($"Anulada el {ticketActual.FechaAnulacion:dd/MM/yyyy HH:mm}");
-                sb.AppendLine($"Motivo: {ticketActual.MotivoAnulacion}");
-                sb.AppendLine();
-            }
-
-            sb.AppendLine($"Ticket: TK-{ticketActual.NumeroVenta:D6}");
-            sb.AppendLine($"Venta N°: {ticketActual.NumeroVenta}");
-            sb.AppendLine($"Fecha: {ticketActual.Fecha:dd/MM/yyyy HH:mm}");
-            sb.AppendLine($"Cliente: {ticketActual.Cliente}");
-            sb.AppendLine($"Método de Pago: {ticketActual.MetodoPago}");
-            if (!string.IsNullOrEmpty(ticketActual.Usuario))
-                sb.AppendLine($"Atendió: {ticketActual.Usuario}");
-
-            sb.AppendLine();
-            sb.AppendLine("------------------------------------");
-
-            foreach (var item in ticketActual.Detalles)
-            {
-                sb.AppendLine(item.Libro);
-                sb.AppendLine($"   {item.Cantidad} x ${item.PrecioUnitario:N2} = ${item.Subtotal:N2}");
-                sb.AppendLine();
-            }
-
-            sb.AppendLine("------------------------------------");
-            foreach (var linea in LineasDesglose())
-                sb.AppendLine(linea);
-            sb.AppendLine($"TOTAL: ${ticketActual.Total:N2}");
-            foreach (var linea in LineasPago())
-                sb.AppendLine(linea);
-            sb.AppendLine("------------------------------------");
-            sb.AppendLine();
-            sb.AppendLine("Gracias por su compra");
-
-            rtbTicket.Text = sb.ToString();
+            rtbTicket.Lines = ComponedorTicket.Componer(ticket, AnchoPantalla)
+                .Select(l => l.Centrada ? new string(' ', (AnchoPantalla - l.Texto.Length) / 2) + l.Texto : l.Texto)
+                .ToArray();
             AjustarAltoAlTicket();
         }
 
-        private void printDocument1_PrintPage(object sender, System.Drawing.Printing.PrintPageEventArgs e)
+        #region Impresión
+
+        private void printDocument1_BeginPrint(object sender, PrintEventArgs e)
         {
-            Font titulo = new Font("Arial", 18, FontStyle.Bold);
-            Font texto = new Font("Consolas", 11);
-            Font total = new Font("Consolas", 12, FontStyle.Bold);
-
-            float y = 50;
-
-            StringFormat centrado = new StringFormat();
-            centrado.Alignment = StringAlignment.Center;
-
-            Image logo = Properties.Resources.scriptumLogo;
-
-
-            e.Graphics.DrawImage(
-                logo,
-                (e.PageBounds.Width - 100) / 2,
-                (int)y,
-                100,
-                100);
-
-            y += 120;
-
-
-            // Encabezado
-            e.Graphics.DrawString(
-                "LIBRERIA SCRIPTUM",
-                titulo,
-                Brushes.Black,
-                new RectangleF(0, y, e.PageBounds.Width, 30),
-                centrado);
-
-            y += 50;
-
-            if (ticketActual.Anulada)
-            {
-                e.Graphics.DrawString(
-                    "COMPROBANTE ANULADO",
-                    titulo,
-                    Brushes.Red,
-                    new RectangleF(0, y, e.PageBounds.Width, 30),
-                    centrado);
-                y += 40;
-                e.Graphics.DrawString($"Motivo: {ticketActual.MotivoAnulacion}", texto, Brushes.Black, 50, y);
-                y += 35;
-            }
-
-            e.Graphics.DrawString(
-                $"Ticket: TK-{ticketActual.NumeroVenta:D6}",
-                texto,
-                Brushes.Black,
-                50,
-                y);
-
-            y += 25;
-
-            e.Graphics.DrawString(
-                $"Fecha: {ticketActual.Fecha:dd/MM/yyyy HH:mm}",
-                texto,
-                Brushes.Black,
-                50,
-                y);
-
-            y += 25;
-
-            e.Graphics.DrawString(
-                $"Cliente: {ticketActual.Cliente}",
-                texto,
-                Brushes.Black,
-                50,
-                y);
-
-            y += 25;
-
-            e.Graphics.DrawString(
-                $"Método de Pago: {ticketActual.MetodoPago}",
-                texto,
-                Brushes.Black,
-                50,
-                y);
-
-            y += 35;
-
-            e.Graphics.DrawString(
-                new string('-', 60),
-                texto,
-                Brushes.Black,
-                50,
-                y);
-
-            y += 30;
-
-            // Libros
-            foreach (var item in ticketActual.Detalles)
-            {
-                e.Graphics.DrawString(
-                    item.Libro,
-                    texto,
-                    Brushes.Black,
-                    50,
-                    y);
-
-                y += 20;
-
-                e.Graphics.DrawString(
-                    $"{item.Cantidad} x ${item.PrecioUnitario:N2} = ${item.Subtotal:N2}",
-                    texto,
-                    Brushes.Black,
-                    70,
-                    y);
-
-                y += 35;
-            }
-
-            e.Graphics.DrawString(
-                new string('-', 60),
-                texto,
-                Brushes.Black,
-                50,
-                y);
-
-            y += 30;
-
-            foreach (var linea in LineasDesglose())
-            {
-                e.Graphics.DrawString(linea, texto, Brushes.Black, 50, y);
-                y += 22;
-            }
-
-            e.Graphics.DrawString(
-                $"TOTAL: ${ticketActual.Total:N2}",
-                total,
-                Brushes.Black,
-                50,
-                y);
-
-            y += 30;
-
-            foreach (var linea in LineasPago())
-            {
-                e.Graphics.DrawString(linea, texto, Brushes.Black, 50, y);
-                y += 22;
-            }
-
-            y += 20;
-
-            e.Graphics.DrawString(
-                "Gracias por su compra",
-                texto,
-                Brushes.Black,
-                new RectangleF(0, y, e.PageBounds.Width, 30),
-                centrado);
+            paginas = null;
+            paginaActual = 0;
         }
 
-        /// <summary>Subtotal, descuento, recargo del medio de pago e IVA; sólo las líneas que aplican.</summary>
-        private IEnumerable<string> LineasDesglose()
+        private void printDocument1_PrintPage(object sender, PrintPageEventArgs e)
         {
-            var t = ticketActual;
-            bool hayAjustes = t.Descuento != 0 || t.AjusteMedioPago != 0;
-            if (hayAjustes)
-                yield return $"Subtotal: ${t.Subtotal:N2}";
-            if (t.Descuento != 0)
-                yield return $"Descuento: -${t.Descuento:N2}";
-            if (t.AjusteMedioPago > 0)
-                yield return $"Recargo medio de pago: +${t.AjusteMedioPago:N2}";
-            else if (t.AjusteMedioPago < 0)
-                yield return $"Descuento medio de pago: -${-t.AjusteMedioPago:N2}";
-            if (t.IVA > 0)
-                yield return $"IVA incluido: ${t.IVA:N2}";
+            if (ticketActual == null || e.Graphics is not Graphics g) return;
+
+            using var normal = new Font("Consolas", 11);
+            using var negrita = new Font("Consolas", 12, FontStyle.Bold);
+            using var titulo = new Font("Arial", 18, FontStyle.Bold);
+            using var formato = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.MeasureTrailingSpaces | StringFormatFlags.NoWrap };
+            using var centrado = new StringFormat(formato) { Alignment = StringAlignment.Center };
+
+            var area = e.MarginBounds;
+            float alto = normal.GetHeight(g) * 1.2f;
+            paginas ??= ArmarPaginas(ticketActual, area, alto, g.MeasureString(new string('0', 50), normal, PointF.Empty, formato).Width / 50);
+
+            if (paginaActual == 0 && conLogo)
+                g.DrawImage(Properties.Resources.scriptumLogo, area.Left + (area.Width - LadoLogo) / 2, area.Top, LadoLogo, LadoLogo);
+
+            float y = area.Top;
+            foreach (var linea in paginas[paginaActual])
+            {
+                var fuente = linea.Estilo switch
+                {
+                    EstiloLinea.Titulo or EstiloLinea.Anulado => titulo,
+                    EstiloLinea.Total => negrita,
+                    _ => normal,
+                };
+                var color = linea.Estilo == EstiloLinea.Anulado ? Brushes.Red : Brushes.Black;
+                if (linea.Centrada)
+                    g.DrawString(linea.Texto, fuente, color, area.Left + area.Width / 2f, y, centrado);
+                else
+                    g.DrawString(linea.Texto, fuente, color, area.Left, y, formato);
+                y += alto;
+            }
+
+            if (paginaActual > 0)
+                g.DrawString($"Página {paginaActual + 1}", normal, Brushes.Black, area.Left + area.Width / 2f, area.Bottom - alto, centrado);
+
+            paginaActual++;
+            e.HasMorePages = paginaActual < paginas.Count;
         }
 
-        /// <summary>Monto recibido y vuelto (sólo cuando el cliente entregó más que el total).</summary>
-        private IEnumerable<string> LineasPago()
+        /// <summary>
+        /// Reserva el último renglón para el número de página y, al principio, los que ocupa el logo
+        /// (en un papel donde el logo no deja lugar al texto, no se imprime).
+        /// </summary>
+        private IReadOnlyList<IReadOnlyList<LineaTicket>> ArmarPaginas(TicketVentaDTO ticket, Rectangle area, float alto, float anchoCaracter)
         {
-            if (ticketActual.Vuelto > 0)
-            {
-                yield return $"Recibido: ${ticketActual.Recibido:N2}";
-                yield return $"Vuelto: ${ticketActual.Vuelto:N2}";
-            }
+            int renglones = Math.Max(1, (int)(area.Height / alto) - 1);
+            int renglonesLogo = (int)Math.Ceiling(EspacioLogo / alto);
+            conLogo = renglonesLogo < renglones / 2;
+
+            var lineas = Enumerable.Repeat(new LineaTicket(""), conLogo ? renglonesLogo : 0)
+                .Concat(ComponedorTicket.Componer(ticket, (int)(area.Width / anchoCaracter)));
+            return ComponedorTicket.Paginar(lineas.ToList(), renglones);
         }
 
         private void btnImprimir_Click(object sender, EventArgs e)
@@ -292,11 +137,13 @@ namespace Vista
                     preview.ShowDialog();
                 }
             }
-            catch (System.ComponentModel.Win32Exception ex)
+            catch (System.ComponentModel.Win32Exception)
             {
-                MessageBox.Show("La impresión fue cancelada.","Impresión",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                MessageBox.Show("La impresión fue cancelada.", "Impresión", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
+
+        #endregion
 
         private void btnCancelar_Click(object sender, EventArgs e)
         {
