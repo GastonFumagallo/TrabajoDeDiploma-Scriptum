@@ -414,7 +414,7 @@ documentarla o replicarla en Figma o Draw.io.
 ## 6. Gestión de Caja Diaria
 
 La caja se opera desde la sección **Ventas**: el botón **Abrir caja** cambia a **Cerrar caja** cuando hay
-una caja abierta, **Mov. de caja** registra ingresos y egresos de efectivo, e **Historial de cajas** abre la
+una caja abierta, **Movimientos de caja** registra ingresos y egresos de efectivo, e **Historial de cajas** abre la
 consulta de cajas cerradas.
 
 **a) Descripción funcional de los controles**

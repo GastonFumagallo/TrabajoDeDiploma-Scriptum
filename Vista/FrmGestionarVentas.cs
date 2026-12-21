@@ -400,6 +400,7 @@ namespace Vista
 
         private async Task ActualizarCajaAsync()
         {
+            if (IsDisposed) return;   // la sesión expiró con un diálogo de caja abierto
             try
             {
                 cajaActiva = await CajaService.Instancia.ObtenerCajaActivaAsync(ctsFormulario.Token);
@@ -436,13 +437,24 @@ namespace Vista
                 await CerrarCajaAsync(cajaActiva.Id);
         }
 
+        private bool abriendoMovimientos;
+
         private async Task VerMovimientosCajaAsync()
         {
-            await ActualizarCajaAsync();   // otro puesto pudo cerrarla mientras tanto
-            if (cajaActiva is not { } caja) return;
-            using (var dialogo = new ControlCaja.FrmMovimientosCaja(caja.Id))
-                dialogo.ShowDialog(this);
-            await ActualizarCajaAsync();
+            if (abriendoMovimientos) return;   // un segundo clic mientras se consulta la caja
+            abriendoMovimientos = true;
+            try
+            {
+                await ActualizarCajaAsync();   // otro puesto pudo cerrarla mientras tanto
+                if (IsDisposed || cajaActiva is not { } caja) return;
+                using (var dialogo = new ControlCaja.FrmMovimientosCaja(caja.Id))
+                    dialogo.ShowDialog(this);
+                await ActualizarCajaAsync();
+            }
+            finally
+            {
+                abriendoMovimientos = false;
+            }
         }
 
         /// <returns>true si se abrió la caja.</returns>

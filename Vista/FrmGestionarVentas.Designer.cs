@@ -83,7 +83,7 @@ namespace Vista
             panelAcciones.Controls.Add(btnExportar);
             panelAcciones.Controls.Add(btnCaja);
             panelAcciones.Controls.Add(btnHistorialCajas);
-            panelAcciones.Controls.Add(btnMovimientosCaja);
+            panelAcciones.Controls.Add(lblCaja);
             panelAcciones.Controls.Add(btnSalir);
             panelAcciones.Dock = DockStyle.Top;
             panelAcciones.Location = new Point(0, 0);
@@ -156,20 +156,21 @@ namespace Vista
             //
             // btnMovimientosCaja
             //
+            btnMovimientosCaja.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnMovimientosCaja.Enabled = false;
-            btnMovimientosCaja.Location = new Point(912, 6);
+            btnMovimientosCaja.Location = new Point(1295, 2);
             btnMovimientosCaja.Name = "btnMovimientosCaja";
             btnMovimientosCaja.Size = new Size(120, 68);
             btnMovimientosCaja.TabIndex = 7;
-            btnMovimientosCaja.Text = "Mov. de caja";
+            btnMovimientosCaja.Text = "Movimientos de caja";
             btnMovimientosCaja.UseVisualStyleBackColor = true;
             //
             // lblCaja
             //
             lblCaja.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            lblCaja.Location = new Point(960, 4);
+            lblCaja.Location = new Point(912, 6);
             lblCaja.Name = "lblCaja";
-            lblCaja.Size = new Size(455, 64);
+            lblCaja.Size = new Size(373, 68);
             lblCaja.TabIndex = 6;
             lblCaja.Tag = "BLANCO";
             lblCaja.TextAlign = ContentAlignment.MiddleLeft;
@@ -313,7 +314,7 @@ namespace Vista
             //
             // panelMetricas
             //
-            panelMetricas.Controls.Add(lblCaja);
+            panelMetricas.Controls.Add(btnMovimientosCaja);
             panelMetricas.Controls.Add(lblRecaudadoTitulo);
             panelMetricas.Controls.Add(lblRecaudado);
             panelMetricas.Controls.Add(lblCantidadTitulo);

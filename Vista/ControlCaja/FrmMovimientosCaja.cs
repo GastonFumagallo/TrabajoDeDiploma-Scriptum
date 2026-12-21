@@ -1,5 +1,6 @@
 using Controladora;
 using Modelo;
+using Modelo.Seguridad;
 using Vista.Comun;
 
 namespace Vista.ControlCaja
@@ -64,6 +65,12 @@ namespace Vista.ControlCaja
         private MovimientoCajaDTO? Fila(int indice) =>
             indice >= 0 && indice < dgvMovimientos.Rows.Count ? dgvMovimientos.Rows[indice].DataBoundItem as MovimientoCajaDTO : null;
 
+        /// <summary>
+        /// La pantalla se cerró mientras había un diálogo encima (por ejemplo, porque expiró la sesión): no hay que
+        /// consultar ni informar nada más.
+        /// </summary>
+        private bool Cerrandose => IsDisposed || DialogResult != DialogResult.None || Sesion.Instancia.Usuario == null;
+
         private MovimientoCajaDTO? Seleccionado => dgvMovimientos.CurrentRow?.DataBoundItem as MovimientoCajaDTO;
 
         private async Task CargarAsync()
@@ -72,7 +79,7 @@ namespace Vista.ControlCaja
             {
                 UseWaitCursor = true;
                 var nuevos = await servicio.ObtenerAsync(cajaId);
-                if (IsDisposed) return;
+                if (Cerrandose) return;
                 datos = nuevos;
                 bsMovimientos.DataSource = datos.Movimientos.ToList();
                 if (datos.Movimientos.Count > 0)
@@ -88,7 +95,7 @@ namespace Vista.ControlCaja
                 btnIngreso.Visible = btnEgreso.Visible = btnAnular.Visible = datos.Abierta;
                 ActualizarAcciones();
             }
-            catch (Exception) when (IsDisposed) { }
+            catch (Exception) when (Cerrandose) { }
             catch (AccesoDenegadoException) when (datos is { Abierta: true })
             {
                 // La cerraron desde otro puesto y este usuario no puede ver cajas cerradas.
@@ -114,7 +121,7 @@ namespace Vista.ControlCaja
             if (ocupado || datos is not { Abierta: true }) return;
             using (var dialogo = new FrmMovimientoCaja(cajaId, tipo, datos.EfectivoDisponible))
                 dialogo.ShowDialog(this);
-            if (!IsDisposed) await CargarAsync();   // aunque se cancele: el saldo pudo cambiar desde otro puesto
+            if (!Cerrandose) await CargarAsync();   // aunque se cancele: el saldo pudo cambiar desde otro puesto
         }
 
         private async Task AnularAsync()
@@ -126,6 +133,7 @@ namespace Vista.ControlCaja
                     "Deja de contar en el arqueo, pero sigue a la vista con el motivo. No se puede deshacer.",
                     "Anular movimiento", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
+            if (Cerrandose) return;
 
             ocupado = true;
             cerrarAlTerminar = false;
