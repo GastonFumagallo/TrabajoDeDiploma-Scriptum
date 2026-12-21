@@ -270,11 +270,14 @@ namespace Controladora
                 {
                     v.VEN_Anulada,
                     v.CAJ_ID,
+                    TieneDevoluciones = v.VEN_Devoluciones.Any(d => !d.DEV_Anulada),
                     Efectivo = v.VEN_Pagos.Where(p => p.PAG_MetodoPago.MP_Tipo == TipoMedioPago.Efectivo).Sum(p => p.PAG_Monto),
                 })
                 .FirstOrDefaultAsync(ct);
             if (venta == null) return Impedir("La venta no existe.");
             if (venta.VEN_Anulada) return Impedir("La venta ya estaba anulada.");
+            if (venta.TieneDevoluciones)
+                return Impedir("La venta tiene devoluciones. Devolvé lo que queda en lugar de anularla.");
             if (venta.Efectivo <= 0) return new VistaPreviaAnulacion(0m, null, null);
 
             if (abierta == null)
@@ -310,8 +313,10 @@ namespace Controladora
             try
             {
                 // Mismo orden de bloqueo que la venta: caja, venta, libros. Con la caja bloqueada no se puede cerrar ni
-                // gastar su efectivo en otra anulación hasta terminar esta.
+                // gastar su efectivo en otra anulación hasta terminar esta. La venta se bloquea aparte porque puede no
+                // haber caja abierta, y mientras tanto no se tiene que registrar una devolución.
                 var abierta = await Controladora.CajaService.BloquearCajaAbiertaAsync(db, ct);
+                await DevolucionesService.BloquearVentaAsync(db, ventaId, ct);
                 var evaluacion = await EvaluarAnulacionAsync(db, ventaId, abierta, ct);
                 if (evaluacion.Impedimento != null)
                     return await FallarAsync(tx, evaluacion.Impedimento);

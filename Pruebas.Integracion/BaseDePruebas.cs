@@ -140,7 +140,7 @@ namespace Pruebas.Integracion
     public abstract class PruebaConBase(BaseDePruebas baseDePruebas) : IAsyncLifetime
     {
         protected static readonly string[] PermisosVenta =
-            { "RealizarVenta", "AplicarDescuento", "AnularVenta", "AbrirCaja", "CerrarCaja", "VerHistorialCajas" };
+            { "RealizarVenta", "AplicarDescuento", "AnularVenta", "AbrirCaja", "CerrarCaja", "VerHistorialCajas", "RegistrarDevolucion" };
 
         protected BaseDePruebas Base { get; } = baseDePruebas;
 
