@@ -33,7 +33,9 @@ namespace Vista
         {
             public int LibroId { get; init; }
             public string Producto { get; init; } = string.Empty;
-            public decimal PrecioUnitario { get; init; }
+            public string Titulo { get; init; } = string.Empty;
+            /// <summary>Se actualiza si el servicio rechaza la venta porque el precio cambió.</summary>
+            public decimal PrecioUnitario { get; set; }
             public int Cantidad { get; set; }
             public decimal Subtotal => PrecioUnitario * Cantidad;
 
@@ -458,6 +460,7 @@ namespace Vista
                 {
                     LibroId = libro.Id,
                     Producto = $"{libro.Titulo} — {libro.Autor}",
+                    Titulo = libro.Titulo,
                     PrecioUnitario = libro.Precio,
                     Cantidad = cantidad,
                     StockMaximo = libro.Stock,
@@ -789,11 +792,7 @@ namespace Vista
 
                 if (!resultado.Exito)
                 {
-                    MessageBox.Show(resultado.Mensaje + "\n\nLa venta NO se registró.", "Venta no registrada",
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    await CargarCatalogoAsync();   // stock y precios frescos para corregir el carrito
-                    await CargarCajaAsync();       // por si la rechazó porque otro puesto cerró la caja
-                    Recalcular();
+                    await ActualizarTrasRechazoAsync(resultado.Mensaje, metodo);
                     return;
                 }
 
@@ -826,6 +825,48 @@ namespace Vista
                 SetProcesando(false);
                 txtBuscar.Focus();
             }
+        }
+
+        /// <summary>
+        /// La venta fue rechazada: trae precios, stock, medios y caja actuales, los aplica al carrito y recién entonces
+        /// avisa, con la lista de lo que cambió. El monto recibido que escribió el cajero se conserva.
+        /// </summary>
+        private async Task ActualizarTrasRechazoAsync(string mensaje, MetodoPago medioAnterior)
+        {
+            var preciosAnteriores = carrito.Select(l => new PrecioCarrito(l.LibroId, l.Titulo, l.PrecioUnitario)).ToList();
+            decimal? recibido = montoRecibidoEditado ? numMontoRecibido.Value : null;
+            var cambios = new List<string>();
+            try
+            {
+                await CargarCatalogoAsync();
+                await CargarMetodosPagoAsync();
+                await CargarCajaAsync();   // por si la rechazó porque otro puesto cerró la caja
+
+                cambios.AddRange(CambiosVenta.DeLibros(preciosAnteriores, catalogo));
+                if (CambiosVenta.DelMedio(medioAnterior, cbMetodoPago.Items.Cast<MetodoPago>()) is string cambioMedio)
+                    cambios.Add(cambioMedio);
+
+                // Un libro dado de baja conserva su precio; quedó con StockMaximo 0 y la validación no deja cobrarlo.
+                var precios = catalogo.ToDictionary(l => l.Id, l => l.Precio);
+                foreach (var linea in carrito)
+                    linea.PrecioUnitario = precios.GetValueOrDefault(linea.LibroId, linea.PrecioUnitario);
+                carrito.ResetBindings();
+
+                if (recibido is decimal monto && MetodoSeleccionado?.MP_ID == medioAnterior.MP_ID)
+                {
+                    FijarMontoRecibido(monto);
+                    montoRecibidoEditado = true;
+                }
+                Recalcular();
+            }
+            catch (Exception ex) when (!ManejadorErrores.EsCancelacion(ex, cts.Token))
+            {
+                // El motivo del rechazo se informa igual.
+                MostrarError("No se pudieron actualizar los datos de la venta.", ex);
+            }
+
+            MessageBox.Show(mensaje + (cambios.Count > 0 ? "\n\nQué cambió:\n• " + string.Join("\n• ", cambios) : "") +
+                            "\n\nLa venta NO se registró.", "Venta no registrada", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         private async Task ImprimirUltimoTicketAsync()

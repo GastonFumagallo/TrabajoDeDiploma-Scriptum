@@ -143,8 +143,8 @@ namespace Controladora
 
                 if (totalEsperado is decimal esperado && esperado != calculo.Total)
                     return await FallarAsync(tx,
-                        $"El total cambió desde que se armó el carrito (antes ${esperado:N2}, ahora ${calculo.Total:N2}) " +
-                        "porque se modificaron precios. Revise la venta antes de cobrar.");
+                        $"El total cambió desde que se armó el carrito (antes ${esperado:N2}, ahora ${calculo.Total:N2}). " +
+                        "Revise la venta antes de cobrar.");
 
                 if (calculo.PagoInsuficiente)
                     return await FallarAsync(tx, $"El monto recibido (${calculo.Recibido:N2}) no cubre el total (${calculo.Total:N2}).");

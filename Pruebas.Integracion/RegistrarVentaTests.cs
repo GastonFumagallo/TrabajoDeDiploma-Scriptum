@@ -51,5 +51,38 @@ namespace Pruebas.Integracion
             await using var db = new Libreria();
             Assert.Equal(1, await db.Ventas.CountAsync());
         }
+
+        [Fact(DisplayName = "Si el precio cambió desde que se armó el carrito, no se registra")]
+        public async Task PrecioCambiado_RechazaYNoGuarda()
+        {
+            await CajaService.Instancia.AbrirCajaAsync(0m);
+            int libro = await Base.CrearLibroAsync(10_000m, 5);
+            await using (var db = new Libreria())
+                await db.Libros.ExecuteUpdateAsync(s => s.SetProperty(l => l.LIB_PrecioVenta, 11_000m));
+
+            await AssertRechazadaAsync(libro, await Base.MedioAsync("Efectivo"), totalEsperado: 10_000m);
+        }
+
+        [Fact(DisplayName = "Si el porcentaje del medio cambió desde que se armó el carrito, no se registra")]
+        public async Task PorcentajeCambiado_RechazaYNoGuarda()
+        {
+            await CajaService.Instancia.AbrirCajaAsync(0m);
+            int libro = await Base.CrearLibroAsync(10_000m, 5);
+            int credito = await Base.MedioAsync("Tarjeta de crédito");
+            await using (var db = new Libreria())
+                await db.MetodosPago.Where(m => m.MP_ID == credito).ExecuteUpdateAsync(s => s.SetProperty(m => m.MP_PorcentajeAjuste, 12m));
+
+            await AssertRechazadaAsync(libro, credito, totalEsperado: 11_000m);
+        }
+
+        private async Task AssertRechazadaAsync(int libro, int medio, decimal totalEsperado)
+        {
+            var resultado = await FacadeVentas.Instancia.RegistrarVentaAsync(BaseDePruebas.Solicitud(libro, 1, medio), totalEsperado);
+            Assert.False(resultado.Exito);
+            Assert.StartsWith("El total cambió desde que se armó el carrito", resultado.Mensaje);
+            Assert.Equal(5, await StockAsync(libro));
+            await using var db = new Libreria();
+            Assert.Equal(0, await db.Ventas.CountAsync());
+        }
     }
 }
