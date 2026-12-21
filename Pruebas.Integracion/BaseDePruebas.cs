@@ -1,0 +1,162 @@
+using Controladora;
+using Controladora.Abm;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Modelo;
+using Modelo.Contexto;
+using Modelo.Seguridad;
+using Servicios;
+using Xunit;
+
+// Todas las pruebas comparten la base y la sesión (singletons): corren de a una.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+namespace Pruebas.Integracion
+{
+    [CollectionDefinition("Base")]
+    public sealed class ColeccionBase : ICollectionFixture<BaseDePruebas> { }
+
+    /// <summary>
+    /// Base SQL Server propia de las pruebas (<c>Libreria_Pruebas</c>), migrada con las migraciones reales.
+    /// Se niega a trabajar contra cualquier base cuyo nombre no termine en <c>_Pruebas</c>.
+    /// </summary>
+    public sealed class BaseDePruebas
+    {
+        public const string NombreUsuario = "cajero.pruebas";
+        private int usuarioId;
+
+        public BaseDePruebas()
+        {
+            ExigirBaseDePruebas(ConfigurationHelper.GetConnectionString("DefaultConnection"));
+            using var db = new Libreria();
+            db.Database.Migrate();
+        }
+
+        public static void ExigirBaseDePruebas(string cadenaConexion)
+        {
+            var nombre = new SqlConnectionStringBuilder(cadenaConexion).InitialCatalog;
+            if (!nombre.EndsWith("_Pruebas", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Las pruebas no pueden usar la base '{nombre}': su nombre tiene que terminar en _Pruebas.");
+        }
+
+        /// <summary>Vacía los datos de operación y deja usuario, Consumidor Final, género y medios de pago.</summary>
+        public async Task ReiniciarAsync()
+        {
+            ExigirBaseDePruebas(ConfigurationHelper.GetConnectionString("DefaultConnection"));
+            await using var db = new Libreria();
+            await db.MovimientosStock.ExecuteDeleteAsync();
+            await db.PagosVenta.ExecuteDeleteAsync();
+            await db.DetallesVenta.ExecuteDeleteAsync();
+            await db.Ventas.ExecuteDeleteAsync();
+            await db.CajaTotalesMedio.ExecuteDeleteAsync();
+            await db.Cajas.ExecuteDeleteAsync();
+            await db.AuditoriaSeguridad.ExecuteDeleteAsync();
+            await db.Libros.ExecuteDeleteAsync();
+            await db.MetodosPago.ExecuteDeleteAsync();
+
+            db.MetodosPago.AddRange(
+                new MetodoPago { MP_Nombre = "Efectivo", MP_Estado = true },
+                new MetodoPago { MP_Nombre = "Tarjeta de débito", MP_Estado = true },
+                new MetodoPago { MP_Nombre = "Tarjeta de crédito", MP_Estado = true },
+                new MetodoPago { MP_Nombre = "Transferencia", MP_Estado = true });
+            if (!await db.Generos.AnyAsync())
+                db.Generos.Add(new Genero { GEN_Nombre = "Novela", GEN_Descripcion = "" });
+
+            var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.USU_Nombre == NombreUsuario);
+            if (usuario == null)
+            {
+                usuario = new Usuario
+                {
+                    USU_Nombre = NombreUsuario,
+                    USU_Clave = "sin-clave",
+                    USU_Mail = "cajero@pruebas.local",
+                    USU_Persona = new Persona { PER_Nombre = "Cajero de pruebas", PER_Mail = "", PER_Telefono = "" },
+                };
+                db.Usuarios.Add(usuario);
+            }
+            await db.SaveChangesAsync();
+            usuarioId = usuario.USU_ID;
+            await ClienteService.Instancia.ObtenerConsumidorFinalAsync();
+        }
+
+        /// <summary>Inicia sesión con un usuario que no es administrador y tiene sólo los permisos indicados.</summary>
+        public void IniciarSesion(params string[] permisos)
+        {
+            var usuario = new Usuario { USU_ID = usuarioId, USU_Nombre = NombreUsuario };
+            Sesion.Instancia.Usuario = usuario;
+            PermisoService.Instancia.UsuarioActual = usuario;
+            PermisoService.Instancia.CargarPermisos(permisos.ToList(), new List<string>());
+        }
+
+        public void CerrarSesion()
+        {
+            Sesion.Instancia.Usuario = null!;
+            PermisoService.Instancia.Logout();
+        }
+
+        public async Task<int> CrearLibroAsync(decimal precio, int stock)
+        {
+            await using var db = new Libreria();
+            var libro = new Libro
+            {
+                LIB_Titulo = "Rayuela", LIB_Autor = "Julio Cortázar", LIB_Descripcion = "", LIB_Editorial = "Alfaguara",
+                LIB_PrecioVenta = precio, LIB_PrecioCosto = precio / 2, LIB_Stock = stock,
+                GEN_ID = await db.Generos.Select(g => g.GEN_ID).FirstAsync(),
+            };
+            db.Libros.Add(libro);
+            await db.SaveChangesAsync();
+            return libro.LIB_ID;
+        }
+
+        public async Task<int> MedioAsync(string nombre)
+        {
+            await using var db = new Libreria();
+            return await db.MetodosPago.Where(m => m.MP_Nombre == nombre).Select(m => m.MP_ID).SingleAsync();
+        }
+
+        /// <summary>Registra una venta con recibido de sobra y devuelve su Id. Requiere caja abierta y sesión.</summary>
+        public async Task<int> VenderAsync(int libroId, int cantidad, int medioId)
+        {
+            var resultado = await FacadeVentas.Instancia.RegistrarVentaAsync(Solicitud(libroId, cantidad, medioId));
+            Assert.True(resultado.Exito, resultado.Mensaje);
+            return resultado.VentaId;
+        }
+
+        public static SolicitudVenta Solicitud(int libroId, int cantidad, int medioId, decimal descuento = 0m) => new()
+        {
+            MetodoPagoId = medioId,
+            PorcentajeDescuento = descuento,
+            MontoRecibido = 9_999_999m,
+            Usuario = NombreUsuario,
+            Items = new[] { new ItemVentaSolicitud(libroId, cantidad) },
+        };
+    }
+
+    /// <summary>Base de cada clase de pruebas: datos limpios y sesión con todos los permisos de ventas.</summary>
+    [Collection("Base")]
+    public abstract class PruebaConBase(BaseDePruebas baseDePruebas) : IAsyncLifetime
+    {
+        protected static readonly string[] PermisosVenta =
+            { "RealizarVenta", "AplicarDescuento", "AnularVenta", "AbrirCaja", "CerrarCaja", "VerHistorialCajas" };
+
+        protected BaseDePruebas Base { get; } = baseDePruebas;
+
+        public virtual async Task InitializeAsync()
+        {
+            await Base.ReiniciarAsync();
+            Base.IniciarSesion(PermisosVenta);
+        }
+
+        public Task DisposeAsync()
+        {
+            Base.CerrarSesion();
+            return Task.CompletedTask;
+        }
+
+        protected static async Task<int> StockAsync(int libroId)
+        {
+            await using var db = new Libreria();
+            return await db.Libros.Where(l => l.LIB_ID == libroId).Select(l => l.LIB_Stock).SingleAsync();
+        }
+    }
+}
