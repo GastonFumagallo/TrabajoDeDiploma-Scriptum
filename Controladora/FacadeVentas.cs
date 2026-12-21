@@ -350,7 +350,7 @@ namespace Controladora
 
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
-                return ResultadoVenta.Ok(ventaId);
+                return ResultadoVenta.Anulada(ventaId, evaluacion.EfectivoAReintegrar, evaluacion.CajaId);
             }
             catch
             {

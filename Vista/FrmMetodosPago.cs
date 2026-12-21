@@ -22,6 +22,7 @@ namespace Vista
         private readonly BindingSource bsMedios = new();
         private MetodoPagoListadoDTO? editando;   // null = alta
         private bool ocupado;
+        private bool cerrarAlTerminar;   // pidieron cerrar (el usuario o la expiración de sesión) mientras se guardaba
         private bool cargando;
 
         public FrmMetodosPago()
@@ -60,6 +61,12 @@ namespace Vista
             btnNuevo.Click += (_, _) => { Editar(null); txtNombre.Focus(); };
             btnGuardar.Click += async (_, _) => await GuardarAsync();
             btnEstado.Click += async (_, _) => await CambiarEstadoAsync();
+            FormClosing += (_, e) =>
+            {
+                if (!ocupado) return;
+                e.Cancel = true;
+                cerrarAlTerminar = true;
+            };
             Load += async (_, _) => await CargarAsync();
         }
 
@@ -69,6 +76,7 @@ namespace Vista
             {
                 UseWaitCursor = true;
                 var medios = await servicio.ObtenerParaGestionAsync();
+                if (IsDisposed) return;
                 cargando = true;
                 bsMedios.DataSource = medios;
                 if (seleccionarId is int id)
@@ -76,6 +84,7 @@ namespace Vista
                 cargando = false;
                 Editar(dgvMedios.CurrentRow?.DataBoundItem as MetodoPagoListadoDTO);
             }
+            catch (Exception) when (IsDisposed) { }
             catch (Exception ex)
             {
                 ManejadorErrores.Mostrar(this, ex, "No se pudieron cargar los medios de pago.");
@@ -145,6 +154,7 @@ namespace Vista
         private async Task EjecutarAsync(string mensajeError, Func<Task<int>> operacion)
         {
             ocupado = true;
+            cerrarAlTerminar = false;
             panelEdicion.Enabled = dgvMedios.Enabled = false;
             int? guardado = null;
             ValidacionException? invalido = null;
@@ -168,7 +178,9 @@ namespace Vista
 
             if (invalido != null && validador.MostrarErrores(invalido) is string resto)
                 MessageBox.Show(this, resto, "Revise los datos", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            if (guardado != null)
+            if (cerrarAlTerminar)
+                Close();
+            else if (guardado != null)
                 await CargarAsync(guardado);
         }
     }

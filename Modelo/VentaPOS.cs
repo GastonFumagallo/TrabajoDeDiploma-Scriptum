@@ -49,8 +49,15 @@ namespace Modelo
         public string Comprobante => Venta.FormatearComprobante(VentaId);
         public CalculoVenta? Calculo { get; private init; }
 
+        /// <summary>Al anular: efectivo que salió de la caja <see cref="CajaReintegroId"/> (0 y null si no hubo reintegro).</summary>
+        public decimal EfectivoReintegrado { get; private init; }
+        public int? CajaReintegroId { get; private init; }
+
         public static ResultadoVenta Ok(int ventaId, CalculoVenta? calculo = null) =>
             new() { Exito = true, VentaId = ventaId, Calculo = calculo };
+
+        public static ResultadoVenta Anulada(int ventaId, decimal efectivoReintegrado, int? cajaReintegroId) =>
+            new() { Exito = true, VentaId = ventaId, EfectivoReintegrado = efectivoReintegrado, CajaReintegroId = cajaReintegroId };
 
         public static ResultadoVenta Error(string mensaje) =>
             new() { Exito = false, Mensaje = mensaje };

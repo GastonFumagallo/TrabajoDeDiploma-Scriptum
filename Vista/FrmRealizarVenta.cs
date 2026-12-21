@@ -592,6 +592,9 @@ namespace Vista
 
         private void dgvCarrito_CellValidating(object? sender, DataGridViewCellValidatingEventArgs e)
         {
+            // El evento también se dispara al salir de una celda sin editarla: ahí no hay nada que validar, y cancelar
+            // dejaría trabada la grilla (por ejemplo, si el libro se quedó sin stock después de agregarlo).
+            if (!dgvCarrito.IsCurrentCellInEditMode) return;
             if (e.ColumnIndex != colCantidad.Index || dgvCarrito.Rows[e.RowIndex].DataBoundItem is not LineaCarrito linea) return;
 
             if (!int.TryParse(Convert.ToString(e.FormattedValue), out int nueva) || nueva < 1)

@@ -573,7 +573,11 @@ namespace Vista
                 var resultado = await FacadeVentas.Instancia.AnularVentaAsync(venta.VENDTO_ID, motivo, ctsFormulario.Token);
 
                 if (resultado.Exito)
-                    MessageBox.Show($"La venta {venta.Comprobante} fue anulada y el stock fue repuesto.", "Venta anulada",
+                    // Se informa lo que pasó, no la vista previa: la caja abierta pudo cambiar mientras se confirmaba.
+                    MessageBox.Show($"La venta {venta.Comprobante} fue anulada y el stock fue repuesto." +
+                        (resultado.CajaReintegroId is int cajaReintegro
+                            ? $"\n\nDevolvé {resultado.EfectivoReintegrado:C2} en efectivo: salen de la caja #{cajaReintegro}."
+                            : ""), "Venta anulada",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                 else
                     MessageBox.Show(resultado.Mensaje, "No se pudo anular", MessageBoxButtons.OK, MessageBoxIcon.Warning);

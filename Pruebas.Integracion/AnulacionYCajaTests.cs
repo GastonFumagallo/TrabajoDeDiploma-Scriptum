@@ -80,6 +80,18 @@ namespace Pruebas.Integracion
             Assert.Equal(1, despues.VentasAnuladasLuego);
         }
 
+        [Fact(DisplayName = "El resultado de la anulación dice cuánto efectivo salió y de qué caja")]
+        public async Task ElResultadoInformaElReintegro()
+        {
+            var (_, venta) = await VenderYCerrarAsync();
+            int abierta = await Caja.AbrirCajaAsync(20_000m);
+            var conReintegro = await AnularAsync(venta);
+            Assert.Equal((10_000m, (int?)abierta), (conReintegro.EfectivoReintegrado, conReintegro.CajaReintegroId));
+
+            var sinReintegro = await AnularAsync(await Base.VenderAsync(libro, 1, await Base.MedioAsync("Efectivo")));
+            Assert.Equal((0m, (int?)null), (sinReintegro.EfectivoReintegrado, sinReintegro.CajaReintegroId));
+        }
+
         [Fact(DisplayName = "Una venta anterior al control de caja se reintegra desde la caja abierta")]
         public async Task VentaSinCaja_Efectivo_UsaLaCajaAbierta()
         {
