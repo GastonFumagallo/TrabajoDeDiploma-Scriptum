@@ -17,6 +17,9 @@ namespace Controladora
 
         /// <summary>Tope del descuento manual que puede aplicar un vendedor, en porcentaje.</summary>
         public static decimal DescuentoMaximoPorcentaje => ConfigurationHelper.GetDecimal("Ventas:DescuentoMaximoPorcentaje", 30m);
+
+        /// <summary>Días de calendario, desde la venta, en los que se aceptan devoluciones. 0 = sólo el mismo día.</summary>
+        public static int DiasDevolucion => Math.Max(0, (int)ConfigurationHelper.GetDecimal("Ventas:DiasDevolucion", 30m));
     }
 
     /// <summary>
