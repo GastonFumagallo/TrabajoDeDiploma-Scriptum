@@ -32,8 +32,15 @@ namespace Controladora.Seguridad
     {
         private const int LargoMaximo = 60;   // [StringLength(60)] en Grupo
 
-        private static GrupoService? instancia;
-        public static GrupoService Instancia => instancia ??= new GrupoService();
+        private static readonly Lazy<GrupoService> instancia = new(() => new GrupoService());
+
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static GrupoService Instancia => instancia.Value;
+
+        private GrupoService() { }
 
         protected override string NombreEntidad => "el grupo";
 

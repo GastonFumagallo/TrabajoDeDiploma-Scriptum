@@ -17,8 +17,13 @@ namespace Controladora.Abm
     {
         public const string NombreConsumidorFinal = "Consumidor Final";
 
-        private static ClienteService? instancia;
-        public static ClienteService Instancia => instancia ??= new ClienteService();
+        private static readonly Lazy<ClienteService> instancia = new(() => new ClienteService());
+
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static ClienteService Instancia => instancia.Value;
         private ClienteService() { }
 
         protected override string NombreEntidad => "el cliente";

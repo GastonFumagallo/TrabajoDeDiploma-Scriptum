@@ -1,6 +1,5 @@
 using Vista.Comun;
 using Controladora;
-using Controladora.MetodoPagoStrategy;
 using Modelo;
 using Servicios;
 using System;
@@ -20,8 +19,9 @@ namespace Vista
     /// carga rápida de libros (lector de código de barras o búsqueda por texto), carrito y panel de cierre
     /// (descuento, recargo del medio de pago, IVA, total, monto recibido y vuelto).
     ///
-    /// La pantalla sólo arma la <see cref="SolicitudVenta"/> y muestra la vista previa de importes con
-    /// <see cref="CalculadoraVenta"/>; el registro definitivo (precios, stock, transacción) lo hace
+    /// La pantalla habla sólo con la fachada <see cref="FacadeVentas"/> (patrón Facade): de ella obtiene caja,
+    /// catálogo, clientes, medios de pago y la vista previa de importes (<see cref="FacadeVentas.CalcularVenta"/>),
+    /// arma la <see cref="SolicitudVenta"/> y el registro definitivo (precios, stock, transacción) lo hace
     /// <see cref="FacadeVentas.RegistrarVentaAsync"/>.
     /// </summary>
     public partial class FrmRealizarVenta : Form
@@ -67,7 +67,7 @@ namespace Vista
         private ClienteItem? clienteActual;
         private ClienteItem? consumidorFinal;
 
-        private CalculoVenta calculo = CalculadoraVenta.Calcular(0, 0, null, null, 0);
+        private CalculoVenta calculo = new(0, 0, 0, 0, 0, 0, 0, 0);   // carrito vacío; Recalcular() lo reemplaza
         private bool montoRecibidoEditado;   // si el cajero tipeó el monto, no se lo pisa al recalcular
         private bool actualizandoMonto;
         private bool procesando;
@@ -124,13 +124,13 @@ namespace Vista
 
         private async Task CargarCajaAsync()
         {
-            caja = await CajaService.Instancia.ObtenerCajaActivaAsync(cts.Token);
+            caja = await FacadeVentas.Instancia.ObtenerCajaActivaAsync(cts.Token);
             ActualizarEncabezado();
         }
 
         private async Task CargarCatalogoAsync()
         {
-            catalogo = await Controladora.Abm.LibroService.Instancia.ObtenerCatalogoVentaAsync(cts.Token);
+            catalogo = await FacadeVentas.Instancia.ObtenerCatalogoAsync(cts.Token);
             catalogoPorIsbn = catalogo
                 .Select(l => (Libro: l, Isbn: Libro.NormalizarISBN(l.ISBN)))
                 .Where(x => x.Isbn != null)
@@ -149,7 +149,7 @@ namespace Vista
         private async Task CargarClientesAsync(int? seleccionarClienteId = null)
         {
             // Activos, con Consumidor Final primero (lo crea si no existe).
-            var clientes = await Controladora.Abm.ClienteService.Instancia.ObtenerParaVentaAsync(cts.Token);
+            var clientes = await FacadeVentas.Instancia.ObtenerClientesAsync(cts.Token);
             var items = clientes.Select(c => new ClienteItem(c, c.EsConsumidorFinal)).ToList();
             consumidorFinal = items.FirstOrDefault(i => i.EsConsumidorFinal);
 
@@ -161,7 +161,7 @@ namespace Vista
 
         private async Task CargarMetodosPagoAsync()
         {
-            var metodos = await ControladoraMetodosPago.Instancia.ObtenerMetodosPagoAsync(soloActivos: true, cts.Token);
+            var metodos = await FacadeVentas.Instancia.ObtenerMediosPagoAsync(cts.Token);
             int? anterior = (cbMetodoPago.SelectedItem as MetodoPago)?.MP_ID;
 
             cbMetodoPago.DataSource = metodos;
@@ -170,7 +170,7 @@ namespace Vista
 
             // Por defecto: el que estaba elegido, si no Efectivo, si no el primero.
             var porDefecto = metodos.FirstOrDefault(m => m.MP_ID == anterior)
-                             ?? metodos.FirstOrDefault(MetodoPagoStrategyFactory.EsEfectivo)
+                             ?? metodos.FirstOrDefault(FacadeVentas.Instancia.EsEfectivo)
                              ?? metodos.FirstOrDefault();
             cbMetodoPago.SelectedItem = porDefecto;
             Recalcular();
@@ -609,7 +609,7 @@ namespace Vista
 
         private void ConfigurarCierre()
         {
-            numDescuento.Maximum = ConfiguracionVentas.DescuentoMaximoPorcentaje;
+            numDescuento.Maximum = FacadeVentas.Instancia.DescuentoMaximoPorcentaje;
             // El descuento manual requiere permiso (el Administrador siempre lo tiene).
             numDescuento.Enabled = PermisoService.Instancia.TienePermiso("AplicarDescuento");
             numDescuento.ValueChanged += (_, _) => Recalcular();
@@ -647,7 +647,7 @@ namespace Vista
 
         private MetodoPago? MetodoSeleccionado => cbMetodoPago.SelectedItem as MetodoPago;
 
-        private bool EsEfectivo => MetodoSeleccionado is MetodoPago m && MetodoPagoStrategyFactory.EsEfectivo(m);
+        private bool EsEfectivo => FacadeVentas.Instancia.EsEfectivo(MetodoSeleccionado);
 
         private decimal SubtotalCarrito => carrito.Sum(l => l.Subtotal);
 
@@ -658,11 +658,11 @@ namespace Vista
             bool efectivo = EsEfectivo;
 
             // Primero sin monto recibido para conocer el total y proponerlo como "pago exacto".
-            var previo = CalculadoraVenta.Calcular(SubtotalCarrito, numDescuento.Value, metodo, null, ConfiguracionVentas.TasaIVA);
+            var previo = FacadeVentas.Instancia.CalcularVenta(SubtotalCarrito, numDescuento.Value, metodo, null);
             if (!efectivo || !montoRecibidoEditado)
                 FijarMontoRecibido(previo.Total);
 
-            calculo = CalculadoraVenta.Calcular(SubtotalCarrito, numDescuento.Value, metodo, numMontoRecibido.Value, ConfiguracionVentas.TasaIVA);
+            calculo = FacadeVentas.Instancia.CalcularVenta(SubtotalCarrito, numDescuento.Value, metodo, numMontoRecibido.Value);
 
             lblSubtotal.Text = Moneda(calculo.Subtotal);
             lblDescuento.Text = calculo.Descuento == 0 ? Moneda(0) : "-" + Moneda(calculo.Descuento);
@@ -839,7 +839,7 @@ namespace Vista
 
             try
             {
-                var ticket = await ControladoraVentas.Instancia.GenerarTicketAsync(id, cts.Token);
+                var ticket = await FacadeVentas.Instancia.GenerarTicketAsync(id, cts.Token);
                 if (ticket == null) return;
                 using var frmTicket = new FrmTickets(ticket);
                 frmTicket.ShowDialog(this);

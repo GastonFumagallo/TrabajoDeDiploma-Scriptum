@@ -8,21 +8,17 @@ using System.Text;
 
 namespace Controladora
 {
-    public class ControladoraMetodosPago
+    public sealed class ControladoraMetodosPago
     {
-        private static ControladoraMetodosPago instancia;
+        private static readonly Lazy<ControladoraMetodosPago> instancia = new(() => new ControladoraMetodosPago());
 
-        public static ControladoraMetodosPago Instancia
-        {
-            get
-            {
-                if (instancia == null)
-                {
-                    instancia = new ControladoraMetodosPago();
-                }
-                return instancia;
-            }
-        }
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static ControladoraMetodosPago Instancia => instancia.Value;
+
+        private ControladoraMetodosPago() { }
 
         /// <summary>Medios de pago para combos. Con <paramref name="soloActivos"/> se ocultan los dados de baja (punto de venta).</summary>
         public async Task<List<MetodoPago>> ObtenerMetodosPagoAsync(bool soloActivos, CancellationToken ct = default)

@@ -16,8 +16,13 @@ namespace Controladora.Abm
     /// </summary>
     public sealed class ProveedorService : ServicioAbmBase, IProveedorService
     {
-        private static ProveedorService? instancia;
-        public static ProveedorService Instancia => instancia ??= new ProveedorService();
+        private static readonly Lazy<ProveedorService> instancia = new(() => new ProveedorService());
+
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static ProveedorService Instancia => instancia.Value;
         private ProveedorService() { }
 
         protected override string NombreEntidad => "el proveedor";

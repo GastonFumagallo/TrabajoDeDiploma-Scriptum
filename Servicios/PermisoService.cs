@@ -7,23 +7,22 @@ namespace Servicios
     /// Permisos del usuario logueado. La UI los usa para ocultar o deshabilitar controles (<see cref="TienePermiso"/>)
     /// y la capa de negocio los vuelve a exigir antes de ejecutar (<see cref="Exigir"/>): un botón oculto no es seguridad.
     /// </summary>
-    public class PermisoService
+    public sealed class PermisoService
     {
         public const string GrupoAdministrador = Grupo.NombreAdministrador;
 
-        private static PermisoService _instancia;
+        private static readonly Lazy<PermisoService> instancia = new(() => new PermisoService());
 
         public Usuario UsuarioActual{ get; set; }
         public List<string> Permisos { get; private set; } = new List<string>();
         public HashSet<string> FormsHabilitados { get; private set; } = new HashSet<string>();
-        public static PermisoService Instancia
-        {
-            get
-            {
-                if (_instancia == null) _instancia = new PermisoService();
-                return _instancia;
-            }
-        }
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static PermisoService Instancia => instancia.Value;
+
+        private PermisoService() { }
 
         // Un grupo deshabilitado no otorga nada, tampoco el de administradores.
         private bool EsAdministrador =>

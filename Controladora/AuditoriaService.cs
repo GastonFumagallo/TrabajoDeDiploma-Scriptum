@@ -14,8 +14,13 @@ namespace Controladora
         public const string PermisoVer = "VerAuditoria";
         public const string PermisoExportar = "ExportarAuditoria";
 
-        private static AuditoriaService? instancia;
-        public static AuditoriaService Instancia => instancia ??= new AuditoriaService();
+        private static readonly Lazy<AuditoriaService> instancia = new(() => new AuditoriaService());
+
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static AuditoriaService Instancia => instancia.Value;
         private AuditoriaService() { }
 
         private static (DateTime Desde, DateTime HastaExclusivo) Rango(FiltroAuditoria f) => (f.Desde.Date, f.Hasta.Date.AddDays(1));

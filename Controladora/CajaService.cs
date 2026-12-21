@@ -50,8 +50,15 @@ namespace Controladora
         public const decimal MontoMaximo = 9_999_999_999.99m;   // decimal(18,2) holgado y a salvo de typos
         private const int LargoObservaciones = 500;
 
-        private static CajaService? instancia;
-        public static CajaService Instancia => instancia ??= new CajaService();
+        private static readonly Lazy<CajaService> instancia = new(() => new CajaService());
+
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static CajaService Instancia => instancia.Value;
+
+        private CajaService() { }
 
         public async Task<CajaActivaDTO?> ObtenerCajaActivaAsync(CancellationToken ct = default)
         {

@@ -4,24 +4,17 @@ using System.Text;
 
 namespace Modelo.Seguridad
 {
-    public class Sesion
+    public sealed class Sesion
     {
-        private static Sesion instancia;
-        public static Sesion Instancia
-        {
-            get
-            {
-                if (instancia == null)
-                {
-                    instancia = new Sesion();
-                }
-                return instancia;
-            }
-        }
-        private Sesion()
-        {
+        private static readonly Lazy<Sesion> instancia = new(() => new Sesion());
 
-        }
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static Sesion Instancia => instancia.Value;
+
+        private Sesion() { }
 
         Usuario perfil;
         int sesionId;

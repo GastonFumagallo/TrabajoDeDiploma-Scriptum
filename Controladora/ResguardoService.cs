@@ -20,8 +20,13 @@ namespace Controladora
         public const string PermisoRestaurar = "RestaurarResguardo";
         private const string PrefijoDescripcion = "SCRIPTUM";
 
-        private static ResguardoService? instancia;
-        public static ResguardoService Instancia => instancia ??= new ResguardoService();
+        private static readonly Lazy<ResguardoService> instancia = new(() => new ResguardoService());
+
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static ResguardoService Instancia => instancia.Value;
         private ResguardoService() { }
 
         private static SqlConnectionStringBuilder Cadena() =>

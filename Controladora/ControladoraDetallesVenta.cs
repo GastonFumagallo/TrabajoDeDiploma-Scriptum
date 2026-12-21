@@ -7,21 +7,17 @@ using System.Text;
 
 namespace Controladora
 {
-    public class ControladoraDetallesVenta
+    public sealed class ControladoraDetallesVenta
     {
-        private static ControladoraDetallesVenta instancia;
+        private static readonly Lazy<ControladoraDetallesVenta> instancia = new(() => new ControladoraDetallesVenta());
 
-        public static ControladoraDetallesVenta Instancia
-        {
-            get
-            {
-                if (instancia == null)
-                {
-                    instancia = new ControladoraDetallesVenta();
-                }
-                return instancia;
-            }
-        }
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static ControladoraDetallesVenta Instancia => instancia.Value;
+
+        private ControladoraDetallesVenta() { }
 
         public List<DetalleVentaDTO> BuscarDetalles(int ventaID)
         {

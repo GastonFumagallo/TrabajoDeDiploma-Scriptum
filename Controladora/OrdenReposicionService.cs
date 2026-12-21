@@ -15,10 +15,15 @@ namespace Controladora
     /// Los cambios de estado usan UPDATE condicionales sobre el estado actual: si dos usuarios reciben o cancelan
     /// la misma orden a la vez, sólo uno gana y el stock nunca se suma dos veces.
     /// </summary>
-    public class OrdenReposicionService
+    public sealed class OrdenReposicionService
     {
-        private static OrdenReposicionService? instancia;
-        public static OrdenReposicionService Instancia => instancia ??= new OrdenReposicionService();
+        private static readonly Lazy<OrdenReposicionService> instancia = new(() => new OrdenReposicionService());
+
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static OrdenReposicionService Instancia => instancia.Value;
         private OrdenReposicionService() { }
 
         private static readonly string[] EstadosActivos = { EstadoOrden.Pendiente, EstadoOrden.Solicitada };

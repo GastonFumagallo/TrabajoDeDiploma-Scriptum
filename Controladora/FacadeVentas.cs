@@ -1,37 +1,78 @@
-using Controladora;
+using Controladora.Abm;
 using Controladora.MetodoPagoStrategy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Modelo;
 using Modelo.Contexto;
 using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace Modelo
+namespace Controladora
 {
     /// <summary>
-    /// Operaciones de escritura del módulo de ventas. Cada operación:
+    /// Patrón Facade del módulo de ventas: es el único punto de entrada de la pantalla de venta
+    /// (<c>FrmRealizarVenta</c>) y de la anulación. Ofrece operaciones simples y oculta el subsistema que las
+    /// resuelve: <see cref="CajaService"/>, <see cref="ClienteService"/>, <see cref="LibroService"/>,
+    /// <see cref="ControladoraMetodosPago"/>, <see cref="CalculadoraVenta"/> (con el Strategy de medios de pago),
+    /// <see cref="RegistroStock"/>, <see cref="ControladoraVentas"/> y el DbContext <see cref="Libreria"/>.
+    /// La vista no conoce esas clases ni el orden en que se coordinan.
+    ///
+    /// Operaciones de escritura (registrar y anular). Cada una:
     ///  - usa su propio DbContext de vida corta (nunca el contexto global compartido),
     ///  - corre dentro de una transacción explícita, con Commit al final y Rollback ante cualquier error,
     ///  - devuelve <see cref="ResultadoVenta.Error"/> para errores de negocio (mensaje apto para el usuario)
     ///    y deja propagar las excepciones técnicas para que la UI las informe.
     /// </summary>
-    public class FacadeVentas
+    public sealed class FacadeVentas
     {
-        private static FacadeVentas instancia;
+        private static readonly Lazy<FacadeVentas> instancia = new(() => new FacadeVentas());
 
-        public static FacadeVentas Instancia
-        {
-            get
-            {
-                if (instancia == null)
-                    instancia = new FacadeVentas();
-
-                return instancia;
-            }
-        }
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static FacadeVentas Instancia => instancia.Value;
 
         private FacadeVentas() { }
+
+        #region Datos y cálculos para la pantalla de venta (delegan en el subsistema)
+
+        /// <summary>Caja abierta que se muestra en el encabezado, o null si no hay ninguna.</summary>
+        public Task<CajaActivaDTO?> ObtenerCajaActivaAsync(CancellationToken ct = default) =>
+            CajaService.Instancia.ObtenerCajaActivaAsync(ct);
+
+        /// <summary>Libros activos con precio y stock, para buscar y cargar en el carrito.</summary>
+        public Task<List<LibroCatalogoDTO>> ObtenerCatalogoAsync(CancellationToken ct = default) =>
+            LibroService.Instancia.ObtenerCatalogoVentaAsync(ct);
+
+        /// <summary>Clientes activos, con Consumidor Final primero (lo crea si no existe).</summary>
+        public Task<List<ClienteDTO>> ObtenerClientesAsync(CancellationToken ct = default) =>
+            ClienteService.Instancia.ObtenerParaVentaAsync(ct);
+
+        /// <summary>Medios de pago activos (los únicos con los que se puede cobrar).</summary>
+        public Task<List<MetodoPago>> ObtenerMediosPagoAsync(CancellationToken ct = default) =>
+            ControladoraMetodosPago.Instancia.ObtenerMetodosPagoAsync(soloActivos: true, ct);
+
+        /// <summary>
+        /// Vista previa de los importes con la misma fórmula que usa <see cref="RegistrarVentaAsync"/>
+        /// (<see cref="CalculadoraVenta"/> + la estrategia del medio de pago), con la tasa de IVA configurada.
+        /// </summary>
+        public CalculoVenta CalcularVenta(decimal subtotal, decimal porcentajeDescuento, MetodoPago? metodoPago, decimal? montoRecibido) =>
+            CalculadoraVenta.Calcular(subtotal, porcentajeDescuento, metodoPago, montoRecibido, ConfiguracionVentas.TasaIVA);
+
+        /// <summary>Tope del descuento manual que puede aplicar un vendedor, en porcentaje.</summary>
+        public decimal DescuentoMaximoPorcentaje => ConfiguracionVentas.DescuentoMaximoPorcentaje;
+
+        /// <summary>true si el medio de pago es efectivo (el único que admite monto recibido y vuelto).</summary>
+        public bool EsEfectivo(MetodoPago? metodoPago) =>
+            metodoPago != null && MetodoPagoStrategyFactory.EsEfectivo(metodoPago);
+
+        /// <summary>Datos del ticket de una venta ya registrada.</summary>
+        public Task<TicketVentaDTO?> GenerarTicketAsync(int ventaId, CancellationToken ct = default) =>
+            ControladoraVentas.Instancia.GenerarTicketAsync(ventaId, ct);
+
+        #endregion
 
         #region Registrar venta
 
