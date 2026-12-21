@@ -36,6 +36,7 @@ namespace Vista
             btnExportar = new Button();
             btnCaja = new Button();
             btnHistorialCajas = new Button();
+            btnMovimientosCaja = new Button();
             lblCaja = new Label();
             btnSalir = new Button();
             panelFiltros = new Panel();
@@ -152,6 +153,17 @@ namespace Vista
             btnHistorialCajas.TabIndex = 6;
             btnHistorialCajas.Text = "Historial de cajas";
             btnHistorialCajas.UseVisualStyleBackColor = true;
+            //
+            // btnMovimientosCaja
+            //
+            btnMovimientosCaja.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnMovimientosCaja.Enabled = false;
+            btnMovimientosCaja.Location = new Point(1295, 2);
+            btnMovimientosCaja.Name = "btnMovimientosCaja";
+            btnMovimientosCaja.Size = new Size(120, 68);
+            btnMovimientosCaja.TabIndex = 7;
+            btnMovimientosCaja.Text = "Movimientos de caja";
+            btnMovimientosCaja.UseVisualStyleBackColor = true;
             //
             // lblCaja
             //
@@ -302,6 +314,7 @@ namespace Vista
             //
             // panelMetricas
             //
+            panelMetricas.Controls.Add(btnMovimientosCaja);
             panelMetricas.Controls.Add(lblRecaudadoTitulo);
             panelMetricas.Controls.Add(lblRecaudado);
             panelMetricas.Controls.Add(lblCantidadTitulo);
@@ -503,6 +516,7 @@ namespace Vista
         private Button btnExportar;
         private Button btnCaja;
         private Button btnHistorialCajas;
+        private Button btnMovimientosCaja;
         private Label lblCaja;
         private Button btnSalir;
         private Panel panelFiltros;

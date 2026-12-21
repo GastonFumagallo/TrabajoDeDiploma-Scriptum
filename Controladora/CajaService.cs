@@ -40,8 +40,8 @@ namespace Controladora
     /// <item>No se vende sin caja abierta: <see cref="FacadeVentas"/> bloquea la fila de la caja dentro de la misma
     /// transacción de la venta (<see cref="BloquearCajaAbiertaAsync"/>) y el cierre bloquea la misma fila antes de
     /// totalizar. Así ninguna venta queda afuera del arqueo ni entra en una caja ya cerrada.</item>
-    /// <item>El arqueo cuenta las ventas no anuladas; efectivo esperado = monto inicial + ventas en efectivo −
-    /// reintegros en efectivo de ventas de otras cajas anuladas durante esta.</item>
+    /// <item>El arqueo cuenta las ventas y los movimientos no anulados; efectivo esperado = monto inicial + ventas en
+    /// efectivo + ingresos − egresos − reintegros en efectivo de ventas de otras cajas anuladas durante esta.</item>
     /// <item>Permisos exigidos en esta capa: <c>AbrirCaja</c> y <c>CerrarCaja</c>.</item>
     /// </list>
     /// </summary>
@@ -118,19 +118,8 @@ namespace Controladora
                 .FirstOrDefaultAsync(ct)
                 ?? throw new ReglaNegocioException("La caja ya no existe.");
 
-            var (totales, cantidad, reintegros, cantidadReintegros) = await TotalizarAsync(db, cajaId, ct);
-            return new ArqueoCajaDTO
-            {
-                CajaId = caja.CAJ_ID,
-                FechaApertura = caja.CAJ_FechaApertura,
-                UsuarioApertura = caja.Usuario,
-                MontoInicial = caja.CAJ_MontoInicial,
-                TotalesPorMedio = totales,
-                CantidadVentas = cantidad,
-                TotalVentas = totales.Sum(t => t.Total),
-                ReintegrosEfectivo = reintegros,
-                CantidadReintegros = cantidadReintegros,
-            };
+            var totales = await TotalizarAsync(db, cajaId, ct);
+            return Arqueo(caja.CAJ_ID, caja.CAJ_FechaApertura, caja.Usuario, caja.CAJ_MontoInicial, totales);
         }
 
         public async Task<ArqueoCajaDTO> CerrarCajaAsync(int cajaId, decimal efectivoContado, string? observaciones, CancellationToken ct = default)
@@ -160,8 +149,8 @@ namespace Controladora
             if (caja.CAJ_Estado == EstadoCaja.Cerrada)
                 throw new ReglaNegocioException($"La caja #{cajaId} ya fue cerrada{(caja.CAJ_FechaCierre is DateTime f ? $" el {f:dd/MM HH:mm}" : "")}.");
 
-            var (totales, cantidad, reintegros, cantidadReintegros) = await TotalizarAsync(db, cajaId, ct);
-            var esperado = caja.CAJ_MontoInicial + totales.Where(t => t.EsEfectivo).Sum(t => t.Total) - reintegros;
+            var totales = await TotalizarAsync(db, cajaId, ct);
+            var esperado = totales.EfectivoEsperado(caja.CAJ_MontoInicial);
             var diferencia = efectivoContado - esperado;
 
             // Un sobrante o faltante tiene que quedar explicado.
@@ -173,15 +162,17 @@ namespace Controladora
             caja.CAJ_Estado = EstadoCaja.Cerrada;
             caja.CAJ_FechaCierre = ahora;
             caja.CAJ_UsuarioCierreId = usuarioId;
-            caja.CAJ_CantidadVentas = cantidad;
-            caja.CAJ_TotalVentas = totales.Sum(t => t.Total);
-            caja.CAJ_ReintegrosEfectivo = reintegros;
+            caja.CAJ_CantidadVentas = totales.CantidadVentas;
+            caja.CAJ_TotalVentas = totales.PorMedio.Sum(t => t.Total);
+            caja.CAJ_ReintegrosEfectivo = totales.Reintegros;
+            caja.CAJ_IngresosEfectivo = totales.Ingresos;
+            caja.CAJ_EgresosEfectivo = totales.Egresos;
             caja.CAJ_EfectivoEsperado = esperado;
             caja.CAJ_EfectivoContado = efectivoContado;
             caja.CAJ_Diferencia = diferencia;
             caja.CAJ_Observaciones = observaciones;
 
-            foreach (var t in totales)
+            foreach (var t in totales.PorMedio)
             {
                 db.CajaTotalesMedio.Add(new CajaTotalMedio
                 {
@@ -199,24 +190,29 @@ namespace Controladora
 
             var usuarioApertura = await db.Usuarios.AsNoTracking()
                 .Where(u => u.USU_ID == caja.CAJ_UsuarioAperturaId).Select(u => u.USU_Nombre).FirstAsync(ct);
-            return new ArqueoCajaDTO
-            {
-                CajaId = cajaId,
-                FechaApertura = caja.CAJ_FechaApertura,
-                UsuarioApertura = usuarioApertura,
-                MontoInicial = caja.CAJ_MontoInicial,
-                TotalesPorMedio = totales,
-                CantidadVentas = cantidad,
-                TotalVentas = totales.Sum(t => t.Total),
-                ReintegrosEfectivo = reintegros,
-                CantidadReintegros = cantidadReintegros,
-                FechaCierre = ahora,
-                Contado = efectivoContado,
-            };
+            return Arqueo(cajaId, caja.CAJ_FechaApertura, usuarioApertura, caja.CAJ_MontoInicial, totales, ahora, efectivoContado);
         }
 
+        private static ArqueoCajaDTO Arqueo(int cajaId, DateTime fechaApertura, string usuarioApertura, decimal montoInicial,
+            TotalesCaja totales, DateTime? fechaCierre = null, decimal? contado = null) => new()
+        {
+            CajaId = cajaId,
+            FechaApertura = fechaApertura,
+            UsuarioApertura = usuarioApertura,
+            MontoInicial = montoInicial,
+            TotalesPorMedio = totales.PorMedio,
+            CantidadVentas = totales.CantidadVentas,
+            TotalVentas = totales.PorMedio.Sum(t => t.Total),
+            ReintegrosEfectivo = totales.Reintegros,
+            CantidadReintegros = totales.CantidadReintegros,
+            IngresosEfectivo = totales.Ingresos,
+            EgresosEfectivo = totales.Egresos,
+            FechaCierre = fechaCierre,
+            Contado = contado,
+        };
+
         /// <summary>
-        /// Para <see cref="FacadeVentas"/>: la caja abierta, bloqueada hasta el fin de la transacción de la venta,
+        /// Para las operaciones que mueven efectivo: la caja abierta, bloqueada hasta el fin de la transacción,
         /// o null si no hay ninguna. Se llama dentro de la transacción ya iniciada.
         /// </summary>
         internal static async Task<Caja?> BloquearCajaAbiertaAsync(Libreria db, CancellationToken ct)
@@ -254,6 +250,8 @@ namespace Controladora
             CantidadVentas = c.CAJ_CantidadVentas ?? 0,
             TotalVentas = c.CAJ_TotalVentas ?? 0m,
             ReintegrosEfectivo = c.CAJ_ReintegrosEfectivo ?? 0m,
+            IngresosEfectivo = c.CAJ_IngresosEfectivo ?? 0m,
+            EgresosEfectivo = c.CAJ_EgresosEfectivo ?? 0m,
             EfectivoEsperado = c.CAJ_EfectivoEsperado ?? 0m,
             EfectivoContado = c.CAJ_EfectivoContado ?? 0m,
             Diferencia = c.CAJ_Diferencia ?? 0m,
@@ -356,21 +354,24 @@ namespace Controladora
             "No hay una caja abierta. Abrí la caja desde Ventas antes de registrar ventas.";
 
         /// <summary>
-        /// Para <see cref="FacadeVentas"/>: el efectivo que tiene que haber ahora en la caja. Si la caja está
-        /// bloqueada, el saldo no cambia hasta el fin de la transacción.
+        /// El efectivo que tiene que haber ahora en la caja (tope de reintegros y egresos). Si la caja está bloqueada,
+        /// el saldo no cambia hasta el fin de la transacción.
         /// </summary>
-        internal static async Task<decimal> EfectivoDisponibleAsync(Libreria db, Caja caja, CancellationToken ct)
+        internal static async Task<decimal> EfectivoDisponibleAsync(Libreria db, Caja caja, CancellationToken ct) =>
+            (await TotalizarAsync(db, caja.CAJ_ID, ct)).EfectivoEsperado(caja.CAJ_MontoInicial);
+
+        private sealed record TotalesCaja(List<TotalMedioCajaDTO> PorMedio, int CantidadVentas, decimal Reintegros,
+            int CantidadReintegros, decimal Ingresos, decimal Egresos)
         {
-            var (totales, _, reintegros, _) = await TotalizarAsync(db, caja.CAJ_ID, ct);
-            return caja.CAJ_MontoInicial + totales.Where(t => t.EsEfectivo).Sum(t => t.Total) - reintegros;
+            public decimal EfectivoEsperado(decimal montoInicial) =>
+                montoInicial + PorMedio.Where(t => t.EsEfectivo).Sum(t => t.Total) + Ingresos - Egresos - Reintegros;
         }
 
         /// <summary>
-        /// Ventas no anuladas de la caja, agrupadas por medio de pago (un único pago por venta), y efectivo que salió
-        /// de ella por anular ventas de otras cajas.
+        /// Ventas no anuladas de la caja, agrupadas por medio de pago (un único pago por venta), efectivo que salió
+        /// de ella por anular ventas de otras cajas e ingresos y egresos manuales no anulados.
         /// </summary>
-        private static async Task<(List<TotalMedioCajaDTO> Totales, int Cantidad, decimal Reintegros, int CantidadReintegros)>
-            TotalizarAsync(Libreria db, int cajaId, CancellationToken ct)
+        private static async Task<TotalesCaja> TotalizarAsync(Libreria db, int cajaId, CancellationToken ct)
         {
             var filas = await db.PagosVenta.AsNoTracking()
                 .Where(p => p.PAG_Venta.CAJ_ID == cajaId && !p.PAG_Venta.VEN_Anulada)
@@ -388,7 +389,16 @@ namespace Controladora
                 .Where(p => p.PAG_Venta.CAJ_ReintegroID == cajaId && p.PAG_MetodoPago.MP_Tipo == TipoMedioPago.Efectivo)
                 .Select(p => new { p.VEN_ID, p.PAG_Monto })
                 .ToListAsync(ct);
-            return (totales, cantidad, reintegros.Sum(r => r.PAG_Monto), reintegros.Select(r => r.VEN_ID).Distinct().Count());
+
+            var movimientos = await db.MovimientosCaja.AsNoTracking()
+                .Where(m => m.CAJ_ID == cajaId && !m.MCJ_Anulado)
+                .GroupBy(m => m.MCJ_Tipo)
+                .Select(g => new { Tipo = g.Key, Total = g.Sum(m => m.MCJ_Importe) })
+                .ToDictionaryAsync(g => g.Tipo, g => g.Total, ct);
+
+            return new TotalesCaja(totales, cantidad, reintegros.Sum(r => r.PAG_Monto),
+                reintegros.Select(r => r.VEN_ID).Distinct().Count(),
+                movimientos.GetValueOrDefault(TipoMovimientoCaja.Ingreso), movimientos.GetValueOrDefault(TipoMovimientoCaja.Egreso));
         }
 
         private static int UsuarioLogueadoId() =>

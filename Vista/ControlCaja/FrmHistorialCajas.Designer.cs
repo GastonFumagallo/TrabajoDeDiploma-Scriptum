@@ -41,6 +41,7 @@ namespace Vista.ControlCaja
             dgvCajas = new DataGridView();
             panelDetalle = new Panel();
             lblDetalleTitulo = new Label();
+            btnMovimientos = new Button();
             lblDetalleInfo = new Label();
             dgvMedios = new DataGridView();
             lblObservacionesTitulo = new Label();
@@ -181,6 +182,7 @@ namespace Vista.ControlCaja
             // panelDetalle
             //
             panelDetalle.Controls.Add(lblDetalleTitulo);
+            panelDetalle.Controls.Add(btnMovimientos);
             panelDetalle.Controls.Add(lblDetalleInfo);
             panelDetalle.Controls.Add(dgvMedios);
             panelDetalle.Controls.Add(lblObservacionesTitulo);
@@ -198,16 +200,27 @@ namespace Vista.ControlCaja
             lblDetalleTitulo.Font = new Font("Segoe UI", 13F, FontStyle.Bold);
             lblDetalleTitulo.Location = new Point(12, 10);
             lblDetalleTitulo.Name = "lblDetalleTitulo";
-            lblDetalleTitulo.Size = new Size(406, 32);
+            lblDetalleTitulo.Size = new Size(240, 32);
             lblDetalleTitulo.TabIndex = 0;
             lblDetalleTitulo.Tag = "BLANCO";
             lblDetalleTitulo.Text = "Detalle de la caja";
+            //
+            // btnMovimientos
+            //
+            btnMovimientos.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnMovimientos.Location = new Point(258, 8);
+            btnMovimientos.Name = "btnMovimientos";
+            btnMovimientos.Size = new Size(160, 34);
+            btnMovimientos.TabIndex = 6;
+            btnMovimientos.Text = "Ver movimientos";
+            btnMovimientos.UseVisualStyleBackColor = true;
+            btnMovimientos.Visible = false;
             //
             // lblDetalleInfo
             //
             lblDetalleInfo.Location = new Point(12, 46);
             lblDetalleInfo.Name = "lblDetalleInfo";
-            lblDetalleInfo.Size = new Size(406, 112);
+            lblDetalleInfo.Size = new Size(406, 136);
             lblDetalleInfo.TabIndex = 1;
             lblDetalleInfo.Tag = "BLANCO";
             lblDetalleInfo.Text = "Seleccioná una caja para ver el desglose por medio de pago.";
@@ -216,10 +229,10 @@ namespace Vista.ControlCaja
             //
             dgvMedios.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             dgvMedios.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            dgvMedios.Location = new Point(12, 164);
+            dgvMedios.Location = new Point(12, 188);
             dgvMedios.Name = "dgvMedios";
             dgvMedios.RowHeadersWidth = 51;
-            dgvMedios.Size = new Size(406, 170);
+            dgvMedios.Size = new Size(406, 146);
             dgvMedios.TabIndex = 2;
             dgvMedios.TabStop = false;
             //
@@ -447,6 +460,7 @@ namespace Vista.ControlCaja
         private DataGridView dgvCajas;
         private Panel panelDetalle;
         private Label lblDetalleTitulo;
+        private Button btnMovimientos;
         private Label lblDetalleInfo;
         private DataGridView dgvMedios;
         private Label lblObservacionesTitulo;

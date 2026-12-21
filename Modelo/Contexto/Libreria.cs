@@ -45,6 +45,7 @@ namespace Modelo.Contexto
         public virtual DbSet<AuditoriaSeguridad> AuditoriaSeguridad { get; set; }
         public virtual DbSet<Caja> Cajas { get; set; }
         public virtual DbSet<CajaTotalMedio> CajaTotalesMedio { get; set; }
+        public virtual DbSet<MovimientoCaja> MovimientosCaja { get; set; }
         public virtual DbSet<AuditoriaLibro> AuditoriaLibros { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -179,6 +180,16 @@ namespace Modelo.Contexto
                     .OnDelete(DeleteBehavior.Restrict);
 
                 total.HasIndex(t => new { t.CAJ_ID, t.MP_ID }).IsUnique();
+            });
+
+            modelBuilder.Entity<MovimientoCaja>(movimiento =>
+            {
+                movimiento.HasOne(m => m.MCJ_Caja)
+                    .WithMany()
+                    .HasForeignKey(m => m.CAJ_ID)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                movimiento.ToTable(t => t.HasCheckConstraint("CK_MovimientosCaja_Importe", "[MCJ_Importe] > 0"));
             });
 
             // Una caja con ventas no se puede borrar (el historial de ventas manda).

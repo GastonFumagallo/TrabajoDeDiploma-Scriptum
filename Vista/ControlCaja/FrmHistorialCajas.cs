@@ -111,6 +111,12 @@ namespace Vista.ControlCaja
                     e.ToolTipText = obs;
             };
             dgvCajas.SelectionChanged += (_, _) => ProgramarDetalle();
+            btnMovimientos.Click += (_, _) =>
+            {
+                if (cajaEnDetalle is not int id) return;
+                using var dialogo = new FrmMovimientosCaja(id);
+                dialogo.ShowDialog(this);
+            };
 
             GrillaHelper.ConfigurarListado(dgvMedios);
             GrillaHelper.Columna(dgvMedios, nameof(TotalMedioCajaDTO.MedioPago), "Medio de pago", peso: 150);
@@ -293,15 +299,21 @@ namespace Vista.ControlCaja
             }
         }
 
+        private int? cajaEnDetalle;   // la que se está mostrando, que puede no ser todavía la seleccionada
+
         private void MostrarDetalle(CajaDetalleDTO detalle)
         {
             var c = detalle.Caja;
+            cajaEnDetalle = c.Id;
+            btnMovimientos.Visible = true;
             lblDetalleTitulo.Text = $"Caja {c.Numero}";
             lblDetalleInfo.Text =
                 $"Apertura: {c.FechaApertura:dd/MM/yyyy HH:mm} · {c.UsuarioApertura} · fondo {c.MontoInicial:C2}\n" +
                 $"Cierre: {c.FechaCierre:dd/MM/yyyy HH:mm} · {c.UsuarioCierre}\n" +
                 $"Ventas: {c.CantidadVentas:N0} por {c.TotalVentas:C2}" +
                 (c.ReintegrosEfectivo > 0 ? $" · reintegros {c.ReintegrosEfectivo:C2}" : "") + "\n" +
+                (c.IngresosEfectivo > 0 || c.EgresosEfectivo > 0
+                    ? $"Ingresos de caja {c.IngresosEfectivo:C2} · egresos {c.EgresosEfectivo:C2}\n" : "") +
                 $"Efectivo esperado {c.EfectivoEsperado:C2} · contado {c.EfectivoContado:C2}\n" +
                 c.Resultado;
 
@@ -315,6 +327,8 @@ namespace Vista.ControlCaja
 
         private void LimpiarDetalle()
         {
+            cajaEnDetalle = null;
+            btnMovimientos.Visible = false;
             lblDetalleTitulo.Text = "Detalle de la caja";
             lblDetalleInfo.Text = "Seleccioná una caja para ver el desglose por medio de pago.";
             bsMedios.DataSource = new List<TotalMedioCajaDTO>();

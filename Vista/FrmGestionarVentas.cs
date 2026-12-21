@@ -51,6 +51,7 @@ namespace Vista
 
             btnRealizarVenta.Click += async (_, _) => await NuevaVentaAsync();
             btnCaja.Click += async (_, _) => await AbrirOCerrarCajaAsync();
+            btnMovimientosCaja.Click += async (_, _) => await VerMovimientosCajaAsync();
             btnHistorialCajas.Click += (_, _) => { if (TopLevelControl is FrmMenu principal) principal.Navegar<ControlCaja.FrmHistorialCajas>(); };
             btnVerDetalles.Click += (_, _) => VerDetalle();
             btnVerTicket.Click += async (_, _) => await ReimprimirAsync();
@@ -192,6 +193,7 @@ namespace Vista
             puedeAbrirCaja = PermisoService.Instancia.TienePermiso("AbrirCaja");
             puedeCerrarCaja = PermisoService.Instancia.TienePermiso("CerrarCaja");
             btnCaja.Visible = puedeAbrirCaja || puedeCerrarCaja;
+            btnMovimientosCaja.Visible = PermisoService.Instancia.TienePermiso(MovimientosCajaService.Permiso);
             btnHistorialCajas.Visible = PermisoService.Instancia.TienePermiso(CajaService.PermisoHistorial);
         }
 
@@ -398,6 +400,7 @@ namespace Vista
 
         private async Task ActualizarCajaAsync()
         {
+            if (IsDisposed) return;   // la sesión expiró con un diálogo de caja abierto
             try
             {
                 cajaActiva = await CajaService.Instancia.ObtenerCajaActivaAsync(ctsFormulario.Token);
@@ -414,12 +417,14 @@ namespace Vista
                 lblCaja.Text = $"● {caja.Descripcion}\nMonto inicial: {caja.MontoInicial:C2}";
                 btnCaja.Text = "Cerrar caja";
                 btnCaja.Enabled = puedeCerrarCaja;
+                btnMovimientosCaja.Enabled = true;
             }
             else
             {
                 lblCaja.Text = "○ Caja cerrada: no se pueden registrar ventas hasta abrirla.";
                 btnCaja.Text = "Abrir caja";
                 btnCaja.Enabled = puedeAbrirCaja;
+                btnMovimientosCaja.Enabled = false;
             }
         }
 
@@ -430,6 +435,26 @@ namespace Vista
                 await AbrirCajaAsync();
             else
                 await CerrarCajaAsync(cajaActiva.Id);
+        }
+
+        private bool abriendoMovimientos;
+
+        private async Task VerMovimientosCajaAsync()
+        {
+            if (abriendoMovimientos) return;   // un segundo clic mientras se consulta la caja
+            abriendoMovimientos = true;
+            try
+            {
+                await ActualizarCajaAsync();   // otro puesto pudo cerrarla mientras tanto
+                if (IsDisposed || cajaActiva is not { } caja) return;
+                using (var dialogo = new ControlCaja.FrmMovimientosCaja(caja.Id))
+                    dialogo.ShowDialog(this);
+                await ActualizarCajaAsync();
+            }
+            finally
+            {
+                abriendoMovimientos = false;
+            }
         }
 
         /// <returns>true si se abrió la caja.</returns>
@@ -548,7 +573,7 @@ namespace Vista
                 : "";
 
             // Paso 1: motivo obligatorio (queda registrado junto con el usuario y la fecha).
-            string? motivo = PedirMotivoAnulacion(venta);
+            string? motivo = DialogoMotivo.Pedir(this, $"Anular venta {venta.Comprobante}");
             if (motivo == null) return;
 
             // Paso 2: confirmación explícita con las consecuencias, con "No" como opción por defecto.
@@ -593,31 +618,6 @@ namespace Vista
             {
                 SetOcupado(false);
             }
-        }
-
-        /// <summary>Diálogo mínimo para pedir el motivo. Devuelve null si el usuario cancela.</summary>
-        private string? PedirMotivoAnulacion(VentaDTO venta)
-        {
-            using var dlg = new Form
-            {
-                Text = $"Anular venta {venta.Comprobante}",
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                StartPosition = FormStartPosition.CenterParent,
-                MinimizeBox = false,
-                MaximizeBox = false,
-                ClientSize = new Size(460, 210),
-                ShowInTaskbar = false,
-            };
-            var lbl = new Label { Text = "Motivo de la anulación (obligatorio, mínimo 5 caracteres):", Location = new Point(12, 12), AutoSize = true };
-            var txt = new TextBox { Location = new Point(12, 40), Size = new Size(436, 100), Multiline = true, MaxLength = 250 };
-            var btnOk = new Button { Text = "Continuar", Location = new Point(262, 160), Size = new Size(90, 34), DialogResult = DialogResult.OK, Enabled = false };
-            var btnCancel = new Button { Text = "Cancelar", Location = new Point(358, 160), Size = new Size(90, 34), DialogResult = DialogResult.Cancel };
-            txt.TextChanged += (_, _) => btnOk.Enabled = txt.Text.Trim().Length >= 5;
-            dlg.Controls.AddRange(new Control[] { lbl, txt, btnOk, btnCancel });
-            dlg.AcceptButton = btnOk;
-            dlg.CancelButton = btnCancel;
-
-            return dlg.ShowDialog(this) == DialogResult.OK ? txt.Text.Trim() : null;
         }
 
         /// <summary>Exporta a CSV todas las ventas que cumplen el filtro actual (no sólo la página visible).</summary>

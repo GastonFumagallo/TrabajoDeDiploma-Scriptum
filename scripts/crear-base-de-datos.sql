@@ -2564,3 +2564,82 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221210345_MovimientosDeCaja'
+)
+BEGIN
+    ALTER TABLE [Cajas] ADD [CAJ_EgresosEfectivo] decimal(18,2) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221210345_MovimientosDeCaja'
+)
+BEGIN
+    ALTER TABLE [Cajas] ADD [CAJ_IngresosEfectivo] decimal(18,2) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221210345_MovimientosDeCaja'
+)
+BEGIN
+    CREATE TABLE [MovimientosCaja] (
+        [MCJ_ID] int NOT NULL IDENTITY,
+        [CAJ_ID] int NOT NULL,
+        [MCJ_Fecha] datetime2 NOT NULL,
+        [MCJ_Tipo] int NOT NULL,
+        [MCJ_Concepto] int NOT NULL,
+        [MCJ_Importe] decimal(18,2) NOT NULL,
+        [MCJ_Detalle] nvarchar(200) NULL,
+        [MCJ_Usuario] nvarchar(60) NOT NULL,
+        [MCJ_Anulado] bit NOT NULL,
+        [MCJ_FechaAnulacion] datetime2 NULL,
+        [MCJ_MotivoAnulacion] nvarchar(250) NULL,
+        [MCJ_UsuarioAnulacion] nvarchar(60) NULL,
+        CONSTRAINT [PK_MovimientosCaja] PRIMARY KEY ([MCJ_ID]),
+        CONSTRAINT [CK_MovimientosCaja_Importe] CHECK ([MCJ_Importe] > 0),
+        CONSTRAINT [FK_MovimientosCaja_Cajas_CAJ_ID] FOREIGN KEY ([CAJ_ID]) REFERENCES [Cajas] ([CAJ_ID]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221210345_MovimientosDeCaja'
+)
+BEGIN
+    CREATE INDEX [IX_MovimientosCaja_CAJ_ID] ON [MovimientosCaja] ([CAJ_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221210345_MovimientosDeCaja'
+)
+BEGIN
+
+    DECLARE @form int = (SELECT TOP 1 FORM_ID FROM Formularios WHERE FORM_Nombre = N'FrmGestionarVentas');
+    IF NOT EXISTS (SELECT 1 FROM Acciones WHERE ACC_Nombre = N'RegistrarMovimientoCaja')
+        INSERT INTO Acciones (ACC_Nombre, FORM_ID) VALUES (N'RegistrarMovimientoCaja', @form);
+    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+    SELECT a.ACC_ID, g.GRU_ID FROM Acciones a CROSS JOIN Grupos g
+    WHERE a.ACC_Nombre = N'RegistrarMovimientoCaja'
+      AND (g.GRU_Nombre = N'Administrador' OR EXISTS (
+            SELECT 1 FROM AccionGrupo cierre JOIN Acciones c ON c.ACC_ID = cierre.AccionesACC_ID
+            WHERE cierre.GruposGRU_ID = g.GRU_ID AND c.ACC_Nombre = N'CerrarCaja'))
+      AND NOT EXISTS (SELECT 1 FROM AccionGrupo ag WHERE ag.AccionesACC_ID = a.ACC_ID AND ag.GruposGRU_ID = g.GRU_ID);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261221210345_MovimientosDeCaja'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261221210345_MovimientosDeCaja', N'10.0.8');
+END;
+
+COMMIT;
+GO
+

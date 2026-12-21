@@ -29,8 +29,12 @@ namespace Modelo
         public decimal ReintegrosEfectivo { get; init; }
         public int CantidadReintegros { get; init; }
 
-        /// <summary>Monto inicial + ventas en efectivo − reintegros en efectivo.</summary>
-        public decimal EfectivoEsperado => MontoInicial + VentasEfectivo - ReintegrosEfectivo;
+        /// <summary>Ingresos y egresos manuales no anulados (ver <see cref="MovimientoCaja"/>).</summary>
+        public decimal IngresosEfectivo { get; init; }
+        public decimal EgresosEfectivo { get; init; }
+
+        /// <summary>Monto inicial + ventas en efectivo + ingresos − egresos − reintegros.</summary>
+        public decimal EfectivoEsperado => MontoInicial + VentasEfectivo + IngresosEfectivo - EgresosEfectivo - ReintegrosEfectivo;
 
         // Sólo en el resultado del cierre.
         public DateTime? FechaCierre { get; init; }
@@ -43,6 +47,36 @@ namespace Modelo
             < 0 => $"Faltante de {-diferencia:C2}",
             _ => "Sin diferencia",
         };
+    }
+
+    // ── Movimientos manuales ──────────────────────────────────────
+
+    /// <summary>Ingreso o egreso manual de una caja.</summary>
+    public sealed class MovimientoCajaDTO
+    {
+        public int Id { get; init; }
+        public DateTime Fecha { get; init; }
+        public TipoMovimientoCaja Tipo { get; init; }
+        public ConceptoMovimientoCaja Concepto { get; init; }
+        public decimal Importe { get; init; }
+        /// <summary>Con signo, para mostrar: los egresos en negativo.</summary>
+        public decimal ImporteConSigno => Tipo == TipoMovimientoCaja.Egreso ? -Importe : Importe;
+        public string? Detalle { get; init; }
+        public string Descripcion => ConceptosCaja.Describir(Concepto) + (Detalle == null ? "" : $": {Detalle}");
+        public string Usuario { get; init; } = "";
+        public bool Anulado { get; init; }
+        public DateTime? FechaAnulacion { get; init; }
+        public string? MotivoAnulacion { get; init; }
+        public string? UsuarioAnulacion { get; init; }
+    }
+
+    public sealed class MovimientosCajaDTO
+    {
+        public int CajaId { get; init; }
+        public bool Abierta { get; init; }
+        /// <summary>Efectivo que tiene que haber ahora; en una caja cerrada, el esperado que se guardó al cerrarla.</summary>
+        public decimal EfectivoDisponible { get; init; }
+        public IReadOnlyList<MovimientoCajaDTO> Movimientos { get; init; } = Array.Empty<MovimientoCajaDTO>();
     }
 
     // ── Historial de cajas cerradas ───────────────────────────────
@@ -72,6 +106,10 @@ namespace Modelo
         public decimal TotalVentas { get; init; }
         /// <summary>0 en las cajas cerradas antes de que se registraran.</summary>
         public decimal ReintegrosEfectivo { get; init; }
+        /// <summary>0 en las cajas cerradas antes de que se registraran.</summary>
+        public decimal IngresosEfectivo { get; init; }
+        /// <summary>0 en las cajas cerradas antes de que se registraran.</summary>
+        public decimal EgresosEfectivo { get; init; }
         public decimal EfectivoEsperado { get; init; }
         public decimal EfectivoContado { get; init; }
         /// <summary>Contado − esperado: positivo = sobrante, negativo = faltante.</summary>

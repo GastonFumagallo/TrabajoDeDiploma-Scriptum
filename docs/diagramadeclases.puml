@@ -269,6 +269,8 @@ class Caja {
     +CAJ_CantidadVentas: int
     +CAJ_TotalVentas: decimal
     +CAJ_ReintegrosEfectivo: decimal
+    +CAJ_IngresosEfectivo: decimal
+    +CAJ_EgresosEfectivo: decimal
     +CAJ_EfectivoEsperado: decimal
     +CAJ_EfectivoContado: decimal
     +CAJ_Diferencia: decimal
@@ -294,6 +296,41 @@ class CajaTotalMedio {
     +CTM_EsEfectivo: bool
     +CTM_Cantidad: int
     +CTM_Total: decimal
+}
+
+class MovimientoCaja {
+    +MCJ_ID: int
+    +CAJ_ID: int
+    +MCJ_Caja: Caja[1]
+    +MCJ_Fecha: DateTime
+    +MCJ_Tipo: TipoMovimientoCaja
+    +MCJ_Concepto: ConceptoMovimientoCaja
+    +MCJ_Importe: decimal
+    +MCJ_Detalle: string
+    +MCJ_Usuario: string
+    +MCJ_Anulado: bool
+    +MCJ_FechaAnulacion: DateTime
+    +MCJ_MotivoAnulacion: string
+    +MCJ_UsuarioAnulacion: string
+    --
+    +Registrar(movimiento: NuevoMovimientoCaja): int
+    +Anular(movimientoId: int, motivo: string): void
+    +Obtener(cajaId: int): MovimientosCajaDTO
+}
+
+enum TipoMovimientoCaja <<enumeration>> {
+    Ingreso
+    Egreso
+}
+
+enum ConceptoMovimientoCaja <<enumeration>> {
+    Cambio
+    Aporte
+    OtroIngreso
+    Retiro
+    Gasto
+    PagoProveedor
+    OtroEgreso
 }
 
 enum EstadoCaja <<enumeration>> {
@@ -383,6 +420,9 @@ Caja "0..1" -- "0..*" Venta : reintegra
 Caja "1" *-- "0..*" CajaTotalMedio
 CajaTotalMedio "0..*" -- "1" MetodoPago
 Caja ..> EstadoCaja
+Caja "1" -- "0..*" MovimientoCaja
+MovimientoCaja ..> TipoMovimientoCaja
+MovimientoCaja ..> ConceptoMovimientoCaja
 
 ' --- Reposición ---
 OrdenReposicion "1" *-- "1..*" DetalleOrdenReposicion

@@ -14,8 +14,7 @@ namespace Pruebas.Integracion
     {
         private const string MigracionAnterior = "20261119180000_CompletarPermisos";
 
-        [Fact(DisplayName = "La migración conserva los ajustes que cobraba cada medio de pago")]
-        public async Task ConservaLosAjustesActuales()
+        private static async Task<Libreria> BaseVaciaAsync()
         {
             var cadena = new SqlConnectionStringBuilder(ConfigurationHelper.GetConnectionString("DefaultConnection"))
             {
@@ -23,9 +22,45 @@ namespace Pruebas.Integracion
             }.ConnectionString;
             BaseDePruebas.ExigirBaseDePruebas(cadena);
 
-            await using var db = new Libreria();
+            var db = new Libreria();
             db.Database.SetConnectionString(cadena);
             await db.Database.EnsureDeletedAsync();
+            return db;
+        }
+
+        [Fact(DisplayName = "El permiso de movimientos de caja lo recibe quien ya podía cerrar la caja")]
+        public async Task DaElPermisoAQuienCierraLaCaja()
+        {
+            await using var db = await BaseVaciaAsync();
+            try
+            {
+                var migrador = db.GetService<IMigrator>();
+                await migrador.MigrateAsync("20261221142223_VentasControlYMediosPago");
+                await db.Database.ExecuteSqlRawAsync(@"
+                    DELETE FROM Grupos WHERE GRU_Nombre IN (N'Administrador', N'Mostrador', N'Depósito');
+                    DECLARE @estado int = (SELECT TOP 1 EST_GRU_ID FROM Estados_Grupos WHERE EST_GRU_Nombre = N'Activo');
+                    INSERT INTO Grupos (GRU_Nombre, GRU_Descripcion, EST_GRU_ID)
+                    VALUES (N'Administrador', N'', @estado), (N'Mostrador', N'', @estado), (N'Depósito', N'', @estado);
+                    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+                    SELECT a.ACC_ID, g.GRU_ID FROM Acciones a CROSS JOIN Grupos g
+                    WHERE a.ACC_Nombre = N'CerrarCaja' AND g.GRU_Nombre = N'Mostrador';");
+
+                await migrador.MigrateAsync();
+
+                var grupos = await db.Grupos.Where(g => g.Acciones.Any(a => a.ACC_Nombre == "RegistrarMovimientoCaja"))
+                    .Select(g => g.GRU_Nombre).OrderBy(n => n).ToListAsync();
+                Assert.Equal(new[] { "Administrador", "Mostrador" }, grupos);
+            }
+            finally
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [Fact(DisplayName = "La migración conserva los ajustes que cobraba cada medio de pago")]
+        public async Task ConservaLosAjustesActuales()
+        {
+            await using var db = await BaseVaciaAsync();
             try
             {
                 var migrador = db.GetService<IMigrator>();
