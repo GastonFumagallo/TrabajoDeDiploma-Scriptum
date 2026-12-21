@@ -7,21 +7,17 @@ using System.Text;
 
 namespace Controladora
 {
-    public class ControladoraGeneros
+    public sealed class ControladoraGeneros
     {
-        private static ControladoraGeneros instancia;
+        private static readonly Lazy<ControladoraGeneros> instancia = new(() => new ControladoraGeneros());
 
-        public static ControladoraGeneros Instancia
-        {
-            get
-            {
-                if (instancia == null)
-                {
-                    instancia = new ControladoraGeneros();
-                }
-                return instancia;
-            }
-        }
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static ControladoraGeneros Instancia => instancia.Value;
+
+        private ControladoraGeneros() { }
 
         public void AgregarGenero(Genero genero)
         {

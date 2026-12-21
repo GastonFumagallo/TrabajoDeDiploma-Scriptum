@@ -13,10 +13,15 @@ namespace Controladora
     /// parámetros de reposición. Cada método usa su propio DbContext de vida corta; las lecturas
     /// son proyecciones a DTO con AsNoTracking (una sola consulta SQL, sin N+1).
     /// </summary>
-    public class InventarioService
+    public sealed class InventarioService
     {
-        private static InventarioService? instancia;
-        public static InventarioService Instancia => instancia ??= new InventarioService();
+        private static readonly Lazy<InventarioService> instancia = new(() => new InventarioService());
+
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static InventarioService Instancia => instancia.Value;
         private InventarioService() { }
 
         #region Consultas

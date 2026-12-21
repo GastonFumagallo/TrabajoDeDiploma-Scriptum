@@ -521,6 +521,32 @@ namespace Vista
                 return;
             }
 
+            // Antes de pedir nada: si hay que devolver efectivo, de qué caja sale (o por qué no se puede).
+            VistaPreviaAnulacion previa;
+            SetOcupado(true);
+            try
+            {
+                previa = await FacadeVentas.Instancia.PrevisualizarAnulacionAsync(venta.VENDTO_ID, ctsFormulario.Token);
+            }
+            catch (Exception ex) when (ManejadorErrores.EsCancelacion(ex, ctsFormulario.Token)) { return; }
+            catch (Exception ex)
+            {
+                MostrarError("No se pudo consultar la venta.", ex);
+                return;
+            }
+            finally
+            {
+                if (!IsDisposed) SetOcupado(false);
+            }
+            if (previa.Impedimento != null)
+            {
+                MessageBox.Show(previa.Impedimento, "No se puede anular", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            string reintegro = previa.CajaId is int cajaId
+                ? $"• Se devuelven {previa.EfectivoAReintegrar:C2} en efectivo de la caja #{cajaId}.\n"
+                : "";
+
             // Paso 1: motivo obligatorio (queda registrado junto con el usuario y la fecha).
             string? motivo = PedirMotivoAnulacion(venta);
             if (motivo == null) return;
@@ -533,6 +559,7 @@ namespace Vista
                 $"   Total: ${venta.TotalVenta:N2}\n" +
                 $"   Motivo: {motivo}\n\n" +
                 "• Las unidades vendidas vuelven al stock.\n" +
+                reintegro +
                 "• La venta deja de contar en métricas y reportes.\n" +
                 "• Queda registrado quién la anuló y por qué.\n" +
                 "• Esta acción no se puede deshacer.\n\n" +
@@ -543,11 +570,14 @@ namespace Vista
             SetOcupado(true);
             try
             {
-                string usuario = PermisoService.Instancia.UsuarioActual?.USU_Nombre ?? "desconocido";
-                var resultado = await FacadeVentas.Instancia.AnularVentaAsync(venta.VENDTO_ID, motivo, usuario, ctsFormulario.Token);
+                var resultado = await FacadeVentas.Instancia.AnularVentaAsync(venta.VENDTO_ID, motivo, ctsFormulario.Token);
 
                 if (resultado.Exito)
-                    MessageBox.Show($"La venta {venta.Comprobante} fue anulada y el stock fue repuesto.", "Venta anulada",
+                    // Se informa lo que pasó, no la vista previa: la caja abierta pudo cambiar mientras se confirmaba.
+                    MessageBox.Show($"La venta {venta.Comprobante} fue anulada y el stock fue repuesto." +
+                        (resultado.CajaReintegroId is int cajaReintegro
+                            ? $"\n\nDevolvé {resultado.EfectivoReintegrado:C2} en efectivo: salen de la caja #{cajaReintegro}."
+                            : ""), "Venta anulada",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                 else
                     MessageBox.Show(resultado.Mensaje, "No se pudo anular", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -702,9 +732,7 @@ namespace Vista
         private void AvisarSinSeleccion() =>
             MessageBox.Show("Seleccioná una venta.", "Sin selección", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
-        private void MostrarError(string mensaje, Exception ex) =>
-            MessageBox.Show($"{mensaje}\n\nDetalle técnico: {ex.GetBaseException().Message}", "Error",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        private void MostrarError(string mensaje, Exception ex) => ManejadorErrores.Mostrar(this, ex, mensaje);
 
         #endregion
     }

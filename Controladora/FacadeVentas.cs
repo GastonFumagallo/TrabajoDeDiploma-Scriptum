@@ -1,37 +1,81 @@
-using Controladora;
+using Controladora.Abm;
 using Controladora.MetodoPagoStrategy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Modelo;
 using Modelo.Contexto;
+using Modelo.Seguridad;
+using Servicios;
 using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace Modelo
+namespace Controladora
 {
     /// <summary>
-    /// Operaciones de escritura del módulo de ventas. Cada operación:
+    /// Patrón Facade del módulo de ventas: es el único punto de entrada de la pantalla de venta
+    /// (<c>FrmRealizarVenta</c>) y de la anulación. Ofrece operaciones simples y oculta el subsistema que las
+    /// resuelve: <see cref="CajaService"/>, <see cref="ClienteService"/>, <see cref="LibroService"/>,
+    /// <see cref="ControladoraMetodosPago"/>, <see cref="CalculadoraVenta"/> (con el Strategy de medios de pago),
+    /// <see cref="RegistroStock"/>, <see cref="ControladoraVentas"/> y el DbContext <see cref="Libreria"/>.
+    /// La vista no conoce esas clases ni el orden en que se coordinan.
+    ///
+    /// Operaciones de escritura (registrar y anular). Cada una:
+    ///  - exige el permiso de la operación y toma el usuario de la sesión,
     ///  - usa su propio DbContext de vida corta (nunca el contexto global compartido),
     ///  - corre dentro de una transacción explícita, con Commit al final y Rollback ante cualquier error,
     ///  - devuelve <see cref="ResultadoVenta.Error"/> para errores de negocio (mensaje apto para el usuario)
     ///    y deja propagar las excepciones técnicas para que la UI las informe.
     /// </summary>
-    public class FacadeVentas
+    public sealed class FacadeVentas
     {
-        private static FacadeVentas instancia;
+        private static readonly Lazy<FacadeVentas> instancia = new(() => new FacadeVentas());
 
-        public static FacadeVentas Instancia
-        {
-            get
-            {
-                if (instancia == null)
-                    instancia = new FacadeVentas();
-
-                return instancia;
-            }
-        }
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static FacadeVentas Instancia => instancia.Value;
 
         private FacadeVentas() { }
+
+        #region Datos y cálculos para la pantalla de venta (delegan en el subsistema)
+
+        /// <summary>Caja abierta que se muestra en el encabezado, o null si no hay ninguna.</summary>
+        public Task<CajaActivaDTO?> ObtenerCajaActivaAsync(CancellationToken ct = default) =>
+            CajaService.Instancia.ObtenerCajaActivaAsync(ct);
+
+        /// <summary>Libros activos con precio y stock, para buscar y cargar en el carrito.</summary>
+        public Task<List<LibroCatalogoDTO>> ObtenerCatalogoAsync(CancellationToken ct = default) =>
+            LibroService.Instancia.ObtenerCatalogoVentaAsync(ct);
+
+        /// <summary>Clientes activos, con Consumidor Final primero (lo crea si no existe).</summary>
+        public Task<List<ClienteDTO>> ObtenerClientesAsync(CancellationToken ct = default) =>
+            ClienteService.Instancia.ObtenerParaVentaAsync(ct);
+
+        /// <summary>Medios de pago activos (los únicos con los que se puede cobrar).</summary>
+        public Task<List<MetodoPago>> ObtenerMediosPagoAsync(CancellationToken ct = default) =>
+            ControladoraMetodosPago.Instancia.ObtenerMetodosPagoAsync(soloActivos: true, ct);
+
+        /// <summary>
+        /// Vista previa de los importes con la misma fórmula que usa <see cref="RegistrarVentaAsync"/>
+        /// (<see cref="CalculadoraVenta"/> + la estrategia del medio de pago), con la tasa de IVA configurada.
+        /// </summary>
+        public CalculoVenta CalcularVenta(decimal subtotal, decimal porcentajeDescuento, MetodoPago? metodoPago, decimal? montoRecibido) =>
+            CalculadoraVenta.Calcular(subtotal, porcentajeDescuento, metodoPago, montoRecibido, ConfiguracionVentas.TasaIVA);
+
+        /// <summary>Tope del descuento manual que puede aplicar un vendedor, en porcentaje.</summary>
+        public decimal DescuentoMaximoPorcentaje => ConfiguracionVentas.DescuentoMaximoPorcentaje;
+
+        /// <summary>true si el medio de pago es efectivo (el único que admite monto recibido y vuelto).</summary>
+        public bool EsEfectivo(MetodoPago? metodoPago) =>
+            metodoPago != null && MetodoPagoStrategyFactory.EsEfectivo(metodoPago);
+
+        /// <summary>Datos del ticket de una venta ya registrada.</summary>
+        public Task<TicketVentaDTO?> GenerarTicketAsync(int ventaId, CancellationToken ct = default) =>
+            ControladoraVentas.Instancia.GenerarTicketAsync(ventaId, ct);
+
+        #endregion
 
         #region Registrar venta
 
@@ -44,6 +88,11 @@ namespace Modelo
         /// </summary>
         public async Task<ResultadoVenta> RegistrarVentaAsync(SolicitudVenta solicitud, decimal? totalEsperado = null, CancellationToken ct = default)
         {
+            PermisoService.Instancia.Exigir("RealizarVenta");
+            if (solicitud.PorcentajeDescuento > 0)
+                PermisoService.Instancia.Exigir("AplicarDescuento");
+            string usuario = UsuarioDeSesion();
+
             string? error = ValidarSolicitud(solicitud);
             if (error != null)
                 return ResultadoVenta.Error(error);
@@ -94,8 +143,8 @@ namespace Modelo
 
                 if (totalEsperado is decimal esperado && esperado != calculo.Total)
                     return await FallarAsync(tx,
-                        $"El total cambió desde que se armó el carrito (antes ${esperado:N2}, ahora ${calculo.Total:N2}) " +
-                        "porque se modificaron precios. Revise la venta antes de cobrar.");
+                        $"El total cambió desde que se armó el carrito (antes ${esperado:N2}, ahora ${calculo.Total:N2}). " +
+                        "Revise la venta antes de cobrar.");
 
                 if (calculo.PagoInsuficiente)
                     return await FallarAsync(tx, $"El monto recibido (${calculo.Recibido:N2}) no cubre el total (${calculo.Total:N2}).");
@@ -105,7 +154,7 @@ namespace Modelo
                 foreach (var (libroId, cantidad) in cantidades)
                 {
                     var mov = await RegistroStock.AplicarAsync(db, libroId, -cantidad, TipoMovimientoStock.Venta,
-                        solicitud.Usuario, motivo: "Venta", ct: ct);
+                        usuario, motivo: "Venta", ct: ct);
 
                     if (mov == null)
                         return await FallarAsync(tx, $"Stock insuficiente para '{libros[libroId].LIB_Titulo}'.");
@@ -127,7 +176,7 @@ namespace Modelo
                     VEN_AjusteMedioPago = calculo.AjusteMedioPago,
                     VEN_IVA = calculo.IVA,
                     VEN_Total = calculo.Total,
-                    VEN_Usuario = solicitud.Usuario,
+                    VEN_Usuario = usuario,
                     CAJ_ID = caja.CAJ_ID,
                 };
 
@@ -195,11 +244,60 @@ namespace Modelo
         #region Anular venta
 
         /// <summary>
+        /// Qué pasaría al anular la venta, para avisarlo antes de confirmar. No bloquea nada:
+        /// <see cref="AnularVentaAsync"/> vuelve a evaluarlo con la caja bloqueada.
+        /// </summary>
+        public async Task<VistaPreviaAnulacion> PrevisualizarAnulacionAsync(int ventaId, CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir("AnularVenta");
+            await using var db = new Libreria();
+            var abierta = await db.Cajas.AsNoTracking().FirstOrDefaultAsync(c => c.CAJ_Estado == EstadoCaja.Abierta, ct);
+            return await EvaluarAnulacionAsync(db, ventaId, abierta, ct);
+        }
+
+        /// <summary>
+        /// Regla del reintegro. Si la venta es de la caja abierta, sale de su arqueo y no hay reintegro. Si es de otra
+        /// caja (o anterior al control de caja), el efectivo cobrado sale de la abierta. En los dos casos la caja
+        /// abierta tiene que tener ese efectivo.
+        /// </summary>
+        private static async Task<VistaPreviaAnulacion> EvaluarAnulacionAsync(Libreria db, int ventaId, Caja? abierta, CancellationToken ct)
+        {
+            static VistaPreviaAnulacion Impedir(string motivo) => new(0m, null, motivo);
+
+            var venta = await db.Ventas.AsNoTracking()
+                .Where(v => v.VEN_ID == ventaId)
+                .Select(v => new
+                {
+                    v.VEN_Anulada,
+                    v.CAJ_ID,
+                    Efectivo = v.VEN_Pagos.Where(p => p.PAG_MetodoPago.MP_Tipo == TipoMedioPago.Efectivo).Sum(p => p.PAG_Monto),
+                })
+                .FirstOrDefaultAsync(ct);
+            if (venta == null) return Impedir("La venta no existe.");
+            if (venta.VEN_Anulada) return Impedir("La venta ya estaba anulada.");
+            if (venta.Efectivo <= 0) return new VistaPreviaAnulacion(0m, null, null);
+
+            if (abierta == null)
+                return Impedir("Para devolver el efectivo de esta venta hace falta una caja abierta.");
+            if (await Controladora.CajaService.EfectivoDisponibleAsync(db, abierta, ct) < venta.Efectivo)
+                return Impedir($"La caja abierta no tiene efectivo suficiente para reintegrar {venta.Efectivo:C2}.");
+
+            return venta.CAJ_ID == abierta.CAJ_ID
+                ? new VistaPreviaAnulacion(0m, null, null)
+                : new VistaPreviaAnulacion(venta.Efectivo, abierta.CAJ_ID, null);
+        }
+
+        /// <summary>
         /// Anula una venta (baja lógica) y devuelve al stock las unidades vendidas, todo en una transacción.
+        /// Si se cobró en efectivo en otra caja, el dinero sale de la caja abierta (<see cref="Venta.CAJ_ReintegroID"/>)
+        /// y el arqueo ya cerrado no cambia.
         /// La venta no se borra: queda en el historial con fecha, motivo y usuario de la anulación (auditoría).
         /// </summary>
-        public async Task<ResultadoVenta> AnularVentaAsync(int ventaId, string motivo, string usuario, CancellationToken ct = default)
+        public async Task<ResultadoVenta> AnularVentaAsync(int ventaId, string motivo, CancellationToken ct = default)
         {
+            PermisoService.Instancia.Exigir("AnularVenta");
+            string usuario = UsuarioDeSesion();
+
             motivo = motivo?.Trim() ?? string.Empty;
             if (motivo.Length < 5)
                 return ResultadoVenta.Error("Indique un motivo de anulación (al menos 5 caracteres).");
@@ -211,12 +309,20 @@ namespace Modelo
 
             try
             {
+                // Mismo orden de bloqueo que la venta: caja, venta, libros. Con la caja bloqueada no se puede cerrar ni
+                // gastar su efectivo en otra anulación hasta terminar esta.
+                var abierta = await Controladora.CajaService.BloquearCajaAbiertaAsync(db, ct);
+                var evaluacion = await EvaluarAnulacionAsync(db, ventaId, abierta, ct);
+                if (evaluacion.Impedimento != null)
+                    return await FallarAsync(tx, evaluacion.Impedimento);
+
                 // UPDATE condicional: si dos usuarios anulan la misma venta a la vez, sólo uno afecta la fila,
                 // y por lo tanto el stock se repone una única vez.
                 int filas = await db.Ventas
                     .Where(v => v.VEN_ID == ventaId && !v.VEN_Anulada)
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(v => v.VEN_Anulada, true)
+                        .SetProperty(v => v.CAJ_ReintegroID, evaluacion.CajaId)
                         .SetProperty(v => v.VEN_FechaAnulacion, DateTime.Now)
                         .SetProperty(v => v.VEN_MotivoAnulacion, motivo)
                         .SetProperty(v => v.VEN_UsuarioAnulacion, usuario), ct);
@@ -244,7 +350,7 @@ namespace Modelo
 
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
-                return ResultadoVenta.Ok(ventaId);
+                return ResultadoVenta.Anulada(ventaId, evaluacion.EfectivoAReintegrar, evaluacion.CajaId);
             }
             catch
             {
@@ -256,6 +362,10 @@ namespace Modelo
         #endregion
 
         #region Helpers transaccionales
+
+        /// <summary>Quién opera sale de la sesión, nunca de lo que mande la pantalla.</summary>
+        private static string UsuarioDeSesion() =>
+            Sesion.Instancia.Usuario?.USU_Nombre ?? throw new AccesoDenegadoException("sesión iniciada");
 
         private static async Task<ResultadoVenta> FallarAsync(IDbContextTransaction tx, string mensaje)
         {

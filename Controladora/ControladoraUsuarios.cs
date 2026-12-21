@@ -13,7 +13,7 @@ namespace Controladora
         public bool Exitoso => Error == null;
     }
 
-    public class ControladoraUsuarios
+    public sealed class ControladoraUsuarios
     {
         public const string EstadoInactivo = Estado_Usuario.Inactivo;
         private const int MaxIntentosFallidos = 5;
@@ -21,19 +21,15 @@ namespace Controladora
         private const int MinutosVigenciaRecuperacion = 30;
         private const string MensajeCredencialesInvalidas = "Usuario o clave incorrecta.";
 
-        private static ControladoraUsuarios instancia;
+        private static readonly Lazy<ControladoraUsuarios> instancia = new(() => new ControladoraUsuarios());
 
-        public static ControladoraUsuarios Instancia
-        {
-            get
-            {
-                if (instancia == null)
-                {
-                    instancia = new ControladoraUsuarios();
-                }
-                return instancia;
-            }
-        }
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static ControladoraUsuarios Instancia => instancia.Value;
+
+        private ControladoraUsuarios() { }
 
         /// <summary>
         /// Usuario con todo lo que usan el login, PermisoService y la sesión: persona, estado,

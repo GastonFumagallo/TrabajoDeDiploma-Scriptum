@@ -57,6 +57,9 @@ namespace Vista.ControlCaja
                 bsTotales.DataSource = arqueo.TotalesPorMedio.ToList();
                 lblCantidad.Text = arqueo.CantidadVentas.ToString("N0");
                 lblTotalVentas.Text = arqueo.TotalVentas.ToString("C2");
+                lblReintegros.Text = arqueo.CantidadReintegros == 0
+                    ? 0m.ToString("C2")
+                    : $"{-arqueo.ReintegrosEfectivo:C2} ({arqueo.CantidadReintegros:N0})";
                 lblEsperado.Text = arqueo.EfectivoEsperado.ToString("C2");
                 ActualizarDiferencia();
                 numContado.Focus();
@@ -145,6 +148,7 @@ namespace Vista.ControlCaja
             $"Caja #{r.CajaId} cerrada{(r.FechaCierre is DateTime f ? $" el {f:dd/MM/yyyy HH:mm}" : "")}.\n\n" +
             $"Ventas: {r.CantidadVentas:N0} · Total vendido: {r.TotalVentas:C2}\n" +
             string.Concat(r.TotalesPorMedio.Select(t => $"   {t.MedioPago}: {t.Total:C2} ({t.Cantidad})\n")) +
+            (r.CantidadReintegros > 0 ? $"Reintegros en efectivo: {r.ReintegrosEfectivo:C2} ({r.CantidadReintegros})\n" : "") +
             $"\nEfectivo esperado: {r.EfectivoEsperado:C2}\n" +
             $"Efectivo contado: {r.Contado:C2}\n" +
             (r.Diferencia is decimal d ? ArqueoCajaDTO.DescribirDiferencia(d) : "");

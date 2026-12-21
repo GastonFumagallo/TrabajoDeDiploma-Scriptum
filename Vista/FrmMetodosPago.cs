@@ -1,121 +1,187 @@
-﻿using Controladora;
+using Controladora;
 using Modelo;
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Text;
-using System.Windows.Forms;
+using Vista.Comun;
 
 namespace Vista
 {
+    /// <summary>
+    /// Gestión de medios de pago: alta, edición del porcentaje de ajuste y activación. Las reglas (permiso, nombre
+    /// único, tipo fijo si ya tiene ventas, siempre uno activo) las aplica <see cref="ControladoraMetodosPago"/>.
+    /// </summary>
     public partial class FrmMetodosPago : Form
     {
+        private sealed record OpcionTipo(TipoMedioPago Tipo)
+        {
+            public override string ToString() => MetodoPagoListadoDTO.Describir(Tipo);
+        }
+
+        private const decimal ImporteEjemplo = 10_000m;
+
+        private readonly ControladoraMetodosPago servicio = ControladoraMetodosPago.Instancia;
+        private readonly ValidadorFormulario validador;
+        private readonly BindingSource bsMedios = new();
+        private MetodoPagoListadoDTO? editando;   // null = alta
+        private bool ocupado;
+        private bool cerrarAlTerminar;   // pidieron cerrar (el usuario o la expiración de sesión) mientras se guardaba
+        private bool cargando;
+
         public FrmMetodosPago()
         {
             InitializeComponent();
-            llenarCombo();
-            checkActivo.Enabled = false;
-        }
 
-        void llenarCombo()
-        {
-            cbMetodos.DataSource = ControladoraMetodosPago.Instancia.obtenerMetodosPago();
-            cbMetodos.DisplayMember = "MP_Nombre";
-            cbMetodos.ValueMember = "MP_ID";
-        }
+            validador = new ValidadorFormulario(errorProvider)
+                .Mapear(nameof(MetodoPagoEdicionDTO.Nombre), txtNombre)
+                .Mapear(nameof(MetodoPagoEdicionDTO.Tipo), cbTipo)
+                .Mapear(nameof(MetodoPagoEdicionDTO.PorcentajeAjuste), numAjuste);
 
+            GrillaHelper.ConfigurarListado(dgvMedios);
+            GrillaHelper.Columna(dgvMedios, nameof(MetodoPagoListadoDTO.Nombre), "Nombre", peso: 170);
+            GrillaHelper.Columna(dgvMedios, nameof(MetodoPagoListadoDTO.TipoDescripcion), "Tipo", peso: 100);
+            GrillaHelper.Columna(dgvMedios, nameof(MetodoPagoListadoDTO.PorcentajeAjuste), "Ajuste", peso: 80,
+                formato: "+0.00' %';-0.00' %';0.00' %'", derecha: true);
+            GrillaHelper.Columna(dgvMedios, nameof(MetodoPagoListadoDTO.Estado), "Estado", peso: 80);
+            dgvMedios.DataSource = bsMedios;
 
-        private void btnGuardarMetodo_Click(object sender, EventArgs e)
-        {
-            MetodoPago metodoDePago = new MetodoPago();
-            metodoDePago.MP_Estado = true;
-            if (txtMetodoNuevo.Text != string.Empty)
+            txtNombre.MaxLength = MetodoPago.LargoNombre;
+            numAjuste.Minimum = MetodoPago.AjusteMinimo;
+            numAjuste.Maximum = MetodoPago.AjusteMaximo;
+            cbTipo.Items.AddRange(new object[]
             {
-                metodoDePago.MP_Nombre = txtMetodoNuevo.Text;
-                var ok = ControladoraMetodosPago.Instancia.AgregarMetodo(metodoDePago);
-                if (ok)
-                {
-                    MessageBox.Show("El metodo de pago fue cargado correctamente");
-                    txtMetodoNuevo.Text = string.Empty;
-                }
-                else
-                {
-                    MessageBox.Show("El metodo de pago ya existe en el sistema");
-                }
+                new OpcionTipo(TipoMedioPago.Efectivo), new OpcionTipo(TipoMedioPago.Debito), new OpcionTipo(TipoMedioPago.Credito),
+                new OpcionTipo(TipoMedioPago.Transferencia), new OpcionTipo(TipoMedioPago.Otro),
+            });
+
+            dgvMedios.SelectionChanged += (_, _) =>
+            {
+                if (!cargando && dgvMedios.CurrentRow?.DataBoundItem is MetodoPagoListadoDTO medio) Editar(medio);
+            };
+            txtNombre.TextChanged += (_, _) => validador.Limpiar(txtNombre);
+            numAjuste.ValueChanged += (_, _) => { validador.Limpiar(numAjuste); MostrarEjemplo(); };
+            numAjuste.TextChanged += (_, _) => MostrarEjemplo();   // en vivo, mientras se tipea
+            btnNuevo.Click += (_, _) => { Editar(null); txtNombre.Focus(); };
+            btnGuardar.Click += async (_, _) => await GuardarAsync();
+            btnEstado.Click += async (_, _) => await CambiarEstadoAsync();
+            FormClosing += (_, e) =>
+            {
+                if (!ocupado) return;
+                e.Cancel = true;
+                cerrarAlTerminar = true;
+            };
+            Load += async (_, _) => await CargarAsync();
+        }
+
+        private async Task CargarAsync(int? seleccionarId = null)
+        {
+            try
+            {
+                UseWaitCursor = true;
+                var medios = await servicio.ObtenerParaGestionAsync();
+                if (IsDisposed) return;
+                cargando = true;
+                bsMedios.DataSource = medios;
+                if (seleccionarId is int id)
+                    GrillaHelper.Seleccionar<MetodoPagoListadoDTO>(dgvMedios, m => m.Id == id);
+                cargando = false;
+                Editar(dgvMedios.CurrentRow?.DataBoundItem as MetodoPagoListadoDTO);
             }
-            llenarCombo();
-        }
-
-        private void btnActivar_Click(object sender, EventArgs e)
-        {
-            if (cbMetodos.SelectedItem != null)
+            catch (Exception) when (IsDisposed) { }
+            catch (Exception ex)
             {
-                var metodoPago = cbMetodos.SelectedItem as MetodoPago;
-                if (metodoPago.MP_Estado)
-                {
-                    MessageBox.Show("El metodo de pago ya se encuentra activo");
-                    return;
-                }
-                else
-                {
-                    metodoPago.MP_Estado = true;
-                    var ok = ControladoraMetodosPago.Instancia.ModificarMetodo(metodoPago);
-                    if (ok)
-                    {
-                        MessageBox.Show("El metodo de pago fue activado de manera exitosa");
-                        checkActivo.Checked = metodoPago.MP_Estado;
-                    }
-                    else
-                    {
-                        MessageBox.Show("El metodo de pago no fue encontrado");
-                    }
-                }
-
+                ManejadorErrores.Mostrar(this, ex, "No se pudieron cargar los medios de pago.");
             }
-        }
-
-        private void btnDarDeBaja_Click(object sender, EventArgs e)
-        {
-            if (cbMetodos.SelectedItem != null)
+            finally
             {
-                var metodoPago = cbMetodos.SelectedItem as MetodoPago;
-                if (!metodoPago.MP_Estado)
-                {
-                    MessageBox.Show("El metodo de pago ya se encuentra dado de baja");
-                    return;
-                }
-                else
-                {
-                    metodoPago.MP_Estado = false;
-                    var ok = ControladoraMetodosPago.Instancia.ModificarMetodo(metodoPago);
-                    if (ok)
-                    {
-                        MessageBox.Show("El metodo de pago fue dado de baja de manera exitosa");
-                        checkActivo.Checked = metodoPago.MP_Estado;
-                    }
-                    else
-                    {
-                        MessageBox.Show("El metodo de pago no fue encontrado");
-                    }
-                }
-
+                cargando = false;
+                UseWaitCursor = false;
             }
         }
 
-        private void cbMetodos_SelectedIndexChanged(object sender, EventArgs e)
+        private void Editar(MetodoPagoListadoDTO? medio)
         {
-            if (cbMetodos.SelectedItem != null)
-            {
-                var metodoPago = cbMetodos.SelectedItem as MetodoPago;
-                checkActivo.Checked = metodoPago.MP_Estado;
-            }
+            editando = medio;
+            validador.Limpiar();
+            txtNombre.Text = medio?.Nombre ?? "";
+            cbTipo.SelectedItem = new OpcionTipo(medio?.Tipo ?? TipoMedioPago.Otro);
+            cbTipo.Enabled = medio is not { TieneVentas: true };
+            numAjuste.Value = medio?.PorcentajeAjuste ?? 0m;
+            lblTitulo.Text = medio == null ? "Nuevo medio de pago" : $"Editar: {medio.Nombre}";
+            lblAyuda.Text = medio is { TieneVentas: true } ? "El tipo no se puede cambiar porque ya tiene ventas." : "";
+            btnEstado.Enabled = medio != null;
+            btnEstado.Text = medio is { Activo: false } ? "Activar" : "Desactivar";
+            MostrarEjemplo();
         }
 
-        private void btnCancelar_Click(object sender, EventArgs e)
+        /// <summary>Lo tipeado aunque todavía no se haya confirmado en el control.</summary>
+        private decimal AjusteTipeado =>
+            decimal.TryParse(numAjuste.Text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.CurrentCulture, out var valor)
+                ? Math.Clamp(valor, numAjuste.Minimum, numAjuste.Maximum)
+                : numAjuste.Value;
+
+        private void MostrarEjemplo()
         {
-            this.Close();
+            var total = FacadeVentas.Instancia.CalcularVenta(ImporteEjemplo, 0m,
+                new MetodoPago { MP_PorcentajeAjuste = AjusteTipeado }, null).Total;
+            lblEjemplo.Text = $"Sobre {ImporteEjemplo:C2} se cobran {total:C2}";
+        }
+
+        private async Task GuardarAsync()
+        {
+            if (ocupado) return;
+            _ = numAjuste.Value;   // confirma lo tipeado
+            await EjecutarAsync("No se pudo guardar el medio de pago.", async () => await servicio.GuardarAsync(new MetodoPagoEdicionDTO
+            {
+                Id = editando?.Id,
+                Nombre = txtNombre.Text,
+                Tipo = (cbTipo.SelectedItem as OpcionTipo)?.Tipo ?? TipoMedioPago.Otro,
+                PorcentajeAjuste = numAjuste.Value,
+            }));
+        }
+
+        private async Task CambiarEstadoAsync()
+        {
+            if (ocupado || editando is not { } medio) return;
+            if (medio.Activo && MessageBox.Show(this, $"¿Desactivar \"{medio.Nombre}\"? No se va a poder usar para cobrar hasta activarlo de nuevo.",
+                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+            await EjecutarAsync("No se pudo cambiar el estado del medio de pago.", async () =>
+            {
+                await servicio.CambiarEstadoAsync(medio.Id, !medio.Activo);
+                return medio.Id;
+            });
+        }
+
+        /// <summary>Ejecuta la operación con la pantalla bloqueada y recarga la lista en el medio que devuelve.</summary>
+        private async Task EjecutarAsync(string mensajeError, Func<Task<int>> operacion)
+        {
+            ocupado = true;
+            cerrarAlTerminar = false;
+            panelEdicion.Enabled = dgvMedios.Enabled = false;
+            int? guardado = null;
+            ValidacionException? invalido = null;
+            try
+            {
+                guardado = await operacion();
+            }
+            catch (ValidacionException ex)
+            {
+                invalido = ex;
+            }
+            catch (Exception ex)
+            {
+                ManejadorErrores.Mostrar(this, ex, mensajeError);
+            }
+            finally
+            {
+                ocupado = false;
+                panelEdicion.Enabled = dgvMedios.Enabled = true;
+            }
+
+            if (invalido != null && validador.MostrarErrores(invalido) is string resto)
+                MessageBox.Show(this, resto, "Revise los datos", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (cerrarAlTerminar)
+                Close();
+            else if (guardado != null)
+                await CargarAsync(guardado);
         }
     }
 }

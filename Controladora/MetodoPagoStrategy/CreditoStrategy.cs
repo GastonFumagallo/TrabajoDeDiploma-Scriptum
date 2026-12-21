@@ -1,14 +1,5 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
 namespace Controladora.MetodoPagoStrategy
 {
-    public class CreditoStrategy : IMetodoPagoStrategy
-    {
-        public decimal CalcularTotal(decimal subtotal)
-        {
-            return subtotal * 1.10m;
-        }
-    }
+    /// <summary>Tarjeta de crédito: se cobra el total exacto.</summary>
+    public class CreditoStrategy(decimal porcentaje) : AjustePorcentualStrategy(porcentaje);
 }

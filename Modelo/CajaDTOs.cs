@@ -25,8 +25,12 @@ namespace Modelo
         public decimal TotalVentas { get; init; }
         public decimal VentasEfectivo => TotalesPorMedio.Where(t => t.EsEfectivo).Sum(t => t.Total);
 
-        /// <summary>Monto inicial + ventas en efectivo.</summary>
-        public decimal EfectivoEsperado => MontoInicial + VentasEfectivo;
+        /// <summary>Efectivo devuelto por anular ventas de cajas anteriores.</summary>
+        public decimal ReintegrosEfectivo { get; init; }
+        public int CantidadReintegros { get; init; }
+
+        /// <summary>Monto inicial + ventas en efectivo − reintegros en efectivo.</summary>
+        public decimal EfectivoEsperado => MontoInicial + VentasEfectivo - ReintegrosEfectivo;
 
         // Sólo en el resultado del cierre.
         public DateTime? FechaCierre { get; init; }
@@ -66,6 +70,8 @@ namespace Modelo
         public decimal MontoInicial { get; init; }
         public int CantidadVentas { get; init; }
         public decimal TotalVentas { get; init; }
+        /// <summary>0 en las cajas cerradas antes de que se registraran.</summary>
+        public decimal ReintegrosEfectivo { get; init; }
         public decimal EfectivoEsperado { get; init; }
         public decimal EfectivoContado { get; init; }
         /// <summary>Contado − esperado: positivo = sobrante, negativo = faltante.</summary>

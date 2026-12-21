@@ -1,14 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
 namespace Controladora.MetodoPagoStrategy
 {
-    public class EfectivoStrategy : IMetodoPagoStrategy
+    /// <summary>Efectivo: el único medio que admite monto recibido y vuelto.</summary>
+    public class EfectivoStrategy(decimal porcentaje) : AjustePorcentualStrategy(porcentaje)
     {
-        public decimal CalcularTotal(decimal subtotal)
-        {
-            return subtotal;
-        }
+        public override bool AdmiteVuelto => true;
     }
 }

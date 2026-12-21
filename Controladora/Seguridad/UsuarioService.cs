@@ -48,8 +48,15 @@ namespace Controladora.Seguridad
         public const string ReglaNombreUsuario =
             "El usuario debe tener entre 3 y 60 caracteres: letras, números, punto, guion o guion bajo (sin espacios).";
 
-        private static UsuarioService? instancia;
-        public static UsuarioService Instancia => instancia ??= new UsuarioService();
+        private static readonly Lazy<UsuarioService> instancia = new(() => new UsuarioService());
+
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static UsuarioService Instancia => instancia.Value;
+
+        private UsuarioService() { }
 
         protected override string NombreEntidad => "el usuario";
 

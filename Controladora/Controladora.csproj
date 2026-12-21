@@ -14,6 +14,7 @@
   <ItemGroup>
     <!-- Permite que el proyecto de pruebas unitarias acceda a los métodos internos (ej. ValidarSolicitud). -->
     <InternalsVisibleTo Include="Pruebas" />
+    <InternalsVisibleTo Include="Pruebas.Integracion" />
   </ItemGroup>
 
   <ItemGroup>

@@ -13,9 +13,9 @@ namespace Controladora
     /// y el estado compartido (sesión actual, última actividad) se maneja con lock / Interlocked.
     /// <see cref="OnSesionExpirada"/> se dispara desde ese hilo: los suscriptores de UI deben pasar al hilo de UI.
     /// </summary>
-    public class ControladoraSesiones
+    public sealed class ControladoraSesiones
     {
-        private static ControladoraSesiones instancia;
+        private static readonly Lazy<ControladoraSesiones> instancia = new(() => new ControladoraSesiones());
         private readonly object sincronizacion = new();
         private int? sesionActualId;
         private System.Threading.Timer timerActividad;
@@ -25,15 +25,11 @@ namespace Controladora
 
         public event Action<string>? OnSesionExpirada;
 
-        public static ControladoraSesiones Instancia
-        {
-            get
-            {
-                if (instancia == null)
-                    instancia = new ControladoraSesiones();
-                return instancia;
-            }
-        }
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static ControladoraSesiones Instancia => instancia.Value;
 
         private ControladoraSesiones() { }
 

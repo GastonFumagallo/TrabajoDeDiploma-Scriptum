@@ -32,7 +32,7 @@ Severidad: 🔴 crítica · 🟠 alta · 🟡 media.
 | 6 | 🔴 | **Borrar un usuario borraba su historial de sesiones** (FK en cascada). | ✅ Baja lógica (estado "Inactivo") y FK `Restrict`. |
 | 7 | 🟠 | El **hash se mostraba en la grilla** de usuarios (`UsuarioDTO.Clave`) y quedaba en memoria toda la sesión. | ✅ Se quitó del DTO. Los usuarios que devuelve la controladora salen sin hashes. |
 | 8 | 🟠 | Las **altas y los reseteos no exigían cambiar la clave** temporal recibida por email. | ✅ `USU_DebeCambiarClave`: no se entra sin elegir una clave propia. |
-| 9 | 🟠 | **Autorización solo en la UI**: los métodos de negocio no verificaban permisos. | 🟡 Parcial: usuarios y grupos ya llaman a `PermisoService.Exigir(...)`. Falta en ventas, inventario y el resto (ver pendientes). |
+| 9 | 🟠 | **Autorización solo en la UI**: los métodos de negocio no verificaban permisos. | 🟡 Parcial: usuarios, grupos, caja, ventas y medios de pago ya llaman a `PermisoService.Exigir(...)`. Falta en inventario, órdenes y los ABM (ver pendientes). |
 | 10 | 🟠 | Un usuario con permiso para editar usuarios o grupos podía **ampliarse sus propios permisos**. | ✅ Nadie modifica sus propios grupos o acciones, ni las acciones de un grupo al que pertenece. |
 | 11 | 🟠 | **Sin auditoría** de logins fallidos ni de cambios de permisos. | ✅ Tabla `AuditoriaSeguridad`: logins (correctos, fallidos, bloqueos), recuperación, reseteo, cambio de clave y altas, cambios y bajas de usuarios y grupos (con la lista de permisos). |
 | 12 | 🟡 | `AuditoriaSesiones.AS_USU_ID` guardaba el **ID de la persona** en lugar del ID del usuario. | ✅ Corregido, y la migración arregla los registros existentes. |
@@ -90,8 +90,8 @@ public void AnularVenta(int ventaId, string motivo)
 
 ## Pendientes
 
-1. **`Exigir` en el resto de la capa de negocio**: `FacadeVentas` (realizar y anular venta), `InventarioService`, `OrdenReposicionService` y los servicios ABM de libros, clientes y proveedores, usando los mismos nombres de acción que ya usa la UI.
-2. **Usuario de auditoría tomado de la sesión, no de la UI**: hoy `VEN_Usuario`, `MOV_Usuario` y `OR_Usuario` llegan en la solicitud que arma el formulario. Deberían leerse de `Sesion.Instancia.Usuario` en la capa de negocio.
+1. **`Exigir` en el resto de la capa de negocio** (✅ hecho en ventas: registrar, aplicar descuento, anular y gestionar medios de pago): falta en `InventarioService`, `OrdenReposicionService` y los servicios ABM de libros, clientes y proveedores, usando los mismos nombres de acción que ya usa la UI.
+2. **Usuario de auditoría tomado de la sesión, no de la UI**: ✅ hecho en ventas (registro, anulación y sus movimientos de stock). En inventario, órdenes y ABM, `MOV_Usuario` y `OR_Usuario` todavía llegan en la solicitud que arma el formulario y deberían leerse de `Sesion.Instancia.Usuario` en la capa de negocio.
 3. **Acceso directo a la base (arquitectura de 2 capas)**: cada PC se conecta a SQL Server con su usuario de Windows (`Integrated Security`). Cualquiera con esos permisos puede abrir SSMS y saltear toda la seguridad de la aplicación, por ejemplo con un `UPDATE` sobre `Usuarios`. Mitigaciones, de menor a mayor esfuerzo:
    - Un login SQL de mínimo privilegio solo para la app (sin `db_owner`) y que los usuarios de Windows no tengan acceso a la base.
    - Permisos por tabla o procedimientos almacenados para las operaciones sensibles.

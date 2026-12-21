@@ -16,7 +16,6 @@ namespace Modelo
         public decimal PorcentajeDescuento { get; init; }
         /// <summary>Importe entregado por el cliente. Sólo se exige en efectivo; en otros medios se toma el total.</summary>
         public decimal? MontoRecibido { get; init; }
-        public string Usuario { get; init; } = string.Empty;
         public IReadOnlyList<ItemVentaSolicitud> Items { get; init; } = Array.Empty<ItemVentaSolicitud>();
     }
 
@@ -50,10 +49,23 @@ namespace Modelo
         public string Comprobante => Venta.FormatearComprobante(VentaId);
         public CalculoVenta? Calculo { get; private init; }
 
+        /// <summary>Al anular: efectivo que salió de la caja <see cref="CajaReintegroId"/> (0 y null si no hubo reintegro).</summary>
+        public decimal EfectivoReintegrado { get; private init; }
+        public int? CajaReintegroId { get; private init; }
+
         public static ResultadoVenta Ok(int ventaId, CalculoVenta? calculo = null) =>
             new() { Exito = true, VentaId = ventaId, Calculo = calculo };
+
+        public static ResultadoVenta Anulada(int ventaId, decimal efectivoReintegrado, int? cajaReintegroId) =>
+            new() { Exito = true, VentaId = ventaId, EfectivoReintegrado = efectivoReintegrado, CajaReintegroId = cajaReintegroId };
 
         public static ResultadoVenta Error(string mensaje) =>
             new() { Exito = false, Mensaje = mensaje };
     }
+
+    /// <summary>
+    /// Qué pasaría al anular una venta: cuánto efectivo hay que devolver y de qué caja sale (0 y null si no hay
+    /// reintegro), o el motivo por el que no se puede.
+    /// </summary>
+    public sealed record VistaPreviaAnulacion(decimal EfectivoAReintegrar, int? CajaId, string? Impedimento);
 }

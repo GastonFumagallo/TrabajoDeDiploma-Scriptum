@@ -20,8 +20,13 @@ namespace Controladora
     /// </summary>
     public sealed class ReporteService
     {
-        private static ReporteService? instancia;
-        public static ReporteService Instancia => instancia ??= new ReporteService();
+        private static readonly Lazy<ReporteService> instancia = new(() => new ReporteService());
+
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static ReporteService Instancia => instancia.Value;
         private ReporteService() { }
 
         private static CultureInfo Cultura => CultureInfo.CurrentCulture;   // la que fija CulturaRegional al iniciar

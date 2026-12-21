@@ -14,8 +14,13 @@ namespace Controladora.Abm
     /// </summary>
     public sealed class LibroService : ServicioAbmBase, ILibroService
     {
-        private static LibroService? instancia;
-        public static LibroService Instancia => instancia ??= new LibroService();
+        private static readonly Lazy<LibroService> instancia = new(() => new LibroService());
+
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static LibroService Instancia => instancia.Value;
         private LibroService() { }
 
         protected override string NombreEntidad => "el libro";

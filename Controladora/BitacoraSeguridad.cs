@@ -24,6 +24,8 @@ namespace Controladora
         public const string ResguardoRealizado = "RESGUARDO_REALIZADO";
         public const string ResguardoVerificado = "RESGUARDO_VERIFICADO";
         public const string BaseRestaurada = "BASE_RESTAURADA";
+        public const string MedioPagoCreado = "MEDIO_PAGO_CREADO";
+        public const string MedioPagoModificado = "MEDIO_PAGO_MODIFICADO";
 
         /// <param name="usuario">Por defecto, el usuario logueado. En el login, el nombre que se tipeó.</param>
         public static void Registrar(string evento, string? detalle = null, string? usuario = null)

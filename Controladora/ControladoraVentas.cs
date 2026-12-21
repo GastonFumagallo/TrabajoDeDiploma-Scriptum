@@ -14,21 +14,17 @@ namespace Controladora
     /// y trae sólo las columnas que se muestran.
     /// La escritura (alta y anulación) vive en <see cref="FacadeVentas"/> porque necesita transacción.
     /// </summary>
-    public class ControladoraVentas
+    public sealed class ControladoraVentas
     {
-        private static ControladoraVentas instancia;
+        private static readonly Lazy<ControladoraVentas> instancia = new(() => new ControladoraVentas());
 
-        public static ControladoraVentas Instancia
-        {
-            get
-            {
-                if (instancia == null)
-                {
-                    instancia = new ControladoraVentas();
-                }
-                return instancia;
-            }
-        }
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static ControladoraVentas Instancia => instancia.Value;
+
+        private ControladoraVentas() { }
 
         /// <summary>
         /// Devuelve una página del listado más las métricas de todo el período filtrado.

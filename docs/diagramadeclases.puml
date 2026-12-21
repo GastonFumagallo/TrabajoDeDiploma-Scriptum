@@ -1,0 +1,393 @@
+@startuml DiagramaDeClases
+' Scriptum - Sistema de Gestión de Librería
+' Diagrama de clases de dominio, extraído de Modelo/ y de la lógica de Controladora/ y Servicios/.
+
+title Diagrama de clases
+
+skinparam linetype ortho
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam monochrome true
+skinparam classAttributeIconSize 0
+skinparam nodesep 70
+skinparam ranksep 80
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam class {
+    BackgroundColor white
+    BorderColor black
+    ArrowColor black
+    FontStyle bold
+    HeaderBackgroundColor #EEEEEE
+}
+hide circle
+hide empty members
+
+' =====================================================================
+'  PERSONAS
+' =====================================================================
+class Persona {
+    +PER_ID: int
+    +PER_Nombre: string
+    +PER_Mail: string
+    +PER_Telefono: string
+    +PER_DNI: int
+    +Clientes: List<Cliente>
+    +Profesores: List<Proveedor>
+}
+
+class Cliente {
+    +CLI_ID: int
+    +PER_ID: int
+    +CLI_Persona: Persona[1]
+    +CLI_TipoDocumento: string
+    +CLI_Documento: string
+    +CLI_Direccion: string
+    +CLI_Localidad: string
+    +CLI_LimiteCredito: decimal
+    +CLI_ConsumidorFinal: bool
+    +CLI_Activo: bool
+    +CLI_Version: int
+    --
+    +Guardar(dto: ClienteEdicionDTO, usuario: string): int
+    +CambiarEstado(id: int, activo: bool): void
+    +Reactivar(id: int): ClienteEdicionDTO
+    +ExisteIdentificador(identificador: string, excluirId: int): bool
+    +ObtenerConsumidorFinal(): ClienteDTO
+    +ObtenerParaVenta(): List<ClienteDTO>
+}
+
+class TipoDocumento <<constantes>> {
+    +DNI: string
+    +CUIT: string
+}
+
+class Proveedor {
+    +PROV_ID: int
+    +PER_ID: int
+    +PER_Proveedor: Persona[1]
+    +PROV_Empresa: string
+    +PROV_CUIT: string
+    +PROV_Direccion: string
+    +PROV_CondicionFiscal: string
+    +PROV_Observaciones: string
+    +PROV_Activo: bool
+    +PROV_Version: int
+    +PROV_Libros: List<ProveedorLibro>
+    --
+    +Guardar(dto: ProveedorEdicionDTO, usuario: string): int
+    +CambiarEstado(id: int, activo: bool): void
+    +Reactivar(id: int): ProveedorEdicionDTO
+    +ExisteIdentificador(identificador: string, excluirId: int): bool
+    +{static} FormatearCuit(cuit: string): string
+}
+
+class CondicionFiscal <<constantes>> {
+    +ResponsableInscripto: string
+    +Monotributo: string
+    +Exento: string
+    +ConsumidorFinal: string
+    +Todas: string[]
+}
+
+' =====================================================================
+'  CATÁLOGO E INVENTARIO
+' =====================================================================
+class Libro {
+    +LIB_ID: int
+    +LIB_Titulo: string
+    +LIB_Autor: string
+    +LIB_Descripcion: string
+    +LIB_Editorial: string
+    +LIB_ISBN: string
+    +LIB_AñoPublicacion: int
+    +GEN_ID: int
+    +LIB_Genero: Genero[1]
+    +LIB_PrecioVenta: decimal
+    +LIB_PrecioCosto: decimal
+    +LIB_Stock: int
+    +LIB_StockMinimo: int
+    +LIB_PuntoReposicion: int
+    +LIB_StockOptimo: int
+    +LIB_Activo: bool
+    +LIB_Version: int
+    +LIB_Proveedores: List<ProveedorLibro>
+    --
+    +Guardar(dto: LibroEdicionDTO, usuario: string): int
+    +CambiarEstado(id: int, activo: bool): void
+    +Reactivar(id: int): LibroEdicionDTO
+    +ExisteIdentificador(identificador: string, excluirId: int): bool
+    +ObtenerCatalogoVenta(): List<LibroCatalogoDTO>
+    +AjustarStock(s: AjusteStockSolicitud): ResultadoOperacion
+    +ActualizarParametros(s: ParametrosStockSolicitud): ResultadoOperacion
+    +{static} NormalizarISBN(texto: string): string
+}
+
+class Genero {
+    +GEN_ID: int
+    +GEN_Nombre: string
+    +GEN_Descripcion: string
+    +GEN_Libros: List<Libro>
+    --
+    +AgregarGenero(genero: Genero): void
+}
+
+class ProveedorLibro {
+    +PROV_ID: int
+    +LIB_ID: int
+    +PL_PrecioCompra: decimal
+    +PL_Proveedor: Proveedor[1]
+    +PL_Libro: Libro[1]
+}
+
+class MovimientoStock {
+    +MOV_ID: int
+    +LIB_ID: int
+    +MOV_Libro: Libro[1]
+    +MOV_Fecha: DateTime
+    +MOV_Tipo: string
+    +MOV_Cantidad: int
+    +MOV_StockAnterior: int
+    +MOV_StockResultante: int
+    +MOV_Motivo: string
+    +MOV_Observacion: string
+    +MOV_Usuario: string
+    +MOV_Referencia: string
+    --
+    +Aplicar(libroId: int, delta: int, tipo: string): MovimientoStock
+    +Fijar(libroId: int, nuevoStock: int, usuario: string): MovimientoStock
+    +ObtenerMovimientos(libroId: int, maximo: int): List<MovimientoStockDTO>
+}
+
+class TipoMovimientoStock <<constantes>> {
+    +AltaInicial: string
+    +Venta: string
+    +AnulacionVenta: string
+    +RecepcionOrden: string
+    +AjusteIngreso: string
+    +AjusteEgreso: string
+    +ConteoFisico: string
+    --
+    +{static} Descripcion(tipo: string): string
+}
+
+' =====================================================================
+'  VENTAS
+' =====================================================================
+class Venta {
+    +VEN_ID: int
+    +VEN_Fecha: DateTime
+    +CLI_ID: int
+    +VEN_Cliente: Cliente[1]
+    +VEN_Subtotal: decimal
+    +VEN_PorcentajeDescuento: decimal
+    +VEN_Descuento: decimal
+    +VEN_AjusteMedioPago: decimal
+    +VEN_IVA: decimal
+    +VEN_Total: decimal
+    +MP_ID: int
+    +VEN_MetodoPago: MetodoPago[1]
+    +VEN_Usuario: string
+    +CAJ_ID: int
+    +VEN_Caja: Caja[0..1]
+    +VEN_Detalles: List<DetalleVenta>
+    +VEN_Pagos: List<PagoVenta>
+    +CAJ_ReintegroID: int
+    +VEN_CajaReintegro: Caja[0..1]
+    +VEN_Anulada: bool
+    +VEN_FechaAnulacion: DateTime
+    +VEN_MotivoAnulacion: string
+    +VEN_UsuarioAnulacion: string
+    --
+    +RegistrarVenta(solicitud: SolicitudVenta, totalEsperado: decimal): ResultadoVenta
+    +PrevisualizarAnulacion(ventaId: int): VistaPreviaAnulacion
+    +AnularVenta(ventaId: int, motivo: string): ResultadoVenta
+    +Calcular(subtotal: decimal, porcentajeDescuento: decimal, metodoPago: MetodoPago): CalculoVenta
+    +BuscarVentas(filtro: FiltroVentas, pagina: int, tamañoPagina: int): PaginaVentas
+    +GenerarTicket(ventaId: int): TicketVentaDTO
+    +{static} FormatearComprobante(ventaId: int): string
+}
+
+class DetalleVenta {
+    +DV_ID: int
+    +VEN_ID: int
+    +DV_Venta: Venta[1]
+    +LIB_ID: int
+    +DV_Libro: Libro[1]
+    +DV_Cantidad: int
+    +DV_PrecioUnitario: decimal
+    +DV_CostoUnitario: decimal
+    +/DV_Subtotal: decimal
+}
+
+class PagoVenta {
+    +PAG_ID: int
+    +VEN_ID: int
+    +PAG_Venta: Venta[1]
+    +MP_ID: int
+    +PAG_MetodoPago: MetodoPago[1]
+    +PAG_Monto: decimal
+    +PAG_Recibido: decimal
+    +PAG_Vuelto: decimal
+    +PAG_Fecha: DateTime
+}
+
+class MetodoPago {
+    +MP_ID: int
+    +MP_Nombre: string
+    +MP_Estado: bool
+    +MP_Tipo: TipoMedioPago
+    +MP_PorcentajeAjuste: decimal
+    --
+    +Guardar(dto: MetodoPagoEdicionDTO): int
+    +CambiarEstado(id: int, activo: bool): void
+    +ObtenerMetodosPago(soloActivos: bool): List<MetodoPago>
+    +ObtenerParaGestion(): List<MetodoPagoListadoDTO>
+}
+
+enum TipoMedioPago <<enumeration>> {
+    Otro
+    Efectivo
+    Debito
+    Credito
+    Transferencia
+}
+
+' =====================================================================
+'  CAJA
+' =====================================================================
+class Caja {
+    +CAJ_ID: int
+    +CAJ_Estado: EstadoCaja
+    +CAJ_FechaApertura: DateTime
+    +CAJ_UsuarioAperturaId: int
+    +CAJ_UsuarioApertura: Usuario[1]
+    +CAJ_MontoInicial: decimal
+    +CAJ_FechaCierre: DateTime
+    +CAJ_UsuarioCierreId: int
+    +CAJ_UsuarioCierre: Usuario[0..1]
+    +CAJ_CantidadVentas: int
+    +CAJ_TotalVentas: decimal
+    +CAJ_ReintegrosEfectivo: decimal
+    +CAJ_EfectivoEsperado: decimal
+    +CAJ_EfectivoContado: decimal
+    +CAJ_Diferencia: decimal
+    +CAJ_Observaciones: string
+    +CAJ_Ventas: List<Venta>
+    +CAJ_TotalesPorMedio: List<CajaTotalMedio>
+    --
+    +AbrirCaja(montoInicial: decimal): int
+    +CerrarCaja(cajaId: int, efectivoContado: decimal, observaciones: string): ArqueoCajaDTO
+    +ObtenerArqueo(cajaId: int): ArqueoCajaDTO
+    +ObtenerCajaActiva(): CajaActivaDTO
+    +BuscarHistorial(filtro: FiltroHistorialCajas, pagina: int, tamañoPagina: int): PaginaHistorialCajas
+    +ObtenerDetalleCaja(cajaId: int): CajaDetalleDTO
+}
+
+class CajaTotalMedio {
+    +CTM_ID: int
+    +CAJ_ID: int
+    +CTM_Caja: Caja[1]
+    +MP_ID: int
+    +CTM_MetodoPago: MetodoPago[1]
+    +CTM_MedioPago: string
+    +CTM_EsEfectivo: bool
+    +CTM_Cantidad: int
+    +CTM_Total: decimal
+}
+
+enum EstadoCaja <<enumeration>> {
+    Abierta
+    Cerrada
+}
+
+' =====================================================================
+'  REPOSICIÓN
+' =====================================================================
+class OrdenReposicion {
+    +OR_ID: int
+    +OR_PROV_ID: int
+    +OR_Proveedor: Proveedor[1]
+    +OR_Fecha: DateTime
+    +OR_Estado: string
+    +OR_Usuario: string
+    +OR_Observaciones: string
+    +OR_FechaSolicitud: DateTime
+    +OR_FechaRecepcion: DateTime
+    +OR_UsuarioRecepcion: string
+    +OR_FechaCancelacion: DateTime
+    +OR_UsuarioCancelacion: string
+    +OR_MotivoCancelacion: string
+    +OR_Detalles: List<DetalleOrdenReposicion>
+    --
+    +Guardar(s: GuardarOrdenSolicitud): ResultadoOperacion
+    +GenerarBorradores(libroIds: List<int>, usuario: string): List<int>
+    +SugerirItems(libroIds: List<int>, proveedorId: int): List<ItemOrdenDTO>
+    +Emitir(ordenId: int, enviarEmail: bool): ResultadoOperacion
+    +Recibir(s: RecepcionOrdenSolicitud): ResultadoOperacion
+    +Cancelar(ordenId: int, motivo: string, usuario: string): ResultadoOperacion
+    +{static} FormatearNumero(ordenId: int): string
+}
+
+class DetalleOrdenReposicion {
+    +DOR_ID: int
+    +OR_ID: int
+    +DOR_Orden: OrdenReposicion[1]
+    +LIB_ID: int
+    +DOR_Libro: Libro[1]
+    +DOR_CantidadPedida: int
+    +DOR_CostoUnitario: decimal
+    +DOR_CantidadRecibida: int
+    +DOR_CostoRecibido: decimal
+}
+
+class EstadoOrden <<constantes>> {
+    +Pendiente: string
+    +Solicitada: string
+    +Recibida: string
+    +Cancelada: string
+    --
+    +{static} EsActiva(estado: string): bool
+    +{static} Descripcion(estado: string): string
+}
+
+' =====================================================================
+'  RELACIONES
+' =====================================================================
+
+' --- Personas (en el código es asociación por PER_ID, no herencia) ---
+Persona "1" -- "0..*" Cliente
+Persona "1" -- "0..*" Proveedor
+Cliente ..> TipoDocumento
+Proveedor ..> CondicionFiscal
+
+' --- Catálogo e inventario ---
+Genero "1" o-- "0..*" Libro
+Proveedor "1" -- "0..*" ProveedorLibro
+Libro "1" -- "0..*" ProveedorLibro
+Libro "1" -- "0..*" MovimientoStock
+MovimientoStock ..> TipoMovimientoStock
+
+' --- Ventas ---
+Venta "1" *-- "1..*" DetalleVenta
+Venta "1" *-- "1" PagoVenta
+Venta "0..*" -- "1" Cliente
+Venta "0..*" -- "1" MetodoPago
+DetalleVenta "0..*" -- "1" Libro
+PagoVenta "0..*" -- "1" MetodoPago
+MetodoPago ..> TipoMedioPago
+
+' --- Caja ---
+Caja "0..1" o-- "0..*" Venta
+Caja "0..1" -- "0..*" Venta : reintegra
+Caja "1" *-- "0..*" CajaTotalMedio
+CajaTotalMedio "0..*" -- "1" MetodoPago
+Caja ..> EstadoCaja
+
+' --- Reposición ---
+OrdenReposicion "1" *-- "1..*" DetalleOrdenReposicion
+OrdenReposicion "0..*" -- "1" Proveedor
+DetalleOrdenReposicion "0..*" -- "1" Libro
+OrdenReposicion ..> EstadoOrden
+
+@enduml

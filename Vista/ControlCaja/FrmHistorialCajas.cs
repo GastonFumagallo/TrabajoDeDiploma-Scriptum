@@ -300,7 +300,8 @@ namespace Vista.ControlCaja
             lblDetalleInfo.Text =
                 $"Apertura: {c.FechaApertura:dd/MM/yyyy HH:mm} · {c.UsuarioApertura} · fondo {c.MontoInicial:C2}\n" +
                 $"Cierre: {c.FechaCierre:dd/MM/yyyy HH:mm} · {c.UsuarioCierre}\n" +
-                $"Ventas: {c.CantidadVentas:N0} por {c.TotalVentas:C2}\n" +
+                $"Ventas: {c.CantidadVentas:N0} por {c.TotalVentas:C2}" +
+                (c.ReintegrosEfectivo > 0 ? $" · reintegros {c.ReintegrosEfectivo:C2}" : "") + "\n" +
                 $"Efectivo esperado {c.EfectivoEsperado:C2} · contado {c.EfectivoContado:C2}\n" +
                 c.Resultado;
 

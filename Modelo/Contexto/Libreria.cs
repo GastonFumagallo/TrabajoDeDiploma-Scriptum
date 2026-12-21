@@ -188,6 +188,16 @@ namespace Modelo.Contexto
                 .HasForeignKey(v => v.CAJ_ID)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            // Caja que pagó el reintegro de una venta anulada (ver FacadeVentas.AnularVentaAsync).
+            modelBuilder.Entity<Venta>()
+                .HasOne(v => v.VEN_CajaReintegro)
+                .WithMany()
+                .HasForeignKey(v => v.CAJ_ReintegroID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<MetodoPago>().ToTable(t =>
+                t.HasCheckConstraint("CK_MetodosPago_Ajuste", "[MP_PorcentajeAjuste] BETWEEN -50 AND 50"));
+
             // Las propiedades CLI_ID, MP_ID, VEN_ID, LIB_ID y GEN_ID no siguen la convención de nombres de EF
             // (<Navegación><PK>), así que hay que declararlas como FK explícitamente; si no, EF crea columnas sombra.
             // Borrado: Restrict en todo lo que apunta a datos maestros, para que eliminar un cliente, libro,

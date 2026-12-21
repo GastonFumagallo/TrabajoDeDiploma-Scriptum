@@ -36,6 +36,8 @@ namespace Vista.ControlCaja
             lblCantidad = new Label();
             lblTotalVentasTitulo = new Label();
             lblTotalVentas = new Label();
+            lblReintegrosTitulo = new Label();
+            lblReintegros = new Label();
             lblEsperadoTitulo = new Label();
             lblEsperado = new Label();
             lblContado = new Label();
@@ -112,20 +114,37 @@ namespace Vista.ControlCaja
             lblTotalVentas.TabIndex = 6;
             lblTotalVentas.TextAlign = ContentAlignment.MiddleRight;
             //
+            // lblReintegrosTitulo
+            //
+            lblReintegrosTitulo.AutoSize = true;
+            lblReintegrosTitulo.Location = new Point(16, 296);
+            lblReintegrosTitulo.Name = "lblReintegrosTitulo";
+            lblReintegrosTitulo.Size = new Size(170, 20);
+            lblReintegrosTitulo.TabIndex = 7;
+            lblReintegrosTitulo.Text = "Reintegros en efectivo";
+            //
+            // lblReintegros
+            //
+            lblReintegros.Location = new Point(424, 296);
+            lblReintegros.Name = "lblReintegros";
+            lblReintegros.Size = new Size(200, 20);
+            lblReintegros.TabIndex = 8;
+            lblReintegros.TextAlign = ContentAlignment.MiddleRight;
+            //
             // lblEsperadoTitulo
             //
             lblEsperadoTitulo.AutoSize = true;
             lblEsperadoTitulo.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            lblEsperadoTitulo.Location = new Point(16, 296);
+            lblEsperadoTitulo.Location = new Point(16, 322);
             lblEsperadoTitulo.Name = "lblEsperadoTitulo";
             lblEsperadoTitulo.Size = new Size(368, 20);
             lblEsperadoTitulo.TabIndex = 7;
-            lblEsperadoTitulo.Text = "Efectivo esperado (monto inicial + ventas en efectivo)";
+            lblEsperadoTitulo.Text = "Efectivo esperado (inicial + ventas en efectivo − reintegros)";
             //
             // lblEsperado
             //
             lblEsperado.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            lblEsperado.Location = new Point(424, 296);
+            lblEsperado.Location = new Point(424, 322);
             lblEsperado.Name = "lblEsperado";
             lblEsperado.Size = new Size(200, 20);
             lblEsperado.TabIndex = 8;
@@ -134,7 +153,7 @@ namespace Vista.ControlCaja
             // lblContado
             //
             lblContado.AutoSize = true;
-            lblContado.Location = new Point(16, 340);
+            lblContado.Location = new Point(16, 366);
             lblContado.Name = "lblContado";
             lblContado.Size = new Size(187, 20);
             lblContado.TabIndex = 9;
@@ -144,7 +163,7 @@ namespace Vista.ControlCaja
             //
             numContado.DecimalPlaces = 2;
             numContado.Font = new Font("Segoe UI", 12F);
-            numContado.Location = new Point(404, 332);
+            numContado.Location = new Point(404, 358);
             numContado.Maximum = new decimal(new int[] { 99999999, 0, 0, 0 });
             numContado.Name = "numContado";
             numContado.Size = new Size(220, 34);
@@ -155,7 +174,7 @@ namespace Vista.ControlCaja
             // lblDiferencia
             //
             lblDiferencia.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
-            lblDiferencia.Location = new Point(16, 376);
+            lblDiferencia.Location = new Point(16, 402);
             lblDiferencia.Name = "lblDiferencia";
             lblDiferencia.Size = new Size(608, 28);
             lblDiferencia.TabIndex = 10;
@@ -164,7 +183,7 @@ namespace Vista.ControlCaja
             // lblObservaciones
             //
             lblObservaciones.AutoSize = true;
-            lblObservaciones.Location = new Point(16, 414);
+            lblObservaciones.Location = new Point(16, 440);
             lblObservaciones.Name = "lblObservaciones";
             lblObservaciones.Size = new Size(330, 20);
             lblObservaciones.TabIndex = 11;
@@ -172,7 +191,7 @@ namespace Vista.ControlCaja
             //
             // txtObservaciones
             //
-            txtObservaciones.Location = new Point(16, 438);
+            txtObservaciones.Location = new Point(16, 464);
             txtObservaciones.MaxLength = 500;
             txtObservaciones.Multiline = true;
             txtObservaciones.Name = "txtObservaciones";
@@ -182,7 +201,7 @@ namespace Vista.ControlCaja
             //
             // btnActualizar
             //
-            btnActualizar.Location = new Point(16, 538);
+            btnActualizar.Location = new Point(16, 564);
             btnActualizar.Name = "btnActualizar";
             btnActualizar.Size = new Size(160, 44);
             btnActualizar.TabIndex = 4;
@@ -191,7 +210,7 @@ namespace Vista.ControlCaja
             //
             // btnCerrarCaja
             //
-            btnCerrarCaja.Location = new Point(374, 538);
+            btnCerrarCaja.Location = new Point(374, 564);
             btnCerrarCaja.Name = "btnCerrarCaja";
             btnCerrarCaja.Size = new Size(120, 44);
             btnCerrarCaja.TabIndex = 2;
@@ -201,7 +220,7 @@ namespace Vista.ControlCaja
             // btnCancelar
             //
             btnCancelar.DialogResult = DialogResult.Cancel;
-            btnCancelar.Location = new Point(504, 538);
+            btnCancelar.Location = new Point(504, 564);
             btnCancelar.Name = "btnCancelar";
             btnCancelar.Size = new Size(120, 44);
             btnCancelar.TabIndex = 3;
@@ -218,7 +237,7 @@ namespace Vista.ControlCaja
             AutoScaleDimensions = new SizeF(8F, 20F);
             AutoScaleMode = AutoScaleMode.Font;
             CancelButton = btnCancelar;
-            ClientSize = new Size(640, 598);
+            ClientSize = new Size(640, 624);
             Controls.Add(btnCancelar);
             Controls.Add(btnCerrarCaja);
             Controls.Add(btnActualizar);
@@ -228,6 +247,8 @@ namespace Vista.ControlCaja
             Controls.Add(numContado);
             Controls.Add(lblContado);
             Controls.Add(lblEsperado);
+            Controls.Add(lblReintegrosTitulo);
+            Controls.Add(lblReintegros);
             Controls.Add(lblEsperadoTitulo);
             Controls.Add(lblTotalVentas);
             Controls.Add(lblTotalVentasTitulo);
@@ -259,6 +280,8 @@ namespace Vista.ControlCaja
         private Label lblCantidad;
         private Label lblTotalVentasTitulo;
         private Label lblTotalVentas;
+        private Label lblReintegrosTitulo;
+        private Label lblReintegros;
         private Label lblEsperadoTitulo;
         private Label lblEsperado;
         private Label lblContado;

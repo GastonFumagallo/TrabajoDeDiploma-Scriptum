@@ -1,6 +1,5 @@
 using Vista.Comun;
 using Controladora;
-using Controladora.MetodoPagoStrategy;
 using Modelo;
 using Servicios;
 using System;
@@ -20,8 +19,9 @@ namespace Vista
     /// carga rápida de libros (lector de código de barras o búsqueda por texto), carrito y panel de cierre
     /// (descuento, recargo del medio de pago, IVA, total, monto recibido y vuelto).
     ///
-    /// La pantalla sólo arma la <see cref="SolicitudVenta"/> y muestra la vista previa de importes con
-    /// <see cref="CalculadoraVenta"/>; el registro definitivo (precios, stock, transacción) lo hace
+    /// La pantalla habla sólo con la fachada <see cref="FacadeVentas"/> (patrón Facade): de ella obtiene caja,
+    /// catálogo, clientes, medios de pago y la vista previa de importes (<see cref="FacadeVentas.CalcularVenta"/>),
+    /// arma la <see cref="SolicitudVenta"/> y el registro definitivo (precios, stock, transacción) lo hace
     /// <see cref="FacadeVentas.RegistrarVentaAsync"/>.
     /// </summary>
     public partial class FrmRealizarVenta : Form
@@ -33,7 +33,9 @@ namespace Vista
         {
             public int LibroId { get; init; }
             public string Producto { get; init; } = string.Empty;
-            public decimal PrecioUnitario { get; init; }
+            public string Titulo { get; init; } = string.Empty;
+            /// <summary>Se actualiza si el servicio rechaza la venta porque el precio cambió.</summary>
+            public decimal PrecioUnitario { get; set; }
             public int Cantidad { get; set; }
             public decimal Subtotal => PrecioUnitario * Cantidad;
 
@@ -67,7 +69,7 @@ namespace Vista
         private ClienteItem? clienteActual;
         private ClienteItem? consumidorFinal;
 
-        private CalculoVenta calculo = CalculadoraVenta.Calcular(0, 0, null, null, 0);
+        private CalculoVenta calculo = new(0, 0, 0, 0, 0, 0, 0, 0);   // carrito vacío; Recalcular() lo reemplaza
         private bool montoRecibidoEditado;   // si el cajero tipeó el monto, no se lo pisa al recalcular
         private bool actualizandoMonto;
         private bool procesando;
@@ -124,13 +126,13 @@ namespace Vista
 
         private async Task CargarCajaAsync()
         {
-            caja = await CajaService.Instancia.ObtenerCajaActivaAsync(cts.Token);
+            caja = await FacadeVentas.Instancia.ObtenerCajaActivaAsync(cts.Token);
             ActualizarEncabezado();
         }
 
         private async Task CargarCatalogoAsync()
         {
-            catalogo = await Controladora.Abm.LibroService.Instancia.ObtenerCatalogoVentaAsync(cts.Token);
+            catalogo = await FacadeVentas.Instancia.ObtenerCatalogoAsync(cts.Token);
             catalogoPorIsbn = catalogo
                 .Select(l => (Libro: l, Isbn: Libro.NormalizarISBN(l.ISBN)))
                 .Where(x => x.Isbn != null)
@@ -149,7 +151,7 @@ namespace Vista
         private async Task CargarClientesAsync(int? seleccionarClienteId = null)
         {
             // Activos, con Consumidor Final primero (lo crea si no existe).
-            var clientes = await Controladora.Abm.ClienteService.Instancia.ObtenerParaVentaAsync(cts.Token);
+            var clientes = await FacadeVentas.Instancia.ObtenerClientesAsync(cts.Token);
             var items = clientes.Select(c => new ClienteItem(c, c.EsConsumidorFinal)).ToList();
             consumidorFinal = items.FirstOrDefault(i => i.EsConsumidorFinal);
 
@@ -161,7 +163,7 @@ namespace Vista
 
         private async Task CargarMetodosPagoAsync()
         {
-            var metodos = await ControladoraMetodosPago.Instancia.ObtenerMetodosPagoAsync(soloActivos: true, cts.Token);
+            var metodos = await FacadeVentas.Instancia.ObtenerMediosPagoAsync(cts.Token);
             int? anterior = (cbMetodoPago.SelectedItem as MetodoPago)?.MP_ID;
 
             cbMetodoPago.DataSource = metodos;
@@ -170,7 +172,7 @@ namespace Vista
 
             // Por defecto: el que estaba elegido, si no Efectivo, si no el primero.
             var porDefecto = metodos.FirstOrDefault(m => m.MP_ID == anterior)
-                             ?? metodos.FirstOrDefault(MetodoPagoStrategyFactory.EsEfectivo)
+                             ?? metodos.FirstOrDefault(FacadeVentas.Instancia.EsEfectivo)
                              ?? metodos.FirstOrDefault();
             cbMetodoPago.SelectedItem = porDefecto;
             Recalcular();
@@ -458,6 +460,7 @@ namespace Vista
                 {
                     LibroId = libro.Id,
                     Producto = $"{libro.Titulo} — {libro.Autor}",
+                    Titulo = libro.Titulo,
                     PrecioUnitario = libro.Precio,
                     Cantidad = cantidad,
                     StockMaximo = libro.Stock,
@@ -589,6 +592,9 @@ namespace Vista
 
         private void dgvCarrito_CellValidating(object? sender, DataGridViewCellValidatingEventArgs e)
         {
+            // El evento también se dispara al salir de una celda sin editarla: ahí no hay nada que validar, y cancelar
+            // dejaría trabada la grilla (por ejemplo, si el libro se quedó sin stock después de agregarlo).
+            if (!dgvCarrito.IsCurrentCellInEditMode) return;
             if (e.ColumnIndex != colCantidad.Index || dgvCarrito.Rows[e.RowIndex].DataBoundItem is not LineaCarrito linea) return;
 
             if (!int.TryParse(Convert.ToString(e.FormattedValue), out int nueva) || nueva < 1)
@@ -609,7 +615,7 @@ namespace Vista
 
         private void ConfigurarCierre()
         {
-            numDescuento.Maximum = ConfiguracionVentas.DescuentoMaximoPorcentaje;
+            numDescuento.Maximum = FacadeVentas.Instancia.DescuentoMaximoPorcentaje;
             // El descuento manual requiere permiso (el Administrador siempre lo tiene).
             numDescuento.Enabled = PermisoService.Instancia.TienePermiso("AplicarDescuento");
             numDescuento.ValueChanged += (_, _) => Recalcular();
@@ -640,6 +646,7 @@ namespace Vista
             btnImprimir.Click += async (_, _) => await ImprimirUltimoTicketAsync();
             btnMediosPago.Click += async (_, _) => await GestionarMediosPagoAsync();
             toolTip.SetToolTip(btnMediosPago, "Administrar medios de pago");
+            btnMediosPago.Visible = PermisoService.Instancia.TienePermiso(ControladoraMetodosPago.PermisoGestionar);
 
             btnRegistrar.Enabled = false;
             btnImprimir.Enabled = false;
@@ -647,7 +654,7 @@ namespace Vista
 
         private MetodoPago? MetodoSeleccionado => cbMetodoPago.SelectedItem as MetodoPago;
 
-        private bool EsEfectivo => MetodoSeleccionado is MetodoPago m && MetodoPagoStrategyFactory.EsEfectivo(m);
+        private bool EsEfectivo => FacadeVentas.Instancia.EsEfectivo(MetodoSeleccionado);
 
         private decimal SubtotalCarrito => carrito.Sum(l => l.Subtotal);
 
@@ -658,11 +665,11 @@ namespace Vista
             bool efectivo = EsEfectivo;
 
             // Primero sin monto recibido para conocer el total y proponerlo como "pago exacto".
-            var previo = CalculadoraVenta.Calcular(SubtotalCarrito, numDescuento.Value, metodo, null, ConfiguracionVentas.TasaIVA);
+            var previo = FacadeVentas.Instancia.CalcularVenta(SubtotalCarrito, numDescuento.Value, metodo, null);
             if (!efectivo || !montoRecibidoEditado)
                 FijarMontoRecibido(previo.Total);
 
-            calculo = CalculadoraVenta.Calcular(SubtotalCarrito, numDescuento.Value, metodo, numMontoRecibido.Value, ConfiguracionVentas.TasaIVA);
+            calculo = FacadeVentas.Instancia.CalcularVenta(SubtotalCarrito, numDescuento.Value, metodo, numMontoRecibido.Value);
 
             lblSubtotal.Text = Moneda(calculo.Subtotal);
             lblDescuento.Text = calculo.Descuento == 0 ? Moneda(0) : "-" + Moneda(calculo.Descuento);
@@ -778,7 +785,6 @@ namespace Vista
                 MetodoPagoId = metodo.MP_ID,
                 PorcentajeDescuento = numDescuento.Value,
                 MontoRecibido = EsEfectivo ? numMontoRecibido.Value : null,
-                Usuario = UsuarioActual,
                 Items = carrito.Select(l => new ItemVentaSolicitud(l.LibroId, l.Cantidad)).ToList(),
             };
 
@@ -789,11 +795,7 @@ namespace Vista
 
                 if (!resultado.Exito)
                 {
-                    MessageBox.Show(resultado.Mensaje + "\n\nLa venta NO se registró.", "Venta no registrada",
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    await CargarCatalogoAsync();   // stock y precios frescos para corregir el carrito
-                    await CargarCajaAsync();       // por si la rechazó porque otro puesto cerró la caja
-                    Recalcular();
+                    await ActualizarTrasRechazoAsync(resultado.Mensaje, metodo);
                     return;
                 }
 
@@ -828,6 +830,48 @@ namespace Vista
             }
         }
 
+        /// <summary>
+        /// La venta fue rechazada: trae precios, stock, medios y caja actuales, los aplica al carrito y recién entonces
+        /// avisa, con la lista de lo que cambió. El monto recibido que escribió el cajero se conserva.
+        /// </summary>
+        private async Task ActualizarTrasRechazoAsync(string mensaje, MetodoPago medioAnterior)
+        {
+            var preciosAnteriores = carrito.Select(l => new PrecioCarrito(l.LibroId, l.Titulo, l.PrecioUnitario)).ToList();
+            decimal? recibido = montoRecibidoEditado ? numMontoRecibido.Value : null;
+            var cambios = new List<string>();
+            try
+            {
+                await CargarCatalogoAsync();
+                await CargarMetodosPagoAsync();
+                await CargarCajaAsync();   // por si la rechazó porque otro puesto cerró la caja
+
+                cambios.AddRange(CambiosVenta.DeLibros(preciosAnteriores, catalogo));
+                if (CambiosVenta.DelMedio(medioAnterior, cbMetodoPago.Items.Cast<MetodoPago>()) is string cambioMedio)
+                    cambios.Add(cambioMedio);
+
+                // Un libro dado de baja conserva su precio; quedó con StockMaximo 0 y la validación no deja cobrarlo.
+                var precios = catalogo.ToDictionary(l => l.Id, l => l.Precio);
+                foreach (var linea in carrito)
+                    linea.PrecioUnitario = precios.GetValueOrDefault(linea.LibroId, linea.PrecioUnitario);
+                carrito.ResetBindings();
+
+                if (recibido is decimal monto && MetodoSeleccionado?.MP_ID == medioAnterior.MP_ID)
+                {
+                    FijarMontoRecibido(monto);
+                    montoRecibidoEditado = true;
+                }
+                Recalcular();
+            }
+            catch (Exception ex) when (!ManejadorErrores.EsCancelacion(ex, cts.Token))
+            {
+                // El motivo del rechazo se informa igual.
+                MostrarError("No se pudieron actualizar los datos de la venta.", ex);
+            }
+
+            MessageBox.Show(mensaje + (cambios.Count > 0 ? "\n\nQué cambió:\n• " + string.Join("\n• ", cambios) : "") +
+                            "\n\nLa venta NO se registró.", "Venta no registrada", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
         private async Task ImprimirUltimoTicketAsync()
         {
             if (ultimaVentaId is not int id)
@@ -839,7 +883,7 @@ namespace Vista
 
             try
             {
-                var ticket = await ControladoraVentas.Instancia.GenerarTicketAsync(id, cts.Token);
+                var ticket = await FacadeVentas.Instancia.GenerarTicketAsync(id, cts.Token);
                 if (ticket == null) return;
                 using var frmTicket = new FrmTickets(ticket);
                 frmTicket.ShowDialog(this);
@@ -972,9 +1016,7 @@ namespace Vista
             cts.Cancel();
         }
 
-        private void MostrarError(string mensaje, Exception ex) =>
-            MessageBox.Show($"{mensaje}\n\nDetalle técnico: {ex.GetBaseException().Message}", "Error",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        private void MostrarError(string mensaje, Exception ex) => ManejadorErrores.Mostrar(this, ex, mensaje);
 
         #endregion
     }

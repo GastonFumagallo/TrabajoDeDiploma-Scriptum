@@ -1,28 +1,29 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Modelo;
 using Modelo.Contexto;
-using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Text;
+using Servicios;
+using System.Data;
 
 namespace Controladora
 {
-    public class ControladoraMetodosPago
+    /// <summary>
+    /// Medios de pago: consulta para cobrar y filtrar, y gestión (alta, edición y activación) con el permiso
+    /// <see cref="PermisoGestionar"/>. Un cambio de porcentaje sólo afecta a las ventas futuras: cada venta guarda
+    /// su ajuste en pesos.
+    /// </summary>
+    public sealed class ControladoraMetodosPago
     {
-        private static ControladoraMetodosPago instancia;
+        public const string PermisoGestionar = "GestionarMediosPago";
 
-        public static ControladoraMetodosPago Instancia
-        {
-            get
-            {
-                if (instancia == null)
-                {
-                    instancia = new ControladoraMetodosPago();
-                }
-                return instancia;
-            }
-        }
+        private static readonly Lazy<ControladoraMetodosPago> instancia = new(() => new ControladoraMetodosPago());
+
+        /// <summary>
+        /// Singleton: única instancia de la clase. Se crea la primera vez que se pide (inicialización perezosa);
+        /// <see cref="Lazy{T}"/> garantiza que sea una sola aunque se pida desde varios hilos a la vez.
+        /// </summary>
+        public static ControladoraMetodosPago Instancia => instancia.Value;
+
+        private ControladoraMetodosPago() { }
 
         /// <summary>Medios de pago para combos. Con <paramref name="soloActivos"/> se ocultan los dados de baja (punto de venta).</summary>
         public async Task<List<MetodoPago>> ObtenerMetodosPagoAsync(bool soloActivos, CancellationToken ct = default)
@@ -34,41 +35,112 @@ namespace Controladora
             return await query.OrderBy(m => m.MP_Nombre).ToListAsync(ct);
         }
 
-        public bool AgregarMetodo(MetodoPago metodoDePago)
+        public async Task<List<MetodoPagoListadoDTO>> ObtenerParaGestionAsync(CancellationToken ct = default)
         {
-            using var db = new Libreria();
-            if (db.MetodosPago.Any(x => x.MP_Nombre == metodoDePago.MP_Nombre))
+            PermisoService.Instancia.Exigir(PermisoGestionar);
+            await using var db = new Libreria();
+            return await db.MetodosPago.AsNoTracking()
+                .OrderBy(m => m.MP_Nombre)
+                .Select(m => new MetodoPagoListadoDTO
+                {
+                    Id = m.MP_ID,
+                    Nombre = m.MP_Nombre,
+                    Tipo = m.MP_Tipo,
+                    PorcentajeAjuste = m.MP_PorcentajeAjuste,
+                    Activo = m.MP_Estado,
+                    TieneVentas = db.Ventas.Any(v => v.MP_ID == m.MP_ID) || db.PagosVenta.Any(p => p.MP_ID == m.MP_ID),
+                })
+                .ToListAsync(ct);
+        }
+
+        /// <summary>Alta o edición. Devuelve el Id.</summary>
+        public async Task<int> GuardarAsync(MetodoPagoEdicionDTO dto, CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoGestionar);
+            var nombre = Validar(dto);
+
+            await using var db = new Libreria();
+            // Serializable: entre verificar el nombre (o las ventas) y guardar no puede entrar otro cambio.
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+            // El TRIM es por los nombres cargados antes de esta validación, que pudieron quedar con espacios.
+            if (await db.MetodosPago.AnyAsync(m => m.MP_ID != (dto.Id ?? 0) && m.MP_Nombre.Trim() == nombre, ct))
+                throw new ValidacionException(nameof(dto.Nombre), "Ya existe un medio de pago con ese nombre.");
+
+            MetodoPago medio;
+            string? antes = null;
+            if (dto.Id is int id)
             {
-                return false;
+                medio = await BuscarAsync(db, id, ct);
+                if (medio.MP_Tipo != dto.Tipo &&
+                    (await db.Ventas.AnyAsync(v => v.MP_ID == id, ct) || await db.PagosVenta.AnyAsync(p => p.MP_ID == id, ct)))
+                    throw new ReglaNegocioException("El tipo no se puede cambiar porque el medio ya tiene ventas.");
+                antes = Describir(medio);
             }
-            db.MetodosPago.Add(metodoDePago);
-            db.SaveChanges();
-            return true;
-        }
-
-        public bool ModificarMetodo(MetodoPago metodoDePago)
-        {
-            using var db = new Libreria();
-            var metodoExistente = db.MetodosPago.FirstOrDefault(x => x.MP_ID == metodoDePago.MP_ID);
-            if (metodoExistente == null)
+            else
             {
-                return false;
+                medio = new MetodoPago { MP_Estado = true };
+                db.MetodosPago.Add(medio);
             }
-            db.Entry(metodoExistente).CurrentValues.SetValues(metodoDePago);
-            db.SaveChanges();
-            return true;
+
+            medio.MP_Nombre = nombre;
+            medio.MP_Tipo = dto.Tipo;
+            medio.MP_PorcentajeAjuste = dto.PorcentajeAjuste;
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            var despues = Describir(medio);
+            if (antes == null)
+                BitacoraSeguridad.Registrar(BitacoraSeguridad.MedioPagoCreado, despues);
+            else if (antes != despues)
+                BitacoraSeguridad.Registrar(BitacoraSeguridad.MedioPagoModificado, $"{antes} → {despues}");
+            return medio.MP_ID;
         }
 
-        public ReadOnlyCollection<MetodoPago> obtenerMetodosPago()
+        /// <summary>Activa o desactiva un medio. Siempre queda al menos uno activo.</summary>
+        public async Task CambiarEstadoAsync(int id, bool activo, CancellationToken ct = default)
         {
-            using var db = new Libreria();
-            return db.MetodosPago.AsNoTracking().ToList().AsReadOnly();
-        }
-        public MetodoPago obtenerMetodoPagoPorID(int metodoPagoID)
-        {
-            using var db = new Libreria();
-            return db.MetodosPago.AsNoTracking().FirstOrDefault(p => p.MP_ID == metodoPagoID);
+            PermisoService.Instancia.Exigir(PermisoGestionar);
+
+            await using var db = new Libreria();
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            var medio = await BuscarAsync(db, id, ct);
+            if (medio.MP_Estado == activo) return;
+            if (!activo && !await db.MetodosPago.AnyAsync(m => m.MP_ID != id && m.MP_Estado, ct))
+                throw new ReglaNegocioException("Tiene que quedar al menos un medio de pago activo.");
+
+            medio.MP_Estado = activo;
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            BitacoraSeguridad.Registrar(BitacoraSeguridad.MedioPagoModificado,
+                $"{medio.MP_Nombre}: {(activo ? "activado" : "desactivado")}");
         }
 
+        private static string Validar(MetodoPagoEdicionDTO dto)
+        {
+            var errores = new Dictionary<string, string>();
+            var nombre = dto.Nombre.Trim();
+            if (nombre.Length == 0)
+                errores[nameof(dto.Nombre)] = "El nombre es obligatorio.";
+            else if (nombre.Length > MetodoPago.LargoNombre)
+                errores[nameof(dto.Nombre)] = $"El nombre no puede superar los {MetodoPago.LargoNombre} caracteres.";
+
+            if (dto.PorcentajeAjuste is < MetodoPago.AjusteMinimo or > MetodoPago.AjusteMaximo)
+                errores[nameof(dto.PorcentajeAjuste)] = $"El ajuste debe estar entre {MetodoPago.AjusteMinimo:0} % y {MetodoPago.AjusteMaximo:0} %.";
+            else if (decimal.Round(dto.PorcentajeAjuste, 2) != dto.PorcentajeAjuste)
+                errores[nameof(dto.PorcentajeAjuste)] = "El ajuste admite hasta dos decimales.";
+
+            if (!Enum.IsDefined(dto.Tipo))
+                errores[nameof(dto.Tipo)] = "Elegí un tipo de medio de pago.";
+
+            return errores.Count == 0 ? nombre : throw new ValidacionException(errores);
+        }
+
+        private static async Task<MetodoPago> BuscarAsync(Libreria db, int id, CancellationToken ct) =>
+            await db.MetodosPago.FirstOrDefaultAsync(m => m.MP_ID == id, ct)
+            ?? throw new ReglaNegocioException("El medio de pago ya no existe.");
+
+        private static string Describir(MetodoPago m) =>
+            $"{m.MP_Nombre} ({MetodoPagoListadoDTO.Describir(m.MP_Tipo)}, {m.MP_PorcentajeAjuste:0.##} %)";
     }
 }
