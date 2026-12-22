@@ -161,6 +161,29 @@ namespace Controladora
             return new ResumenCuenta(estado with { Saldo = saldo }, renglones);
         }
 
+        /// <summary>Datos del recibo, para darlo al cobrar o reimprimirlo después. Null si el cobro no existe.</summary>
+        public async Task<ReciboCobroDTO?> GenerarReciboAsync(int cobroId, CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoCobrar);
+            await using var db = new Libreria();
+            return await db.CobrosCuenta.AsNoTracking().Where(c => c.COB_ID == cobroId)
+                .Select(c => new ReciboCobroDTO
+                {
+                    Comprobante = CobroCuenta.FormatearComprobante(c.COB_ID),
+                    Fecha = c.COB_Fecha,
+                    Cliente = c.COB_Cliente.CLI_Persona.PER_Nombre,
+                    MedioPago = c.COB_MetodoPago.MP_Nombre,
+                    Importe = c.COB_Importe,
+                    SaldoPosterior = c.COB_SaldoPosterior,
+                    Usuario = c.COB_Usuario,
+                    Observacion = c.COB_Observacion,
+                    Anulado = c.COB_Anulado,
+                    FechaAnulacion = c.COB_FechaAnulacion,
+                    MotivoAnulacion = c.COB_MotivoAnulacion,
+                })
+                .FirstOrDefaultAsync(ct);
+        }
+
         private static void Validar(SolicitudCobro s, string? observacion)
         {
             var errores = new Dictionary<string, string>();

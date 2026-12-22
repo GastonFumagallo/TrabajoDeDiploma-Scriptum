@@ -7,44 +7,9 @@ using Xunit;
 
 namespace Pruebas.Integracion
 {
-    /// <summary>Cobros de un cliente con límite de $ 50.000 y libros de $ 10.000. La caja abre con $ 1.000.</summary>
-    public class CobrosCuentaTests(BaseDePruebas b) : PruebaConBase(b)
+    /// <summary>Registro y anulación de cobros, y su efecto en la caja.</summary>
+    public class CobrosCuentaTests(BaseDePruebas b) : PruebaCuentaCorriente(b)
     {
-        private static CuentaCorrienteService Servicio => CuentaCorrienteService.Instancia;
-        private int caja, libro, efectivo, credito, transferencia, cuenta, ana;
-
-        public override async Task InitializeAsync()
-        {
-            await base.InitializeAsync();
-            await CajaService.Instancia.AbrirCajaAsync(1_000m);
-            caja = (await CajaService.Instancia.ObtenerCajaActivaAsync())!.Id;
-            libro = await Base.CrearLibroAsync(10_000m, 20);
-            efectivo = await Base.MedioAsync("Efectivo");
-            credito = await Base.MedioAsync("Tarjeta de crédito");
-            transferencia = await Base.MedioAsync("Transferencia");
-            cuenta = await Base.HabilitarCuentaCorrienteAsync();
-            ana = await Base.CrearClienteAsync(50_000m);
-        }
-
-        private async Task<int> VenderAsync(int cantidad, params PagoSolicitud[] pagos)
-        {
-            var r = await FacadeVentas.Instancia.RegistrarVentaAsync(new SolicitudVenta
-            {
-                ClienteId = ana, Pagos = pagos, MontoRecibido = 9_999_999m, Items = new[] { new ItemVentaSolicitud(libro, cantidad) },
-            });
-            Assert.True(r.Exito, r.Mensaje);
-            return r.VentaId;
-        }
-
-        private Task<int> FiarAsync(int cantidad) => VenderAsync(cantidad, new PagoSolicitud(cuenta));
-
-        private static async Task<decimal> SaldoAsync(int cliente) => (await Servicio.ObtenerEstadoAsync(cliente)).Saldo;
-
-        private async Task<ResultadoCobro> CobrarAsync(decimal importe, int? medio = null) =>
-            await Servicio.RegistrarCobroAsync(new SolicitudCobro(ana, caja, medio ?? efectivo, importe, null, await SaldoAsync(ana)));
-
-        private Task<ArqueoCajaDTO> ArqueoAsync() => CajaService.Instancia.ObtenerArqueoAsync(caja);
-
         [Fact(DisplayName = "El ejemplo del diseño: compra, compra dividida, cobro y devolución")]
         public async Task EjemploDelDiseno()
         {
@@ -55,9 +20,7 @@ namespace Pruebas.Integracion
             var cobro = await CobrarAsync(25_000m);
             Assert.Equal((25_000m, 25_000m), (cobro.Importe, cobro.SaldoPosterior));
 
-            await using var db = new Libreria();
-            int detalle = await db.DetallesVenta.Where(d => d.VEN_ID == primera).Select(d => d.DV_ID).SingleAsync();
-            await DevolucionesService.Instancia.RegistrarAsync(new SolicitudDevolucion(primera, caja, [new(detalle, 1, 0)], "No lo quiso", 10_000m));
+            await DevolverAsync(primera, 1);
             Assert.Equal(15_000m, await SaldoAsync(ana));
 
             var resumen = await Servicio.ObtenerResumenAsync(ana);

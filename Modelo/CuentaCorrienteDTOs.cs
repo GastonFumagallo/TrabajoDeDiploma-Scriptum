@@ -36,4 +36,20 @@ namespace Modelo
         decimal Debe, decimal Pago, decimal Saldo, bool Anulado = false, string? MotivoAnulacion = null, bool PuedeAnular = false);
 
     public sealed record ResumenCuenta(EstadoCuenta Estado, IReadOnlyList<RenglonCuenta> Renglones);
+
+    public sealed class ReciboCobroDTO
+    {
+        public string Comprobante { get; init; } = "";
+        public DateTime Fecha { get; init; }
+        public string Cliente { get; init; } = "";
+        public string MedioPago { get; init; } = "";
+        public decimal Importe { get; init; }
+        /// <summary>Lo que quedó debiendo al cobrarle, no lo que debe hoy.</summary>
+        public decimal SaldoPosterior { get; init; }
+        public string Usuario { get; init; } = "";
+        public string? Observacion { get; init; }
+        public bool Anulado { get; init; }
+        public DateTime? FechaAnulacion { get; init; }
+        public string? MotivoAnulacion { get; init; }
+    }
 }

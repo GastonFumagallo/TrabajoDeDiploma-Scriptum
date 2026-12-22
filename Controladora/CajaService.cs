@@ -326,7 +326,8 @@ namespace Controladora
 
             // Se puede calcular ahora: las devoluciones de una caja cerrada ya no se agregan ni se anulan.
             var otrosMedios = await Reintegrado(db, cajaId)
-                .Where(r => r.RDV_Pago.PAG_MetodoPago.MP_Tipo != TipoMedioPago.Efectivo)
+                .Where(r => r.RDV_Pago.PAG_MetodoPago.MP_Tipo != TipoMedioPago.Efectivo
+                            && r.RDV_Pago.PAG_MetodoPago.MP_Tipo != TipoMedioPago.CuentaCorriente)
                 .SumAsync(r => r.RDV_Monto, ct);
 
             return new CajaDetalleDTO
@@ -422,7 +423,9 @@ namespace Controladora
                 .Select(g => new { Tipo = g.Key, Total = g.Sum(m => m.MCJ_Importe) })
                 .ToDictionaryAsync(g => g.Tipo, g => g.Total, ct);
 
+            // Lo que se descontó de una cuenta corriente no es dinero devuelto: no cuenta en la caja.
             var devoluciones = await Reintegrado(db, cajaId)
+                .Where(r => r.RDV_Pago.PAG_MetodoPago.MP_Tipo != TipoMedioPago.CuentaCorriente)
                 .Select(r => new { r.DEV_ID, r.RDV_Monto, Efectivo = r.RDV_Pago.PAG_MetodoPago.MP_Tipo == TipoMedioPago.Efectivo })
                 .ToListAsync(ct);
             var enEfectivo = devoluciones.Where(d => d.Efectivo).ToList();

@@ -67,6 +67,25 @@ namespace Controladora
             return hoja.Lineas;
         }
 
+        public static IReadOnlyList<LineaTicket> Componer(ReciboCobroDTO recibo, int anchoCaracteres)
+        {
+            var hoja = new Hoja(anchoCaracteres);
+            hoja.Encabezado(recibo.Anulado, recibo.FechaAnulacion, recibo.MotivoAnulacion);
+            hoja.Centrado("RECIBO", EstiloLinea.Titulo);
+            hoja.Renglon();
+
+            hoja.Texto($"Recibo: {recibo.Comprobante}");
+            hoja.Texto($"Fecha: {recibo.Fecha:dd/MM/yyyy HH:mm}");
+            hoja.Texto($"Cliente: {recibo.Cliente}");
+            hoja.Texto("Concepto: pago de cuenta corriente");
+            hoja.Texto($"Pagó con: {recibo.MedioPago}");
+            hoja.Texto($"Atendió: {recibo.Usuario}");
+            if (recibo.Observacion != null)
+                hoja.Texto($"Observación: {recibo.Observacion}");
+            hoja.Totales([], $"TOTAL PAGADO: ${recibo.Importe:N2}", [$"Queda debiendo: ${recibo.SaldoPosterior:N2}"]);
+            return hoja.Lineas;
+        }
+
         /// <summary>Los renglones de un comprobante a medida que se arma: lo que comparten la venta y la devolución.</summary>
         private sealed class Hoja
         {

@@ -331,11 +331,12 @@ namespace Controladora
                 return Impedir("La venta tiene devoluciones. Devolvé lo que queda en lugar de anularla.");
 
             decimal efectivo = venta.Pagos.Where(p => p.MP_Tipo == TipoMedioPago.Efectivo).Sum(p => p.PAG_Monto);
-            var otros = venta.Pagos.Where(p => p.MP_Tipo != TipoMedioPago.Efectivo).ToList();
+            var otros = venta.Pagos.Where(p => p.MP_Tipo is not (TipoMedioPago.Efectivo or TipoMedioPago.CuentaCorriente)).ToList();
             VistaPreviaAnulacion Permitir(decimal reintegro, int? cajaId) => new(reintegro, cajaId, null)
             {
                 PorOtrosMedios = otros.Sum(p => p.PAG_Monto),
                 OtrosMedios = string.Join(" + ", otros.Select(p => p.MP_Nombre)),
+                ACuentaCorriente = venta.Pagos.Where(p => p.MP_Tipo == TipoMedioPago.CuentaCorriente).Sum(p => p.PAG_Monto),
             };
             if (efectivo <= 0) return Permitir(0m, null);
 
