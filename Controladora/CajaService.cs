@@ -168,6 +168,8 @@ namespace Controladora
             caja.CAJ_IngresosEfectivo = totales.Ingresos;
             caja.CAJ_EgresosEfectivo = totales.Egresos;
             caja.CAJ_DevolucionesEfectivo = totales.Devoluciones;
+            caja.CAJ_CobrosEfectivo = totales.Cobros;
+            caja.CAJ_CobrosOtrosMedios = totales.CobrosOtrosMedios;
             caja.CAJ_EfectivoEsperado = esperado;
             caja.CAJ_EfectivoContado = efectivoContado;
             caja.CAJ_Diferencia = diferencia;
@@ -211,6 +213,9 @@ namespace Controladora
             DevolucionesEfectivo = totales.Devoluciones,
             CantidadDevoluciones = totales.CantidadDevoluciones,
             DevolucionesOtrosMedios = totales.DevolucionesOtrosMedios,
+            CobrosEfectivo = totales.Cobros,
+            CobrosOtrosMedios = totales.CobrosOtrosMedios,
+            CantidadCobros = totales.CantidadCobros,
             FechaCierre = fechaCierre,
             Contado = contado,
         };
@@ -257,6 +262,8 @@ namespace Controladora
             IngresosEfectivo = c.CAJ_IngresosEfectivo ?? 0m,
             EgresosEfectivo = c.CAJ_EgresosEfectivo ?? 0m,
             DevolucionesEfectivo = c.CAJ_DevolucionesEfectivo ?? 0m,
+            CobrosEfectivo = c.CAJ_CobrosEfectivo ?? 0m,
+            CobrosOtrosMedios = c.CAJ_CobrosOtrosMedios ?? 0m,
             EfectivoEsperado = c.CAJ_EfectivoEsperado ?? 0m,
             EfectivoContado = c.CAJ_EfectivoContado ?? 0m,
             Diferencia = c.CAJ_Diferencia ?? 0m,
@@ -375,10 +382,10 @@ namespace Controladora
 
         private sealed record TotalesCaja(List<TotalMedioCajaDTO> PorMedio, int CantidadVentas, decimal Reintegros,
             int CantidadReintegros, decimal Ingresos, decimal Egresos, decimal Devoluciones, int CantidadDevoluciones,
-            decimal DevolucionesOtrosMedios)
+            decimal DevolucionesOtrosMedios, decimal Cobros, decimal CobrosOtrosMedios, int CantidadCobros)
         {
             public decimal EfectivoEsperado(decimal montoInicial) =>
-                montoInicial + PorMedio.Where(t => t.EsEfectivo).Sum(t => t.Total) + Ingresos - Egresos - Reintegros - Devoluciones;
+                montoInicial + PorMedio.Where(t => t.EsEfectivo).Sum(t => t.Total) + Ingresos + Cobros - Egresos - Reintegros - Devoluciones;
         }
 
         /// <summary>Lo reintegrado por las devoluciones no anuladas de la caja.</summary>
@@ -387,7 +394,8 @@ namespace Controladora
 
         /// <summary>
         /// Ventas no anuladas de la caja, agrupadas por medio de pago (una venta combinada suma a cada medio lo
-        /// suyo), efectivo que salió de ella por anular ventas de otras cajas, ingresos y egresos manuales y devoluciones no anulados.
+        /// suyo), efectivo que salió de ella por anular ventas de otras cajas, ingresos y egresos manuales,
+        /// devoluciones y cobros de cuenta corriente no anulados. Los cobros no son ventas: la venta se contó al fiarla.
         /// </summary>
         private static async Task<TotalesCaja> TotalizarAsync(Libreria db, int cajaId, CancellationToken ct)
         {
@@ -419,11 +427,17 @@ namespace Controladora
                 .ToListAsync(ct);
             var enEfectivo = devoluciones.Where(d => d.Efectivo).ToList();
 
+            var cobros = await db.CobrosCuenta.AsNoTracking()
+                .Where(c => c.CAJ_ID == cajaId && !c.COB_Anulado)
+                .Select(c => new { c.COB_Importe, Efectivo = c.COB_MetodoPago.MP_Tipo == TipoMedioPago.Efectivo })
+                .ToListAsync(ct);
+
             return new TotalesCaja(totales, cantidad, reintegros.Sum(r => r.PAG_Monto),
                 reintegros.Select(r => r.VEN_ID).Distinct().Count(),
                 movimientos.GetValueOrDefault(TipoMovimientoCaja.Ingreso), movimientos.GetValueOrDefault(TipoMovimientoCaja.Egreso),
                 enEfectivo.Sum(d => d.RDV_Monto), enEfectivo.Select(d => d.DEV_ID).Distinct().Count(),
-                devoluciones.Where(d => !d.Efectivo).Sum(d => d.RDV_Monto));
+                devoluciones.Where(d => !d.Efectivo).Sum(d => d.RDV_Monto),
+                cobros.Where(c => c.Efectivo).Sum(c => c.COB_Importe), cobros.Where(c => !c.Efectivo).Sum(c => c.COB_Importe), cobros.Count);
         }
 
         private static int UsuarioLogueadoId() =>

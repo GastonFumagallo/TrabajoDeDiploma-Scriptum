@@ -20,4 +20,20 @@ namespace Modelo
                 : $"{Cliente} tiene disponible {Math.Max(0m, Disponible):C2} y se quieren fiar {importe:C2}.";
         }
     }
+
+    /// <summary>Cobro a registrar. <paramref name="SaldoEsperado"/> es el que vio el cajero: si cambió, no se cobra.</summary>
+    public sealed record SolicitudCobro(int ClienteId, int CajaId, int MetodoPagoId, decimal Importe, string? Observacion, decimal SaldoEsperado);
+
+    public sealed record ResultadoCobro(int CobroId, decimal Importe, decimal SaldoPosterior)
+    {
+        public string Comprobante => CobroCuenta.FormatearComprobante(CobroId);
+    }
+
+    public enum TipoRenglon { Compra, Devolucion, Cobro }
+
+    /// <summary>Un movimiento de la cuenta. Un cobro anulado se muestra, pero no cambia el saldo.</summary>
+    public sealed record RenglonCuenta(DateTime Fecha, TipoRenglon Tipo, int OrigenId, string Comprobante, string Detalle,
+        decimal Debe, decimal Pago, decimal Saldo, bool Anulado = false, string? MotivoAnulacion = null, bool PuedeAnular = false);
+
+    public sealed record ResumenCuenta(EstadoCuenta Estado, IReadOnlyList<RenglonCuenta> Renglones);
 }

@@ -39,9 +39,14 @@ namespace Modelo
         /// <summary>Informativo: se reintegran por fuera del sistema y no cambian el efectivo.</summary>
         public decimal DevolucionesOtrosMedios { get; init; }
 
-        /// <summary>Monto inicial + ventas en efectivo + ingresos − egresos − reintegros − devoluciones en efectivo.</summary>
+        /// <summary>Cobros de cuenta corriente no anulados: los de efectivo suman al cajón; los demás son informativos.</summary>
+        public decimal CobrosEfectivo { get; init; }
+        public decimal CobrosOtrosMedios { get; init; }
+        public int CantidadCobros { get; init; }
+
+        /// <summary>Monto inicial + ventas, ingresos y cobros en efectivo − egresos − reintegros − devoluciones en efectivo.</summary>
         public decimal EfectivoEsperado =>
-            MontoInicial + VentasEfectivo + IngresosEfectivo - EgresosEfectivo - ReintegrosEfectivo - DevolucionesEfectivo;
+            MontoInicial + VentasEfectivo + IngresosEfectivo + CobrosEfectivo - EgresosEfectivo - ReintegrosEfectivo - DevolucionesEfectivo;
 
         // Sólo en el resultado del cierre.
         public DateTime? FechaCierre { get; init; }
@@ -119,6 +124,9 @@ namespace Modelo
         public decimal EgresosEfectivo { get; init; }
         /// <summary>0 en las cajas cerradas antes de que se registraran.</summary>
         public decimal DevolucionesEfectivo { get; init; }
+        /// <summary>Cobros de cuenta corriente. 0 en las cajas cerradas antes de que se registraran.</summary>
+        public decimal CobrosEfectivo { get; init; }
+        public decimal CobrosOtrosMedios { get; init; }
         public decimal EfectivoEsperado { get; init; }
         public decimal EfectivoContado { get; init; }
         /// <summary>Contado − esperado: positivo = sobrante, negativo = faltante.</summary>
