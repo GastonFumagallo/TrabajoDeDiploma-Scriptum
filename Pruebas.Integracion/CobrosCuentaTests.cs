@@ -75,6 +75,18 @@ namespace Pruebas.Integracion
             Assert.Equal(10_000m, (await CobrarAsync(10_000m, credito)).SaldoPosterior);
         }
 
+        /// <summary>Si pasara a efectivo, el arqueo de la caja abierta cambiaría sin que entre dinero.</summary>
+        [Fact]
+        public async Task MedioConCobros_NoCambiaDeTipo()
+        {
+            await FiarAsync(2);
+            await CobrarAsync(10_000m, credito);
+            Base.IniciarSesion(ControladoraMetodosPago.PermisoGestionar);
+            await Assert.ThrowsAsync<ReglaNegocioException>(() => ControladoraMetodosPago.Instancia.GuardarAsync(
+                new MetodoPagoEdicionDTO { Id = credito, Nombre = "Tarjeta de crédito", Tipo = TipoMedioPago.Efectivo, PorcentajeAjuste = 10m }));
+            Assert.True((await ControladoraMetodosPago.Instancia.ObtenerParaGestionAsync()).Single(m => m.Id == credito).EnUso);
+        }
+
         [Fact(DisplayName = "Dos puestos cobran el total a la vez: uno solo lo registra")]
         public async Task DosCobrosALaVez_SeRegistraUno()
         {

@@ -48,7 +48,7 @@ namespace Modelo
         public bool Activo { get; init; }
         public string Estado => Activo ? "Activo" : "Inactivo";
         /// <summary>Ya se usó para cobrar: el tipo no se puede cambiar.</summary>
-        public bool TieneVentas { get; init; }
+        public bool EnUso { get; init; }
 
         public static string Describir(TipoMedioPago tipo) => tipo switch
         {

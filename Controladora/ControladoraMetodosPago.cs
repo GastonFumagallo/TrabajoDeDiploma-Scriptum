@@ -48,7 +48,8 @@ namespace Controladora
                     Tipo = m.MP_Tipo,
                     PorcentajeAjuste = m.MP_PorcentajeAjuste,
                     Activo = m.MP_Estado,
-                    TieneVentas = db.Ventas.Any(v => v.MP_ID == m.MP_ID) || db.PagosVenta.Any(p => p.MP_ID == m.MP_ID),
+                    EnUso = db.Ventas.Any(v => v.MP_ID == m.MP_ID) || db.PagosVenta.Any(p => p.MP_ID == m.MP_ID)
+                        || db.CobrosCuenta.Any(c => c.MP_ID == m.MP_ID),
                 })
                 .ToListAsync(ct);
         }
@@ -78,8 +79,9 @@ namespace Controladora
             {
                 medio = await BuscarAsync(db, id, ct);
                 if (medio.MP_Tipo != dto.Tipo &&
-                    (await db.Ventas.AnyAsync(v => v.MP_ID == id, ct) || await db.PagosVenta.AnyAsync(p => p.MP_ID == id, ct)))
-                    throw new ReglaNegocioException("El tipo no se puede cambiar porque el medio ya tiene ventas.");
+                    (await db.Ventas.AnyAsync(v => v.MP_ID == id, ct) || await db.PagosVenta.AnyAsync(p => p.MP_ID == id, ct)
+                        || await db.CobrosCuenta.AnyAsync(c => c.MP_ID == id, ct)))
+                    throw new ReglaNegocioException("El tipo no se puede cambiar porque el medio ya se usó para cobrar.");
                 if (medio.MP_Tipo == TipoMedioPago.CuentaCorriente && dto.Tipo != medio.MP_Tipo)
                     throw new ReglaNegocioException("El medio de cuenta corriente no puede cambiar de tipo.");
                 antes = Describir(medio);

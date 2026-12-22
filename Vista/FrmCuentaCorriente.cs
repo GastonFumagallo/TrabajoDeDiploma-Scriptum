@@ -1,6 +1,7 @@
 using Controladora;
 using Modelo;
 using Modelo.Seguridad;
+using Servicios;
 using Vista.Comun;
 using Vista.Theme;
 
@@ -119,9 +120,13 @@ namespace Vista
         private void ActualizarAcciones()
         {
             btnCobrar.Enabled = resumen?.Estado.Saldo > 0m;
-            btnComprobante.Enabled = Seleccionado != null;
+            btnComprobante.Enabled = PuedeVerComprobante;
             btnAnular.Enabled = Seleccionado is { PuedeAnular: true };
         }
+
+        /// <summary>El recibo lo ve quien cobra; los comprobantes de ventas y devoluciones piden el mismo permiso que en Ventas.</summary>
+        private bool PuedeVerComprobante =>
+            Seleccionado is { } r && (r.Tipo == TipoRenglon.Cobro || PermisoService.Instancia.TienePermiso("VerTickets"));
 
         private async Task CobrarAsync()
         {
@@ -162,7 +167,7 @@ namespace Vista
 
         private async Task VerComprobanteAsync()
         {
-            if (ocupado || Seleccionado is not { } renglon) return;
+            if (ocupado || !PuedeVerComprobante || Seleccionado is not { } renglon) return;
             if (renglon.Tipo == TipoRenglon.Cobro)
                 await MostrarReciboAsync(renglon.OrigenId);
             else if (renglon.Tipo == TipoRenglon.Devolucion)

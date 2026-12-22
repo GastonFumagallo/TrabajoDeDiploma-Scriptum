@@ -6,7 +6,7 @@ namespace Vista
 {
     /// <summary>
     /// Gestión de medios de pago: alta, edición del porcentaje de ajuste y activación. Las reglas (permiso, nombre
-    /// único, tipo fijo si ya tiene ventas, siempre uno activo) las aplica <see cref="ControladoraMetodosPago"/>.
+    /// único, tipo fijo si ya se usó para cobrar, siempre uno activo) las aplica <see cref="ControladoraMetodosPago"/>.
     /// </summary>
     public partial class FrmMetodosPago : Form
     {
@@ -107,10 +107,10 @@ namespace Vista
             cbTipo.Items.Remove(fiado);
             if (esFiado) cbTipo.Items.Add(fiado);
             cbTipo.SelectedItem = new OpcionTipo(medio?.Tipo ?? TipoMedioPago.Otro);
-            cbTipo.Enabled = !esFiado && medio is not { TieneVentas: true };
+            cbTipo.Enabled = !esFiado && medio is not { EnUso: true };
             numAjuste.Value = medio?.PorcentajeAjuste ?? 0m;
             lblTitulo.Text = medio == null ? "Nuevo medio de pago" : $"Editar: {medio.Nombre}";
-            lblAyuda.Text = esFiado ? "Es el medio para vender fiado: su tipo no se puede cambiar." : medio is { TieneVentas: true } ? "El tipo no se puede cambiar porque ya tiene ventas." : "";
+            lblAyuda.Text = esFiado ? "Es el medio para vender fiado: su tipo no se puede cambiar." : medio is { EnUso: true } ? "El tipo no se puede cambiar porque ya se usó para cobrar." : "";
             btnEstado.Enabled = medio != null;
             btnEstado.Text = medio is { Activo: false } ? "Activar" : "Desactivar";
             MostrarEjemplo();

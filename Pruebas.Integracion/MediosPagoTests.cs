@@ -33,7 +33,7 @@ namespace Pruebas.Integracion
         {
             await Servicio.GuardarAsync(Nuevo("  Mercado Pago ", 6m));
             var medio = await ObtenerAsync("Mercado Pago");
-            Assert.Equal((TipoMedioPago.Otro, 6m, true, false), (medio.Tipo, medio.PorcentajeAjuste, medio.Activo, medio.TieneVentas));
+            Assert.Equal((TipoMedioPago.Otro, 6m, true, false), (medio.Tipo, medio.PorcentajeAjuste, medio.Activo, medio.EnUso));
         }
 
         [Fact(DisplayName = "Sin permiso no se guarda ni se cambia el estado")]
@@ -74,7 +74,7 @@ namespace Pruebas.Integracion
         {
             await VenderConCreditoAsync();
             var credito = await ObtenerAsync("Tarjeta de crédito");
-            Assert.True(credito.TieneVentas);
+            Assert.True(credito.EnUso);
 
             await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio.GuardarAsync(new MetodoPagoEdicionDTO
             {
