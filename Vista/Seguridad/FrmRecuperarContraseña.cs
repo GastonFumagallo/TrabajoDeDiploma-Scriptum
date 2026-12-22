@@ -28,6 +28,7 @@ namespace Vista.Seguridad
                 ControladoraUsuarios.Instancia.SolicitarRecuperacion(txtUsuario.Text.Trim(), txtEmail.Text.Trim());
                 MessageBox.Show(this,
                     "Si el usuario y el email son correctos, vas a recibir una clave temporal válida por 30 minutos.\n" +
+                    "Si ya la pediste hace menos de 5 minutos, usá la que te llegó: no se envía otra.\n" +
                     "Tu clave actual sigue funcionando hasta que uses la temporal.",
                     "Recuperar clave", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 this.Close();

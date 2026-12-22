@@ -234,13 +234,13 @@ namespace Vista
             // 
             // lblBuscarTitulo
             // 
-            lblBuscarTitulo.AutoSize = true;
+            lblBuscarTitulo.AutoEllipsis = true;
             lblBuscarTitulo.Location = new Point(12, 6);
             lblBuscarTitulo.Name = "lblBuscarTitulo";
-            lblBuscarTitulo.Size = new Size(439, 20);
+            lblBuscarTitulo.Size = new Size(560, 22);
             lblBuscarTitulo.TabIndex = 0;
             lblBuscarTitulo.Tag = "BLANCO";
-            lblBuscarTitulo.Text = "Buscar libro (F2): código de barras / ISBN, título, autor o editorial";
+            lblBuscarTitulo.Text = "Buscar libro (F2): código, título, autor o editorial";
             // 
             // txtBuscar
             // 
@@ -384,7 +384,7 @@ namespace Vista
             // 
             colQuitar.FillWeight = 40F;
             colQuitar.HeaderText = "";
-            colQuitar.MinimumWidth = 6;
+            colQuitar.MinimumWidth = 72;
             colQuitar.Name = "colQuitar";
             colQuitar.Text = "Quitar";
             colQuitar.ToolTipText = "Quitar la línea (Supr)";

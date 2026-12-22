@@ -93,6 +93,9 @@ namespace Vista
             ConfigurarBusqueda();
             ConfigurarCliente();
             ConfigurarCierre();
+            FilasAdaptables.Activar(this, panelEncabezado, AcomodarEncabezado);
+            FilasAdaptables.Activar(this, panelCarga, AcomodarBuscador);
+            FilasAdaptables.Activar(this, this, AcomodarCierre);
 
             btnVolver.Click += (_, _) => Volver();
             FormClosing += FrmRealizarVenta_FormClosing;
@@ -102,6 +105,55 @@ namespace Vista
         }
 
         #region Carga inicial
+
+        /// <summary>
+        /// Encabezado: cliente y "Volver" a la derecha y los datos de la venta en lo que queda (en dos renglones si hace falta).
+        /// </summary>
+        private void AcomodarEncabezado()
+        {
+            int Px(int v) => FilasAdaptables.Px(this, v);
+
+            int derecha = panelEncabezado.ClientSize.Width - Px(12) - btnVolver.Width - Px(14);
+            int enUnRenglon = flpInfoVenta.Controls.Cast<Control>().Sum(c => c.PreferredSize.Width + c.Margin.Horizontal);
+            int libre = derecha - flpInfoVenta.Left - Px(12) - btnConsumidorFinal.Width - btnNuevoCliente.Width - Px(12);
+            cbCliente.Width = Math.Clamp(libre - enUnRenglon, Px(200), Px(274));
+            btnNuevoCliente.Left = derecha - btnNuevoCliente.Width;
+            btnConsumidorFinal.Left = btnNuevoCliente.Left - Px(6) - btnConsumidorFinal.Width;
+            cbCliente.Left = btnConsumidorFinal.Left - Px(6) - cbCliente.Width;
+            lblClienteTitulo.Left = cbCliente.Left;
+
+            int ancho = Math.Max(Px(120), cbCliente.Left - Px(12) - flpInfoVenta.Left);
+            flpInfoVenta.WrapContents = enUnRenglon > ancho;
+            flpInfoVenta.Top = Px(flpInfoVenta.WrapContents ? 44 : 50);
+            flpInfoVenta.Size = new Size(ancho, Math.Max(Px(26), flpInfoVenta.GetPreferredSize(new Size(ancho, 0)).Height));
+            panelEncabezado.Height = Math.Max(Px(84), flpInfoVenta.Bottom + Px(4));
+        }
+
+        /// <summary>
+        /// Si falta alto, el panel de cobro se desplaza: "Registrar venta" siempre se puede alcanzar.
+        /// Se ensancha lo que ocupa la barra, para que no aparezca también la horizontal.
+        /// </summary>
+        private void AcomodarCierre()
+        {
+            int alto = ClientSize.Height - panelEncabezado.Height - lblAtajos.Height;
+            bool falta = alto < btnCancelar.Bottom - panelCierre.AutoScrollPosition.Y;
+            panelCierre.Width = FilasAdaptables.Px(this, 380) + (falta ? SystemInformation.VerticalScrollBarWidth : 0);
+            panelCierre.AutoScroll = falta;
+        }
+
+        /// <summary>El buscador se angosta para que "Agregar" siempre se vea.</summary>
+        private void AcomodarBuscador()
+        {
+            int Px(int v) => FilasAdaptables.Px(this, v);
+
+            int derecha = panelCarga.ClientSize.Width - Px(12);
+            txtBuscar.Width = Math.Clamp(derecha - btnAgregar.Width - numCantidad.Width - Px(22) - txtBuscar.Left, Px(100), Px(560));
+            lblBuscarTitulo.Width = txtBuscar.Width;
+            numCantidad.Left = lblCantidadTitulo.Left = lblEstado.Left = txtBuscar.Right + Px(12);
+            btnAgregar.Left = numCantidad.Right + Px(10);
+            lblSeleccion.Width = txtBuscar.Width;
+            lblEstado.Width = Math.Max(Px(100), derecha - lblEstado.Left);
+        }
 
         /// <summary>Cliente con el que arranca la primera venta (por ejemplo, el de una devolución). null = Consumidor Final.</summary>
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -201,7 +253,9 @@ namespace Vista
                 : $"Usuario: {UsuarioActual} · Caja #{caja.Id}";
             lblComprobante.Text = ultimaVentaId is int id
                 ? $"Comprobante: nuevo · última {Venta.FormatearComprobante(id)}"
-                : "Comprobante: nuevo (se numera al registrar)";
+                : "Comprobante: nuevo";
+            AcomodarEncabezado();
+            AcomodarCierre();
         }
 
         private static string UsuarioActual => PermisoService.Instancia.UsuarioActual?.USU_Nombre ?? "—";

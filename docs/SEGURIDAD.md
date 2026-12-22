@@ -97,7 +97,7 @@ public void AnularVenta(int ventaId, string motivo)
    - Permisos por tabla o procedimientos almacenados para las operaciones sensibles.
    - A futuro, una API intermedia (3 capas), para que el cliente nunca tenga credenciales de la base.
 4. ~~**Proteger al último administrador**~~ ✅ Hecho en `UsuarioService`: no se puede dar de baja ni quitar del grupo al último administrador activo.
-5. **Límite de solicitudes de recuperación** (por ejemplo, una cada 5 minutos por usuario) para evitar inundar casillas de email.
+5. ~~**Límite de solicitudes de recuperación**~~ ✅ Un correo cada 5 minutos por usuario (`ControladoraUsuarios.SolicitarRecuperacion`). El pedido repetido queda en la auditoría y la pantalla muestra siempre el mismo mensaje.
 6. ~~**Acceso voluntario a "Cambiar clave"**~~ ✅ Botón "Mi clave" en el menú.
 7. **Pantalla de consulta de `AuditoriaSeguridad`** con filtros por fecha, usuario y evento.
 8. **Marca de administrador**: reemplazar el chequeo por nombre de grupo por una acción explícita (por ejemplo, `AdministrarSistema`) o una columna `GRU_EsAdministrador`.

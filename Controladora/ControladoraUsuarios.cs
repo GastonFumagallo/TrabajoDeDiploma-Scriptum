@@ -19,6 +19,7 @@ namespace Controladora
         private const int MaxIntentosFallidos = 5;
         private const int MinutosBloqueo = 15;
         private const int MinutosVigenciaRecuperacion = 30;
+        private const int MinutosEntreRecuperaciones = 5;
         private const string MensajeCredencialesInvalidas = "Usuario o clave incorrecta.";
 
         private static readonly Lazy<ControladoraUsuarios> instancia = new(() => new ControladoraUsuarios());
@@ -184,8 +185,12 @@ namespace Controladora
         /// <summary>
         /// Recuperación desde el login. Envía una clave temporal que vence en 30 minutos y convive con la actual:
         /// quien conozca el nombre y el email de otro no puede dejarlo sin acceso. No informa si los datos existen.
+        /// Si ya se le mandó una hace menos de 5 minutos no envía otra: evita que le llenen la casilla de correos.
         /// </summary>
-        public void SolicitarRecuperacion(string nombre, string mail)
+        public void SolicitarRecuperacion(string nombre, string mail) =>
+            SolicitarRecuperacion(nombre, mail, ServiciosUsuario.SendMail, DateTime.Now);
+
+        internal void SolicitarRecuperacion(string nombre, string mail, Func<Usuario, string, bool> enviar, DateTime ahora)
         {
             using var db = new Libreria();
             var usuario = BuscarPorNombre(db.Usuarios.Include(u => u.USU_Persona), nombre);
@@ -195,15 +200,22 @@ namespace Controladora
                 return;
             }
 
+            // El envío anterior se deduce del vencimiento de su clave. Entrar o un reseteo la borran, y ahí se puede volver a pedir.
+            if (usuario.USU_ClaveTemporalVence > ahora.AddMinutes(MinutosVigenciaRecuperacion - MinutosEntreRecuperaciones))
+            {
+                BitacoraSeguridad.Registrar(BitacoraSeguridad.RecuperacionSolicitada, "Pedido repetido: no se envió otro correo", nombre);
+                return;
+            }
+
             var temporal = ServiciosUsuario.GenerarPassword();
-            if (!ServiciosUsuario.SendMail(usuario, temporal))
+            if (!enviar(usuario, temporal))
             {
                 BitacoraSeguridad.Registrar(BitacoraSeguridad.RecuperacionSolicitada, "No se pudo enviar el email", nombre);
                 return;
             }
 
             usuario.USU_ClaveTemporal = HasherClaves.Hashear(temporal);
-            usuario.USU_ClaveTemporalVence = DateTime.Now.AddMinutes(MinutosVigenciaRecuperacion);
+            usuario.USU_ClaveTemporalVence = ahora.AddMinutes(MinutosVigenciaRecuperacion);
             db.SaveChanges();
             BitacoraSeguridad.Registrar(BitacoraSeguridad.RecuperacionSolicitada, "Clave temporal enviada", nombre);
         }
