@@ -17,6 +17,7 @@ namespace Modelo
         MejoresClientes,
         ComprasPorProveedor,
         OrdenesReposicion,
+        CuentasCorrientes,
     }
 
     public enum Agrupacion { Diaria, Semanal, Mensual }
@@ -171,6 +172,19 @@ namespace Modelo
         public decimal GananciaPotencial => ValorVenta - CostoTotal;
         public decimal Margen => ValorVenta == 0 ? 0 : GananciaPotencial / ValorVenta;
         public decimal Participacion { get; set; }
+    }
+
+    /// <summary>Situación de hoy de un cliente con saldo. Negativo = a favor del cliente.</summary>
+    public sealed class CuentaCorrienteReporteDTO
+    {
+        public string Cliente { get; set; } = string.Empty;
+        public string? Documento { get; set; }
+        public decimal Limite { get; set; }
+        public decimal Saldo { get; set; }
+        public decimal Disponible => Limite - Saldo;
+        /// <summary>Última compra fiada no anulada.</summary>
+        public DateTime? UltimaCompra { get; set; }
+        public DateTime? UltimoCobro { get; set; }
     }
 
     public sealed class ClienteRankingDTO

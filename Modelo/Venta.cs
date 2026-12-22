@@ -125,6 +125,8 @@ namespace Modelo
         /// <summary>Devoluciones hechas en el período, aunque la venta sea anterior.</summary>
         public decimal TotalDevuelto { get; set; }
         public decimal TotalRecaudado => TotalVendido - TotalDevuelto;
+        /// <summary>De lo recaudado, lo que quedó en cuenta corriente: vendido fiado menos lo devuelto por ese medio.</summary>
+        public decimal TotalFiado { get; set; }
         public decimal TicketPromedio => CantidadCompletadas == 0 ? 0 : Math.Round(TotalVendido / CantidadCompletadas, 2);
     }
 

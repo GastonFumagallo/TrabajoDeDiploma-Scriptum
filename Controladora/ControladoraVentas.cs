@@ -50,7 +50,9 @@ namespace Controladora
             if (filtro.MetodoPagoId is int medio)   // de una venta combinada, sólo lo que se cobró con ese medio
                 metricas.TotalVendido = await query.Where(v => !v.VEN_Anulada).SelectMany(v => v.VEN_Pagos)
                     .Where(p => p.MP_ID == medio).SumAsync(p => (decimal?)p.PAG_Monto, ct) ?? 0m;
-            metricas.TotalDevuelto = await DevueltoEnPeriodoAsync(sinPeriodo, filtro, ct);
+            var devoluciones = DevolucionesEnPeriodo(sinPeriodo, filtro);
+            metricas.TotalDevuelto = await DevueltoAsync(devoluciones, filtro, ct);
+            metricas.TotalFiado = await FiadoAsync(query, devoluciones, filtro, ct);
 
             var ordenada = query.OrderByDescending(v => v.VEN_Fecha).ThenByDescending(v => v.VEN_ID);
             var paginada = tamañoPagina is int tam
@@ -85,10 +87,10 @@ namespace Controladora
         }
 
         /// <summary>
-        /// Lo reintegrado en el período, sobre ventas que cumplen los demás filtros: el período se compara con la fecha
-        /// de la devolución, no con la de la venta. Con filtro por medio, sólo lo que se reintegró por ese medio.
+        /// Devoluciones vigentes del período, sobre ventas que cumplen los demás filtros: el período se compara con la fecha
+        /// de la devolución, no con la de la venta.
         /// </summary>
-        private static async Task<decimal> DevueltoEnPeriodoAsync(IQueryable<Venta> ventas, FiltroVentas filtro, CancellationToken ct)
+        private static IQueryable<Devolucion> DevolucionesEnPeriodo(IQueryable<Venta> ventas, FiltroVentas filtro)
         {
             var devoluciones = ventas.SelectMany(v => v.VEN_Devoluciones).Where(d => !d.DEV_Anulada);
             if (filtro.Desde is DateTime desde)
@@ -98,10 +100,31 @@ namespace Controladora
                 var hastaExclusivo = hasta.Date.AddDays(1);
                 devoluciones = devoluciones.Where(d => d.DEV_Fecha < hastaExclusivo);
             }
+            return devoluciones;
+        }
+
+        /// <summary>Con filtro por medio, sólo lo que se reintegró por ese medio.</summary>
+        private static async Task<decimal> DevueltoAsync(IQueryable<Devolucion> devoluciones, FiltroVentas filtro, CancellationToken ct)
+        {
             if (filtro.MetodoPagoId is int medio)
                 return await devoluciones.SelectMany(d => d.DEV_Reintegros).Where(r => r.RDV_Pago.MP_ID == medio)
                     .SumAsync(r => (decimal?)r.RDV_Monto, ct) ?? 0m;
             return await devoluciones.SumAsync(d => (decimal?)d.DEV_Total, ct) ?? 0m;
+        }
+
+        /// <summary>Lo vendido con cuenta corriente menos lo devuelto a ella. Con filtro por otro medio, cero.</summary>
+        private static async Task<decimal> FiadoAsync(IQueryable<Venta> ventas, IQueryable<Devolucion> devoluciones, FiltroVentas filtro, CancellationToken ct)
+        {
+            var pagos = ventas.Where(v => !v.VEN_Anulada).SelectMany(v => v.VEN_Pagos)
+                .Where(p => p.PAG_MetodoPago.MP_Tipo == TipoMedioPago.CuentaCorriente);
+            var reintegros = devoluciones.SelectMany(d => d.DEV_Reintegros)
+                .Where(r => r.RDV_Pago.PAG_MetodoPago.MP_Tipo == TipoMedioPago.CuentaCorriente);
+            if (filtro.MetodoPagoId is int medio)
+            {
+                pagos = pagos.Where(p => p.MP_ID == medio);
+                reintegros = reintegros.Where(r => r.RDV_Pago.MP_ID == medio);
+            }
+            return (await pagos.SumAsync(p => (decimal?)p.PAG_Monto, ct) ?? 0m) - (await reintegros.SumAsync(r => (decimal?)r.RDV_Monto, ct) ?? 0m);
         }
 
         private static IQueryable<Venta> EnPeriodo(IQueryable<Venta> query, FiltroVentas filtro)

@@ -48,6 +48,7 @@ namespace Controladora
                 TipoReporte.MejoresClientes => await MejoresClientesAsync(db, p, ct),
                 TipoReporte.ComprasPorProveedor => await ComprasPorProveedorAsync(db, p, ct),
                 TipoReporte.OrdenesReposicion => await OrdenesReposicionAsync(db, p, ct),
+                TipoReporte.CuentasCorrientes => await CuentasCorrientesAsync(db, ct),
                 _ => throw new ArgumentOutOfRangeException(nameof(p.Tipo)),
             };
         }
@@ -662,6 +663,70 @@ namespace Controladora
         #endregion
 
         #region 6. Mejores clientes
+
+        /// <summary>Quién debe y cuánto, hoy: no depende del período. Incluye a los clientes dados de baja con saldo.</summary>
+        private static async Task<ResultadoReporte> CuentasCorrientesAsync(Libreria db, CancellationToken ct)
+        {
+            var saldos = await CuentaCorrienteService.SaldosAsync(db, db.Clientes, ct);
+            var conSaldo = saldos.Where(s => s.Value != 0m).Select(s => s.Key).ToList();
+            var compras = await CuentaCorrienteService.PagosFiados(db)
+                .GroupBy(x => x.PAG_Venta.CLI_ID).Select(g => new { g.Key, Fecha = g.Max(x => x.PAG_Venta.VEN_Fecha) }).ToDictionaryAsync(x => x.Key, x => x.Fecha, ct);
+            var cobros = await db.CobrosCuenta.Where(c => !c.COB_Anulado)
+                .GroupBy(c => c.CLI_ID).Select(g => new { g.Key, Fecha = g.Max(c => c.COB_Fecha) }).ToDictionaryAsync(x => x.Key, x => x.Fecha, ct);
+
+            var clientes = await db.Clientes.AsNoTracking().Where(c => conSaldo.Contains(c.CLI_ID))
+                .Select(c => new { c.CLI_ID, c.CLI_Persona.PER_Nombre, c.CLI_Documento, c.CLI_LimiteCredito }).ToListAsync(ct);
+            var filas = clientes
+                .Select(c => new CuentaCorrienteReporteDTO
+                {
+                    Cliente = c.PER_Nombre,
+                    Documento = c.CLI_Documento,
+                    Limite = c.CLI_LimiteCredito,
+                    Saldo = saldos[c.CLI_ID],
+                    UltimaCompra = compras.TryGetValue(c.CLI_ID, out var compra) ? compra : null,
+                    UltimoCobro = cobros.TryGetValue(c.CLI_ID, out var cobro) ? cobro : null,
+                })
+                .OrderByDescending(f => f.Saldo).ThenBy(f => f.Cliente)
+                .ToList();
+
+            var deudores = filas.Where(f => f.Saldo > 0m).ToList();
+            var mayores = deudores.Take(10).ToList();
+            decimal deuda = deudores.Sum(f => f.Saldo);
+            return new ResultadoReporte
+            {
+                Titulo = "Cuentas corrientes",
+                Descripcion = $"Saldos al {DateTime.Now:dd/MM/yyyy HH:mm} · clientes con saldo distinto de cero",
+                Kpis = new()
+                {
+                    new("Total adeudado", deuda, FormatoValor.Moneda, $"{deudores.Count:N0} cliente(s) con deuda"),
+                    new("Saldo a favor de clientes", -filas.Where(f => f.Saldo < 0m).Sum(f => f.Saldo), FormatoValor.Moneda),
+                    new("Mayor deuda", mayores.FirstOrDefault()?.Saldo ?? 0m, FormatoValor.Moneda, mayores.FirstOrDefault()?.Cliente),
+                    new("Deuda promedio", deudores.Count == 0 ? 0m : deuda / deudores.Count, FormatoValor.Moneda),
+                },
+                Columnas = new()
+                {
+                    new(nameof(CuentaCorrienteReporteDTO.Cliente), "Cliente", FormatoValor.Texto, 200),
+                    new(nameof(CuentaCorrienteReporteDTO.Documento), "Documento", FormatoValor.Texto, 90),
+                    new(nameof(CuentaCorrienteReporteDTO.Limite), "Límite", FormatoValor.Moneda),
+                    new(nameof(CuentaCorrienteReporteDTO.Saldo), "Saldo", FormatoValor.Moneda),
+                    new(nameof(CuentaCorrienteReporteDTO.Disponible), "Disponible", FormatoValor.Moneda),
+                    new(nameof(CuentaCorrienteReporteDTO.UltimaCompra), "Última compra", FormatoValor.Fecha, 90),
+                    new(nameof(CuentaCorrienteReporteDTO.UltimoCobro), "Último cobro", FormatoValor.Fecha, 90),
+                },
+                Filas = filas,
+                TipoFila = typeof(CuentaCorrienteReporteDTO),
+                Graficos = new()
+                {
+                    new GraficoReporte
+                    {
+                        Tipo = TipoGrafico.BarrasHorizontales,
+                        Titulo = "Mayores deudas",
+                        Etiquetas = mayores.Select(f => f.Cliente).ToArray(),
+                        Series = new() { new("Saldo", mayores.Select(f => (double)f.Saldo).ToArray()) },
+                    },
+                },
+            };
+        }
 
         private static async Task<ResultadoReporte> MejoresClientesAsync(Libreria db, ParametrosReporte p, CancellationToken ct)
         {
