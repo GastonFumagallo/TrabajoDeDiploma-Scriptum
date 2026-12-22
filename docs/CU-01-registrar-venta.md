@@ -30,7 +30,7 @@ Redactada a partir del código real: `Vista/FrmRealizarVenta.cs`, `Vista/FrmGest
 
 **Descripción / Objetivo:**
 Permite al cajero armar un carrito con uno o más libros, elegir cliente y medio de pago, y cobrar. El
-sistema registra la venta con sus detalles y su pago, la asocia a la caja abierta y descuenta el stock de
+sistema registra la venta con sus detalles y sus pagos, la asocia a la caja abierta y descuenta el stock de
 cada libro, todo dentro de una única transacción. Al finalizar ofrece imprimir el ticket.
 
 ---
@@ -53,11 +53,12 @@ cada libro, todo dentro de una única transacción. Al finalizar ofrece imprimir
 
 ### 3.1 De éxito
 
-1. Se persiste una **`Venta`** con fecha, cliente, medio de pago, subtotal, porcentaje y monto de descuento,
+1. Se persiste una **`Venta`** con fecha, cliente, medio de pago (vacío si se pagó con dos), subtotal, porcentaje y monto de descuento,
    ajuste por medio de pago, IVA, total, usuario que la registró y la caja abierta (`CAJ_ID`).
 2. Se persiste un **`DetalleVenta`** por cada libro distinto, con cantidad, precio unitario y costo unitario
    vigentes en la base al momento de la venta.
-3. Se persiste un **`PagoVenta`** con el monto, lo recibido y el vuelto. Este registro, junto con el `CAJ_ID`
+3. Se persiste un **`PagoVenta`** por cada medio usado (uno o dos), con el monto, su recargo o descuento, lo recibido y
+   el vuelto. Este registro, junto con el `CAJ_ID`
    de la venta, es lo que la caja totaliza al cerrar (la venta no genera un `MovimientoCaja`).
 4. Se descuenta `LIB_Stock` de cada libro vendido.
 5. Se persiste un **`MovimientoStock`** de tipo `VENTA` por cada libro, con stock anterior, stock resultante,
@@ -101,7 +102,7 @@ cada libro, todo dentro de una única transacción. Al finalizar ofrece imprimir
 | 20 | | Revalida contra la base: cliente existente y activo, medio de pago existente y activo, libros existentes y activos. |
 | 21 | | Recalcula los importes con los **precios actuales de la base** y verifica que el total coincida con el que vio el actor y que el pago lo cubra. |
 | 22 | | Descuenta el stock de cada libro con una actualización condicional (solo si el stock alcanza). |
-| 23 | | Guarda la `Venta`, sus `DetalleVenta` y el `PagoVenta`, asociados a la caja. Luego guarda los `MovimientoStock` con el número de comprobante. |
+| 23 | | Guarda la `Venta`, sus `DetalleVenta` y un `PagoVenta` por medio, asociados a la caja. Luego guarda los `MovimientoStock` con el número de comprobante. |
 | 24 | | Confirma la transacción (commit). |
 | 25 | | Limpia el carrito, recarga el catálogo con el stock actualizado e informa: *"Venta TK-000123 registrada"*, con el vuelto si corresponde, y pregunta si desea imprimir el ticket. |
 | 26 | Responde **Sí**. | |
@@ -158,6 +159,14 @@ cada libro, todo dentro de una única transacción. Al finalizar ofrece imprimir
 1. Si el actor intenta salir del punto de venta con líneas en el carrito, el sistema pregunta si desea
    descartar la venta. Si responde que no, permanece en la pantalla.
 
+**A12 — Dividir el pago entre dos medios** (pasos 11 a 14)
+1. El actor presiona "Dividir pago" (F7). El sistema agrega un segundo medio, distinto del primero.
+2. El actor ingresa cuánto se cobra con el primer medio. El sistema calcula cuánto falta y lo asigna al segundo, cada uno con
+   su propio recargo o descuento (ver **RN-06**).
+3. Si uno de los dos es efectivo, "Recibido en efectivo" propone sólo esa parte y el vuelto sale de ella.
+4. Si cambia el carrito o el descuento, el importe del primer medio se mantiene y se recalcula el resto.
+5. "Quitar división" (F7) vuelve a un solo medio. El flujo continúa en el paso 15; la confirmación muestra los dos importes.
+
 ---
 
 ## 6. Flujos de excepción
@@ -172,7 +181,8 @@ cada libro, todo dentro de una única transacción. Al finalizar ofrece imprimir
 | E4 | 7 | La cantidad supera el stock disponible. | *"Stock insuficiente de '…': disponible N"* o *"Sin stock disponible de '…'"*. No se agrega. |
 | E5 | 16 | El carrito está vacío. | *"Agregue al menos un libro a la venta."* |
 | E6 | 16 | La caja mostrada en pantalla ya no está abierta. | *"No hay una caja abierta: no se pueden registrar ventas…"* |
-| E7 | 16 | Efectivo con monto recibido menor al total. | *"El monto recibido ($…) no cubre el total ($…)."* |
+| E7 | 16 | Efectivo con monto recibido menor al total. | *"El monto recibido ($…) no cubre el total ($…)."* Con el pago dividido se compara con *"la parte en efectivo"*. |
+| E17 | 16 | Pago dividido con un importe en cero, o que ya cubre todo. | *"El importe con … tiene que ser mayor a $0 y menor a $…."* |
 
 **Detectados al registrar** (rollback; el sistema muestra *"La venta NO se registró"*, recarga el catálogo,
 los medios de pago y la caja, y conserva el carrito con los precios actualizados):
@@ -181,7 +191,7 @@ los medios de pago y la caja, y conserva el carrito con los precios actualizados
 |---|---|---|---|
 | E8 | 19 | La caja se cerró desde otro puesto antes de registrar. | *"No hay una caja abierta. Abrí la caja desde Ventas antes de registrar ventas."* |
 | E9 | 20 | El cliente fue eliminado o dado de baja. | *"El cliente seleccionado ya no existe."* / *"…está dado de baja."* |
-| E10 | 20 | El medio de pago ya no existe o está inactivo. | *"El medio de pago seleccionado no existe o está inactivo."* |
+| E10 | 20 | El medio de pago ya no existe o está inactivo. | *"El medio de pago seleccionado no existe o está inactivo."* Si el pago estaba dividido, se quita la división y se avisa. |
 | E11 | 20 | Un libro del carrito ya no existe o fue dado de baja. | *"Uno o más libros del carrito ya no existen."* / *"'…' está dado de baja y no se puede vender."* |
 | E12 | 21 | El total cambió porque se modificaron precios o el ajuste del medio de pago. | *"El total cambió desde que se armó el carrito (antes $…, ahora $…). Revise la venta antes de cobrar."*, con la lista de lo que cambió (por ejemplo, *"Rayuela: $18.000,00 → $19.500,00"*). El carrito queda con los valores nuevos. |
 | E13 | 22 | Otra venta simultánea consumió el stock. | *"Stock insuficiente para '…'."* |
@@ -204,14 +214,14 @@ los medios de pago y la caja, y conserva el carrito con los precios actualizados
 | RN-02 | Solo puede haber una caja abierta a la vez. |
 | RN-03 | Si no se elige cliente, la venta se registra a nombre de "Consumidor Final". |
 | RN-04 | El descuento manual va de 0 % al tope configurado en `Ventas:DescuentoMaximoPorcentaje` (30 % por defecto) y requiere el permiso `AplicarDescuento`. |
-| RN-05 | El medio de pago ajusta el total sobre la base ya descontada. Cada medio tiene un **tipo** (efectivo, débito, crédito, transferencia u otro) y un **porcentaje de ajuste** configurable entre −50 % y +50 %. Valores iniciales: efectivo 0 %, débito −5 %, crédito +10 %, transferencia −2 %. Cambiar el porcentaje no altera las ventas registradas; el tipo no se puede cambiar si el medio ya tiene ventas. |
-| RN-06 | Fórmula de importes: `Subtotal = Σ precio × cantidad`; `Descuento = Subtotal × %`; `Base = Subtotal − Descuento`; `Total = Base con el ajuste del medio`; `Vuelto = Recibido − Total`. Se redondea a 2 decimales. |
+| RN-05 | El medio de pago ajusta el total sobre la base ya descontada. Si se paga con dos medios, cada uno ajusta sólo la parte que cubre. Cada medio tiene un **tipo** (efectivo, débito, crédito, transferencia u otro) y un **porcentaje de ajuste** configurable entre −50 % y +50 %. Valores iniciales: efectivo 0 %, débito −5 %, crédito +10 %, transferencia −2 %. Cambiar el porcentaje no altera las ventas registradas; el tipo no se puede cambiar si el medio ya tiene ventas. |
+| RN-06 | Fórmula de importes: `Subtotal = Σ precio × cantidad`; `Descuento = Subtotal × %`; `Base = Subtotal − Descuento`; `Total = Base con el ajuste del medio`; `Vuelto = Recibido − Total`. Con dos medios: `Cubre₁ = Importe₁ / (1 + ajuste₁)`; `Importe₂ = (Base − Cubre₁) × (1 + ajuste₂)`; `Total = Importe₁ + Importe₂`. Por ejemplo, $60.000 con $20.000 en efectivo y el resto con crédito (+10 %): $44.000 con crédito, total $64.000. Se redondea a 2 decimales. |
 | RN-07 | El IVA se informa como contenido en el precio, según `Ventas:TasaIVA`. Por defecto es 0 (venta de libros exenta), por lo que el IVA registrado es $0. |
-| RN-08 | Solo el efectivo admite monto recibido y vuelto. En los demás medios se cobra el total exacto. |
+| RN-08 | Solo el efectivo admite monto recibido y vuelto. En los demás medios se cobra el importe exacto. Con el pago dividido, el vuelto sale sólo de la parte en efectivo. |
 | RN-09 | Los precios y costos que se guardan son los vigentes en la base al registrar, no los que mostraba el carrito. Si el total difiere del que vio el cajero, la venta se rechaza. |
 | RN-10 | El stock nunca puede quedar negativo: el descuento se aplica solo si el stock alcanza, aun con ventas simultáneas. |
 | RN-11 | Solo se pueden vender libros activos, a clientes activos y con medios de pago activos. |
-| RN-12 | Cada venta tiene un único pago, con un único medio de pago. |
+| RN-12 | Cada venta tiene uno o dos pagos, con medios distintos. |
 | RN-13 | Todo cambio de stock por venta genera un movimiento de stock de tipo `VENTA` con el número de comprobante. |
 | RN-14 | Si el mismo libro llegara en más de una línea, se consolida en un solo detalle con la cantidad sumada. |
 | RN-15 | El comprobante se numera al registrar, con formato `TK-` más el número de venta en 6 dígitos. |
@@ -220,7 +230,7 @@ los medios de pago y la caja, y conserva el carrito con los precios actualizados
 
 ## 8. Requisitos especiales
 
-- **Atajos de teclado:** F2 buscador, F3 cliente, F4 medio de pago, F5 registrar, F6 monto recibido,
+- **Atajos de teclado:** F2 buscador, F3 cliente, F4 medio de pago, F5 registrar, F6 monto recibido, F7 dividir pago,
   F8 imprimir último ticket, Esc cancelar.
 - **Lector de código de barras:** un ISBN leído y seguido de Enter agrega 1 unidad sin pasos intermedios.
 - **Doble envío:** mientras la venta se está registrando, la pantalla queda bloqueada y no se puede volver a

@@ -188,7 +188,7 @@ class Venta {
     +VEN_IVA: decimal
     +VEN_Total: decimal
     +MP_ID: int
-    +VEN_MetodoPago: MetodoPago[1]
+    +VEN_MetodoPago: MetodoPago[0..1]
     +VEN_Usuario: string
     +CAJ_ID: int
     +VEN_Caja: Caja[0..1]
@@ -204,7 +204,7 @@ class Venta {
     +RegistrarVenta(solicitud: SolicitudVenta, totalEsperado: decimal): ResultadoVenta
     +PrevisualizarAnulacion(ventaId: int): VistaPreviaAnulacion
     +AnularVenta(ventaId: int, motivo: string): ResultadoVenta
-    +Calcular(subtotal: decimal, porcentajeDescuento: decimal, metodoPago: MetodoPago): CalculoVenta
+    +Calcular(subtotal: decimal, porcentajeDescuento: decimal, pagos: List<PagoPropuesto>, montoRecibido: decimal): CalculoVenta
     +BuscarVentas(filtro: FiltroVentas, pagina: int, tamañoPagina: int): PaginaVentas
     +GenerarTicket(ventaId: int): TicketVentaDTO
     +{static} FormatearComprobante(ventaId: int): string
@@ -243,6 +243,7 @@ class Devolucion {
     --
     +Preparar(ventaId: int): DevolucionPreparadaDTO
     +Calcular(datos: DevolucionPreparadaDTO, items: List<ItemDevolucion>): CalculoDevolucion
+    +Repartir(datos: DevolucionPreparadaDTO, total: decimal): List<ReintegroDTO>
     +Registrar(solicitud: SolicitudDevolucion): ResultadoDevolucion
     +Anular(devolucionId: int, motivo: string): void
     +Listar(ventaId: int): List<DevolucionListadoDTO>
@@ -277,6 +278,7 @@ class PagoVenta {
     +MP_ID: int
     +PAG_MetodoPago: MetodoPago[1]
     +PAG_Monto: decimal
+    +PAG_Ajuste: decimal
     +PAG_Recibido: decimal
     +PAG_Vuelto: decimal
     +PAG_Fecha: DateTime
@@ -458,9 +460,9 @@ MovimientoStock ..> TipoMovimientoStock
 
 ' --- Ventas ---
 Venta "1" *-- "1..*" DetalleVenta
-Venta "1" *-- "1" PagoVenta
+Venta "1" *-- "1..2" PagoVenta
 Venta "0..*" -- "1" Cliente
-Venta "0..*" -- "1" MetodoPago
+Venta "0..*" -- "0..1" MetodoPago
 DetalleVenta "0..*" -- "1" Libro
 PagoVenta "0..*" -- "1" MetodoPago
 MetodoPago ..> TipoMedioPago

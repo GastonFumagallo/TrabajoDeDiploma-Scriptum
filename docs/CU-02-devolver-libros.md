@@ -50,10 +50,10 @@ original no se modifica.
 
 1. Se persiste una **`Devolucion`** con fecha, caja abierta, usuario, motivo, subtotal, IVA y total.
 2. Se persiste un **`DetalleDevolucion`** por cada libro devuelto, con la cantidad, los dañados y su importe.
-3. Se persiste un **`ReintegroDevolucion`** contra el pago de la venta, si hay dinero para devolver.
+3. Se persiste un **`ReintegroDevolucion`** contra cada pago de la venta, si hay dinero para devolver por ese medio.
 4. Los libros sanos vuelven al stock, con un **`MovimientoStock`** de tipo `DEVOLUCION` cada uno y el comprobante como
    referencia (formato `DV-000123`). Los dañados no vuelven.
-5. Si la venta fue en efectivo, el total se resta del efectivo esperado de la caja abierta.
+5. Lo que se devuelve en efectivo se resta del efectivo esperado de la caja abierta.
 6. La venta aparece como "Devolución parcial" o "Devuelta", y ya no se puede anular.
 
 ### 3.2 De fallo
@@ -110,6 +110,10 @@ original no se modifica.
    y en los reportes.
 3. La devolución sigue a la vista, tachada y con el motivo. Los libros se pueden volver a devolver.
 
+**A6 — Venta pagada con dos medios** (paso 5)
+1. El sistema reparte lo que se devuelve entre los dos medios (RN-04) y muestra cuánto corresponde a cada uno.
+2. De la caja sale sólo la parte en efectivo; la otra se devuelve por fuera del sistema. El comprobante detalla las dos.
+
 ---
 
 ## 6. Flujos de excepción
@@ -139,8 +143,8 @@ original no se modifica.
 | RN-01 | Se reintegra lo que el cliente pagó, no el precio de lista: el descuento y el ajuste del medio de pago de la venta se reparten en proporción. |
 | RN-02 | El plazo se configura en `Ventas:DiasDevolucion` (30 días corridos por defecto). El día del vencimiento todavía se puede devolver. |
 | RN-03 | Una venta admite varias devoluciones. Entre todas nunca superan lo vendido ni lo cobrado, y al devolver lo último se reintegra exactamente lo que queda. |
-| RN-04 | El reintegro se hace por el mismo medio de pago de la venta. |
-| RN-05 | El efectivo sale siempre de la caja abierta y no puede superar lo que hay en ella. Las cajas cerradas no cambian. |
+| RN-04 | El reintegro se hace por el mismo medio de pago de la venta. Si se pagó con dos, se reparte en proporción a lo cobrado con cada uno; al devolver lo último, cada medio reintegra exactamente lo que le queda. |
+| RN-05 | El efectivo sale siempre de la caja abierta y no puede superar lo que hay en ella; se controla sólo la parte en efectivo. Las cajas cerradas no cambian. |
 | RN-06 | Los libros dañados se reintegran igual, pero no vuelven al stock. |
 | RN-07 | Se puede devolver aunque el libro, el cliente o el medio de pago estén dados de baja. |
 | RN-08 | Una venta con devoluciones vigentes no se puede anular. |
