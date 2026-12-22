@@ -74,12 +74,18 @@ namespace Modelo
         /// <summary>Al anular: efectivo que salió de la caja <see cref="CajaReintegroId"/> (0 y null si no hubo reintegro).</summary>
         public decimal EfectivoReintegrado { get; private init; }
         public int? CajaReintegroId { get; private init; }
+        /// <summary>Al anular: lo cobrado sin efectivo, que se devuelve por fuera del sistema, y con qué medios.</summary>
+        public decimal PorOtrosMedios { get; private init; }
+        public string OtrosMedios { get; private init; } = string.Empty;
 
         public static ResultadoVenta Ok(int ventaId, CalculoVenta? calculo = null) =>
             new() { Exito = true, VentaId = ventaId, Calculo = calculo };
 
-        public static ResultadoVenta Anulada(int ventaId, decimal efectivoReintegrado, int? cajaReintegroId) =>
-            new() { Exito = true, VentaId = ventaId, EfectivoReintegrado = efectivoReintegrado, CajaReintegroId = cajaReintegroId };
+        public static ResultadoVenta Anulada(int ventaId, VistaPreviaAnulacion aplicada) => new()
+        {
+            Exito = true, VentaId = ventaId, EfectivoReintegrado = aplicada.EfectivoAReintegrar, CajaReintegroId = aplicada.CajaId,
+            PorOtrosMedios = aplicada.PorOtrosMedios, OtrosMedios = aplicada.OtrosMedios,
+        };
 
         public static ResultadoVenta Error(string mensaje) =>
             new() { Exito = false, Mensaje = mensaje };
@@ -89,5 +95,10 @@ namespace Modelo
     /// Qué pasaría al anular una venta: cuánto efectivo hay que devolver y de qué caja sale (0 y null si no hay
     /// reintegro), o el motivo por el que no se puede.
     /// </summary>
-    public sealed record VistaPreviaAnulacion(decimal EfectivoAReintegrar, int? CajaId, string? Impedimento);
+    public sealed record VistaPreviaAnulacion(decimal EfectivoAReintegrar, int? CajaId, string? Impedimento)
+    {
+        /// <summary>Lo cobrado sin efectivo, que se devuelve por fuera del sistema (0 si no hubo), y con qué medios.</summary>
+        public decimal PorOtrosMedios { get; init; }
+        public string OtrosMedios { get; init; } = "";
+    }
 }

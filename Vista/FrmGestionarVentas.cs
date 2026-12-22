@@ -590,6 +590,8 @@ namespace Vista
             string reintegro = previa.CajaId is int cajaId
                 ? $"• Se devuelven {previa.EfectivoAReintegrar:C2} en efectivo de la caja #{cajaId}.\n"
                 : "";
+            if (previa.PorOtrosMedios > 0)
+                reintegro += $"• Se devuelven {previa.PorOtrosMedios:C2} por {previa.OtrosMedios}, por fuera del sistema.\n";
 
             // Paso 1: motivo obligatorio (queda registrado junto con el usuario y la fecha).
             string? motivo = DialogoMotivo.Pedir(this, $"Anular venta {venta.Comprobante}");
@@ -621,6 +623,9 @@ namespace Vista
                     MessageBox.Show($"La venta {venta.Comprobante} fue anulada y el stock fue repuesto." +
                         (resultado.CajaReintegroId is int cajaReintegro
                             ? $"\n\nDevolvé {resultado.EfectivoReintegrado:C2} en efectivo: salen de la caja #{cajaReintegro}."
+                            : "") +
+                        (resultado.PorOtrosMedios > 0
+                            ? $"\n\nDevolvé {resultado.PorOtrosMedios:C2} por {resultado.OtrosMedios}, por fuera del sistema."
                             : ""), "Venta anulada",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                 else

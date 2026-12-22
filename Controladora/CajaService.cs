@@ -386,8 +386,8 @@ namespace Controladora
             db.ReintegrosDevolucion.AsNoTracking().Where(r => r.RDV_Devolucion.CAJ_ID == cajaId && !r.RDV_Devolucion.DEV_Anulada);
 
         /// <summary>
-        /// Ventas no anuladas de la caja, agrupadas por medio de pago (un único pago por venta), efectivo que salió
-        /// de ella por anular ventas de otras cajas, ingresos y egresos manuales y devoluciones no anulados.
+        /// Ventas no anuladas de la caja, agrupadas por medio de pago (una venta combinada suma a cada medio lo
+        /// suyo), efectivo que salió de ella por anular ventas de otras cajas, ingresos y egresos manuales y devoluciones no anulados.
         /// </summary>
         private static async Task<TotalesCaja> TotalizarAsync(Libreria db, int cajaId, CancellationToken ct)
         {

@@ -295,23 +295,32 @@ namespace Controladora
                     v.VEN_Anulada,
                     v.CAJ_ID,
                     TieneDevoluciones = v.VEN_Devoluciones.Any(d => !d.DEV_Anulada),
-                    Efectivo = v.VEN_Pagos.Where(p => p.PAG_MetodoPago.MP_Tipo == TipoMedioPago.Efectivo).Sum(p => p.PAG_Monto),
+                    Pagos = v.VEN_Pagos.OrderBy(p => p.PAG_ID)
+                        .Select(p => new { p.PAG_Monto, p.PAG_MetodoPago.MP_Nombre, p.PAG_MetodoPago.MP_Tipo }).ToList(),
                 })
                 .FirstOrDefaultAsync(ct);
             if (venta == null) return Impedir("La venta no existe.");
             if (venta.VEN_Anulada) return Impedir("La venta ya estaba anulada.");
             if (venta.TieneDevoluciones)
                 return Impedir("La venta tiene devoluciones. Devolvé lo que queda en lugar de anularla.");
-            if (venta.Efectivo <= 0) return new VistaPreviaAnulacion(0m, null, null);
+            
+            decimal efectivo = venta.Pagos.Where(p => p.MP_Tipo == TipoMedioPago.Efectivo).Sum(p => p.PAG_Monto);
+            var otros = venta.Pagos.Where(p => p.MP_Tipo != TipoMedioPago.Efectivo).ToList();
+            VistaPreviaAnulacion Permitir(decimal reintegro, int? cajaId) => new(reintegro, cajaId, null)
+            {
+                PorOtrosMedios = otros.Sum(p => p.PAG_Monto),
+                OtrosMedios = string.Join(" + ", otros.Select(p => p.MP_Nombre)),
+            };
+            if (efectivo <= 0) return Permitir(0m, null);
 
             if (abierta == null)
                 return Impedir("Para devolver el efectivo de esta venta hace falta una caja abierta.");
-            if (await Controladora.CajaService.EfectivoDisponibleAsync(db, abierta, ct) < venta.Efectivo)
-                return Impedir($"La caja abierta no tiene efectivo suficiente para reintegrar {venta.Efectivo:C2}.");
+            if (await Controladora.CajaService.EfectivoDisponibleAsync(db, abierta, ct) < efectivo)
+                return Impedir($"La caja abierta no tiene efectivo suficiente para reintegrar {efectivo:C2}.");
 
             return venta.CAJ_ID == abierta.CAJ_ID
-                ? new VistaPreviaAnulacion(0m, null, null)
-                : new VistaPreviaAnulacion(venta.Efectivo, abierta.CAJ_ID, null);
+                ? Permitir(0m, null)
+                : Permitir(efectivo, abierta.CAJ_ID);
         }
 
         /// <summary>
@@ -379,7 +388,7 @@ namespace Controladora
 
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
-                return ResultadoVenta.Anulada(ventaId, evaluacion.EfectivoAReintegrar, evaluacion.CajaId);
+                return ResultadoVenta.Anulada(ventaId, evaluacion);
             }
             catch
             {
