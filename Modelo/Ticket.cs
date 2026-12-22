@@ -10,7 +10,9 @@ namespace Modelo
         public DateTime Fecha { get; set; }
 
         public string Cliente { get; set; }
-        public string MetodoPago { get; set; }
+        /// <summary>Lo cobrado con cada medio, en el orden en que se cargaron.</summary>
+        public List<ImporteMedioDTO> Pagos { get; set; } = new();
+        public string MetodoPago => string.Join(" + ", Pagos.Select(p => p.Medio));
 
         public decimal Subtotal { get; set; }
         public decimal Descuento { get; set; }

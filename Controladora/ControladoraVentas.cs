@@ -47,6 +47,9 @@ namespace Controladora
                     TotalVendido = g.Where(v => !v.VEN_Anulada).Sum(v => (decimal?)v.VEN_Total) ?? 0m,
                 })
                 .FirstOrDefaultAsync(ct) ?? new MetricasVentas();
+            if (filtro.MetodoPagoId is int medio)   // de una venta combinada, sólo lo que se cobró con ese medio
+                metricas.TotalVendido = await query.Where(v => !v.VEN_Anulada).SelectMany(v => v.VEN_Pagos)
+                    .Where(p => p.MP_ID == medio).SumAsync(p => (decimal?)p.PAG_Monto, ct) ?? 0m;
             metricas.TotalDevuelto = await DevueltoEnPeriodoAsync(sinPeriodo, filtro, ct);
 
             var ordenada = query.OrderByDescending(v => v.VEN_Fecha).ThenByDescending(v => v.VEN_ID);
@@ -60,7 +63,7 @@ namespace Controladora
                     VENDTO_ID = v.VEN_ID,
                     Fecha = v.VEN_Fecha,
                     Cliente = v.VEN_Cliente.CLI_Persona.PER_Nombre,
-                    MetodoPago = v.VEN_MetodoPago.MP_Nombre,
+                    Medios = v.VEN_Pagos.OrderBy(p => p.PAG_ID).Select(p => p.PAG_MetodoPago.MP_Nombre).ToList(),
                     TotalVenta = v.VEN_Total,
                     Anulada = v.VEN_Anulada,
                     Devuelto = v.VEN_Devoluciones.Where(d => !d.DEV_Anulada).Sum(d => (decimal?)d.DEV_Total) ?? 0m,
@@ -83,7 +86,7 @@ namespace Controladora
 
         /// <summary>
         /// Lo reintegrado en el período, sobre ventas que cumplen los demás filtros: el período se compara con la fecha
-        /// de la devolución, no con la de la venta.
+        /// de la devolución, no con la de la venta. Con filtro por medio, sólo lo que se reintegró por ese medio.
         /// </summary>
         private static async Task<decimal> DevueltoEnPeriodoAsync(IQueryable<Venta> ventas, FiltroVentas filtro, CancellationToken ct)
         {
@@ -95,6 +98,9 @@ namespace Controladora
                 var hastaExclusivo = hasta.Date.AddDays(1);
                 devoluciones = devoluciones.Where(d => d.DEV_Fecha < hastaExclusivo);
             }
+            if (filtro.MetodoPagoId is int medio)
+                return await devoluciones.SelectMany(d => d.DEV_Reintegros).Where(r => r.RDV_Pago.MP_ID == medio)
+                    .SumAsync(r => (decimal?)r.RDV_Monto, ct) ?? 0m;
             return await devoluciones.SumAsync(d => (decimal?)d.DEV_Total, ct) ?? 0m;
         }
 
@@ -128,7 +134,7 @@ namespace Controladora
             }
 
             if (filtro.MetodoPagoId is int metodoId)
-                query = query.Where(v => v.MP_ID == metodoId);
+                query = query.Where(v => v.VEN_Pagos.Any(p => p.MP_ID == metodoId));
 
             query = filtro.Estado switch
             {
@@ -159,7 +165,8 @@ namespace Controladora
                     NumeroVenta = v.VEN_ID,
                     Fecha = v.VEN_Fecha,
                     Cliente = v.VEN_Cliente.CLI_Persona.PER_Nombre,
-                    MetodoPago = v.VEN_MetodoPago.MP_Nombre,
+                    Pagos = v.VEN_Pagos.OrderBy(p => p.PAG_ID)
+                        .Select(p => new ImporteMedioDTO(p.PAG_MetodoPago.MP_Nombre, p.PAG_Monto)).ToList(),
                     Subtotal = v.VEN_Subtotal,
                     Descuento = v.VEN_Descuento,
                     AjusteMedioPago = v.VEN_AjusteMedioPago,

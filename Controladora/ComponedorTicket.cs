@@ -24,7 +24,11 @@ namespace Controladora
             hoja.Texto($"Venta N°: {ticket.NumeroVenta}");
             hoja.Texto($"Fecha: {ticket.Fecha:dd/MM/yyyy HH:mm}");
             hoja.Texto($"Cliente: {ticket.Cliente}");
-            hoja.Texto($"Método de Pago: {ticket.MetodoPago}");
+            if (ticket.Pagos.Count > 1)
+                foreach (var p in ticket.Pagos)
+                    hoja.Texto($"Pago con {p.Medio}: ${p.Importe:N2}");
+            else
+                hoja.Texto($"Método de Pago: {ticket.MetodoPago}");
             if (!string.IsNullOrEmpty(ticket.Usuario))
                 hoja.Texto($"Atendió: {ticket.Usuario}");
             hoja.Libros(ticket.Detalles);

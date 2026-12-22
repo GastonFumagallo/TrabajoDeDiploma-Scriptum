@@ -82,7 +82,9 @@ namespace Modelo
         public string Comprobante => Venta.FormatearComprobante(VENDTO_ID);
         public DateTime Fecha { get; set; }
         public string Cliente { get; set; }
-        public string MetodoPago { get; set; }
+        /// <summary>Uno, o dos si el pago fue combinado, en el orden en que se cargaron.</summary>
+        public List<string> Medios { get; set; } = new();
+        public string MetodoPago => string.Join(" + ", Medios);
         public decimal TotalVenta { get; set; }
         public string Estado => Anulada ? "Anulada"
             : DevueltaCompleta ? "Devuelta"
