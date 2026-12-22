@@ -10,6 +10,9 @@ namespace Modelo
 
         public decimal Disponible => Limite - Saldo;
 
+        /// <summary>Para que el vendedor sepa que debe, pague como pague; null si no debe. No impide venderle.</summary>
+        public string? AvisoDeuda => Saldo > 0m ? $"Este cliente debe {Saldo:C2}" : null;
+
         /// <summary>Por qué no se le puede fiar ese importe, o null si se puede. La usan la pantalla y el registro de la venta.</summary>
         public string? MotivoRechazo(decimal importe)
         {

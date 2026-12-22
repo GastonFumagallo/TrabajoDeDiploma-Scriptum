@@ -78,6 +78,7 @@ namespace Vista
             cbResto = new ComboBox();
             lblResto = new Label();
             lblCuenta = new Label();
+            lblDeuda = new Label();
             lblRecibidoTitulo = new Label();
             numMontoRecibido = new NumericUpDown();
             lblVueltoTitulo = new Label();
@@ -103,6 +104,7 @@ namespace Vista
             // 
             panelEncabezado.Controls.Add(lblTituloPOS);
             panelEncabezado.Controls.Add(flpInfoVenta);
+            panelEncabezado.Controls.Add(lblDeuda);
             panelEncabezado.Controls.Add(lblClienteTitulo);
             panelEncabezado.Controls.Add(cbCliente);
             panelEncabezado.Controls.Add(btnConsumidorFinal);
@@ -168,6 +170,15 @@ namespace Vista
             lblUsuario.TabIndex = 3;
             lblUsuario.Tag = "BLANCO";
             lblUsuario.Text = "Usuario:";
+            // 
+            // lblDeuda
+            // 
+            lblDeuda.Location = new Point(910, 6);
+            lblDeuda.Name = "lblDeuda";
+            lblDeuda.Size = new Size(376, 24);
+            lblDeuda.TabIndex = 9;
+            lblDeuda.TextAlign = ContentAlignment.MiddleRight;
+            lblDeuda.Visible = false;
             // 
             // lblClienteTitulo
             // 
@@ -810,6 +821,7 @@ namespace Vista
         private ComboBox cbResto;
         private Label lblResto;
         private Label lblCuenta;
+        private Label lblDeuda;
         private Label lblRecibidoTitulo;
         private NumericUpDown numMontoRecibido;
         private Label lblVueltoTitulo;
