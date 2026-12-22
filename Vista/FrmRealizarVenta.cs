@@ -77,7 +77,7 @@ namespace Vista
         private bool dividido;               // el pago se reparte entre cbMetodoPago (numImporte) y cbResto (lo que falta)
         private bool actualizandoResto;
         private int? ultimaVentaId;
-        private EstadoCuenta? cuenta;        // del cliente elegido, sólo si se le fía; null = todavía no se sabe
+        private EstadoCuenta? cuenta;        // del cliente elegido; null = todavía no se sabe
         private int? cuentaPedida;           // cliente cuya cuenta ya se consultó (o se está consultando)
 
         private readonly System.Windows.Forms.Timer timerBusqueda = new() { Interval = 150 };
@@ -121,6 +121,8 @@ namespace Vista
             btnConsumidorFinal.Left = btnNuevoCliente.Left - Px(6) - btnConsumidorFinal.Width;
             cbCliente.Left = btnConsumidorFinal.Left - Px(6) - cbCliente.Width;
             lblClienteTitulo.Left = cbCliente.Left;
+            lblDeuda.Left = lblClienteTitulo.Right + Px(6);
+            lblDeuda.Width = btnNuevoCliente.Right - lblDeuda.Left;
 
             int ancho = Math.Max(Px(120), cbCliente.Left - Px(12) - flpInfoVenta.Left);
             flpInfoVenta.WrapContents = enUnRenglon > ancho;
@@ -291,6 +293,8 @@ namespace Vista
             btnConsumidorFinal.Click += (_, _) => EstablecerCliente(consumidorFinal);
             btnNuevoCliente.Click += async (_, _) => await AltaRapidaClienteAsync();
             toolTip.SetToolTip(btnNuevoCliente, "Dar de alta un cliente nuevo");
+            lblDeuda.ForeColor = ScriptumTheme.Advertencia;
+            toolTip.SetToolTip(lblDeuda, "Deuda de su cuenta corriente. Se le puede vender igual con otro medio de pago.");
         }
 
         private void EstablecerCliente(ClienteItem? item)
@@ -300,7 +304,9 @@ namespace Vista
             clienteActual = item;
             if (!Equals(cbCliente.SelectedItem, item))
                 cbCliente.SelectedItem = item;
-            if (cambio) MostrarCuenta();
+            if (!cambio) return;
+            lblDeuda.Visible = false;   // era del cliente anterior
+            MostrarCuenta();
         }
 
         private async Task AltaRapidaClienteAsync()
@@ -806,12 +812,25 @@ namespace Vista
         /// <summary>Para volver a consultarla: pudo cambiar por una venta, un cobro o el límite.</summary>
         private void OlvidarCuenta() => (cuenta, cuentaPedida) = (null, null);
 
+        /// <summary>Se necesita uno de estos permisos para ver lo que debe un cliente.</summary>
+        private static bool PuedeVerCuenta => PermisoService.Instancia.TienePermiso(CuentaCorrienteService.PermisoVender)
+                                              || PermisoService.Instancia.TienePermiso(CuentaCorrienteService.PermisoCobrar);
+
         /// <summary>
-        /// Cuánto se le puede fiar al cliente, en rojo si no alcanza. Es un aviso: la regla la aplica FacadeVentas con el
-        /// saldo de ese momento.
+        /// Avisa si el cliente debe, pague como pague, y cuánto se le puede fiar, en rojo si no alcanza. Son avisos: la regla
+        /// la aplica FacadeVentas con el saldo de ese momento, y sólo a lo que se fía.
         /// </summary>
         private void MostrarCuenta()
         {
+            int? clienteId = clienteActual is { EsConsumidorFinal: false } elegido ? elegido.Cliente.CLIDTO_ID : null;
+            if (clienteId != null && cuenta?.ClienteId == clienteId)
+            {
+                lblDeuda.Text = "⚠ " + cuenta.AvisoDeuda;
+                lblDeuda.Visible = cuenta.AvisoDeuda != null;
+            }
+            else if (clienteId != null && cuentaPedida != clienteId && PuedeVerCuenta)
+                _ = CargarCuentaAsync(clienteId.Value);
+
             lblCuenta.Visible = SeFia;
             if (!SeFia) return;
 
@@ -824,10 +843,7 @@ namespace Vista
                 lblCuenta.Text = cuenta is { Limite: 0m, Saldo: >= 0m } ? "⚠ Sin cuenta corriente" : $"Disponible: {Moneda(Math.Max(0m, cuenta.Disponible))}";
             }
             else
-            {
-                lblCuenta.Text = "";
-                if (cuentaPedida != cliente.Cliente.CLIDTO_ID) _ = CargarCuentaAsync(cliente.Cliente.CLIDTO_ID);
-            }
+                lblCuenta.Text = "";   // se está consultando
             lblCuenta.ForeColor = rechazo == null ? ScriptumTheme.Exito : ScriptumTheme.Error;
             toolTip.SetToolTip(lblCuenta, rechazo ?? "Lo que se le puede fiar hoy, según su límite y lo que debe.");
         }
@@ -845,7 +861,9 @@ namespace Vista
             catch (Exception cancelada) when (ManejadorErrores.EsCancelacion(cancelada, cts.Token)) { }
             catch (Exception)
             {
-                if (!IsDisposed && cuentaPedida == clienteId) lblCuenta.Text = "No se pudo consultar";   // al registrar se controla igual
+                if (IsDisposed || cuentaPedida != clienteId) return;
+                lblCuenta.Text = "No se pudo consultar";   // al registrar se controla igual
+                lblDeuda.Visible = false;
             }
         }
 
