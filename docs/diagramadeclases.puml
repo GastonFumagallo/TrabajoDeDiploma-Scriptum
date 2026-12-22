@@ -303,6 +303,7 @@ enum TipoMedioPago <<enumeration>> {
     Debito
     Credito
     Transferencia
+    CuentaCorriente
 }
 
 ' =====================================================================
@@ -322,6 +323,8 @@ class Caja {
     +CAJ_TotalVentas: decimal
     +CAJ_ReintegrosEfectivo: decimal
     +CAJ_DevolucionesEfectivo: decimal
+    +CAJ_CobrosEfectivo: decimal
+    +CAJ_CobrosOtrosMedios: decimal
     +CAJ_IngresosEfectivo: decimal
     +CAJ_EgresosEfectivo: decimal
     +CAJ_EfectivoEsperado: decimal
@@ -369,6 +372,31 @@ class MovimientoCaja {
     +Registrar(movimiento: NuevoMovimientoCaja): int
     +Anular(movimientoId: int, motivo: string): void
     +Obtener(cajaId: int): MovimientosCajaDTO
+}
+
+class CobroCuenta {
+    +COB_ID: int
+    +CLI_ID: int
+    +COB_Cliente: Cliente[1]
+    +CAJ_ID: int
+    +COB_Caja: Caja[1]
+    +MP_ID: int
+    +COB_MetodoPago: MetodoPago[1]
+    +COB_Importe: decimal
+    +COB_SaldoPosterior: decimal
+    +COB_Fecha: DateTime
+    +COB_Usuario: string
+    +COB_Observacion: string
+    +COB_Anulado: bool
+    +COB_FechaAnulacion: DateTime
+    +COB_MotivoAnulacion: string
+    +COB_UsuarioAnulacion: string
+    --
+    +ObtenerEstado(clienteId: int): EstadoCuenta
+    +ObtenerResumen(clienteId: int): ResumenCuenta
+    +RegistrarCobro(solicitud: SolicitudCobro): ResultadoCobro
+    +AnularCobro(cobroId: int, motivo: string): void
+    +GenerarRecibo(cobroId: int): ReciboCobroDTO
 }
 
 enum TipoMovimientoCaja <<enumeration>> {
@@ -480,6 +508,9 @@ Caja "1" *-- "0..*" CajaTotalMedio
 CajaTotalMedio "0..*" -- "1" MetodoPago
 Caja ..> EstadoCaja
 Caja "1" -- "0..*" MovimientoCaja
+Caja "1" -- "0..*" CobroCuenta
+CobroCuenta "0..*" -- "1" Cliente
+CobroCuenta "0..*" -- "1" MetodoPago
 MovimientoCaja ..> TipoMovimientoCaja
 MovimientoCaja ..> ConceptoMovimientoCaja
 

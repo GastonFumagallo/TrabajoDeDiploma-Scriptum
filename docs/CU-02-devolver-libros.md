@@ -114,6 +114,10 @@ original no se modifica.
 1. El sistema reparte lo que se devuelve entre los dos medios (RN-04) y muestra cuánto corresponde a cada uno.
 2. De la caja sale sólo la parte en efectivo; la otra se devuelve por fuera del sistema. El comprobante detalla las dos.
 
+**A7 — Venta con cuenta corriente** (paso 5)
+1. Lo que corresponde a la parte fiada se descuenta de la deuda del cliente: no se entrega dinero ni se toca la caja.
+2. Si ya había pagado esa deuda, le queda saldo a favor, que se usa en su próxima compra fiada (CU-03).
+
 ---
 
 ## 6. Flujos de excepción
@@ -143,7 +147,7 @@ original no se modifica.
 | RN-01 | Se reintegra lo que el cliente pagó, no el precio de lista: el descuento y el ajuste del medio de pago de la venta se reparten en proporción. |
 | RN-02 | El plazo se configura en `Ventas:DiasDevolucion` (30 días corridos por defecto). El día del vencimiento todavía se puede devolver. |
 | RN-03 | Una venta admite varias devoluciones. Entre todas nunca superan lo vendido ni lo cobrado, y al devolver lo último se reintegra exactamente lo que queda. |
-| RN-04 | El reintegro se hace por el mismo medio de pago de la venta. Si se pagó con dos, se reparte en proporción a lo cobrado con cada uno; al devolver lo último, cada medio reintegra exactamente lo que le queda. |
+| RN-04 | El reintegro se hace por el mismo medio de pago de la venta. Si se pagó con dos, se reparte en proporción a lo cobrado con cada uno; al devolver lo último, cada medio reintegra exactamente lo que le queda. Lo pagado con cuenta corriente baja la deuda del cliente. |
 | RN-05 | El efectivo sale siempre de la caja abierta y no puede superar lo que hay en ella; se controla sólo la parte en efectivo. Las cajas cerradas no cambian. |
 | RN-06 | Los libros dañados se reintegran igual, pero no vuelven al stock. |
 | RN-07 | Se puede devolver aunque el libro, el cliente o el medio de pago estén dados de baja. |
@@ -156,4 +160,4 @@ original no se modifica.
 ## 8. Requisitos especiales
 
 - **Doble envío:** mientras se registra, la pantalla queda bloqueada y no se puede volver a registrar ni cerrar.
-- **Concurrencia:** se bloquean siempre en el mismo orden la caja, la venta y los libros, igual que al vender y al anular.
+- **Concurrencia:** se bloquean siempre en el mismo orden la caja, el cliente (si se le fió), la venta y los libros, igual que al vender y al anular.
