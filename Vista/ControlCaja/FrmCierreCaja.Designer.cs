@@ -44,6 +44,8 @@ namespace Vista.ControlCaja
             lblDevoluciones = new Label();
             lblOtrosMediosTitulo = new Label();
             lblOtrosMedios = new Label();
+            lblCobrosTitulo = new Label();
+            lblCobros = new Label();
             lblEsperadoTitulo = new Label();
             lblEsperado = new Label();
             lblContado = new Label();
@@ -181,6 +183,25 @@ namespace Vista.ControlCaja
             lblOtrosMediosTitulo.Text = "Devoluciones por otros medios (no salen de la caja)";
             lblOtrosMediosTitulo.Visible = false;
             //
+            // lblCobrosTitulo
+            //
+            lblCobrosTitulo.AutoSize = true;
+            lblCobrosTitulo.Location = new Point(16, 348);
+            lblCobrosTitulo.Name = "lblCobrosTitulo";
+            lblCobrosTitulo.Size = new Size(190, 20);
+            lblCobrosTitulo.TabIndex = 34;
+            lblCobrosTitulo.Text = "Cobros de cuenta corriente: efectivo / otros";
+            lblCobrosTitulo.Visible = false;
+            //
+            // lblCobros
+            //
+            lblCobros.Location = new Point(374, 348);
+            lblCobros.Name = "lblCobros";
+            lblCobros.Size = new Size(250, 20);
+            lblCobros.TabIndex = 35;
+            lblCobros.TextAlign = ContentAlignment.MiddleRight;
+            lblCobros.Visible = false;
+            //
             // lblOtrosMedios
             //
             lblOtrosMedios.Location = new Point(424, 348);
@@ -314,6 +335,8 @@ namespace Vista.ControlCaja
             Controls.Add(lblDevoluciones);
             Controls.Add(lblOtrosMediosTitulo);
             Controls.Add(lblOtrosMedios);
+            Controls.Add(lblCobrosTitulo);
+            Controls.Add(lblCobros);
             Controls.Add(lblEsperadoTitulo);
             Controls.Add(lblTotalVentas);
             Controls.Add(lblTotalVentasTitulo);
@@ -353,6 +376,8 @@ namespace Vista.ControlCaja
         private Label lblDevoluciones;
         private Label lblOtrosMediosTitulo;
         private Label lblOtrosMedios;
+        private Label lblCobrosTitulo;
+        private Label lblCobros;
         private Label lblEsperadoTitulo;
         private Label lblEsperado;
         private Label lblContado;

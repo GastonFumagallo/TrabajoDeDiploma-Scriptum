@@ -347,7 +347,9 @@ namespace Vista
         /// <summary>Con filtro por medio, de una venta combinada se suma sólo lo cobrado con ese medio.</summary>
         private void MostrarMetricas(MetricasVentas m, bool porMedio)
         {
-            lblRecaudadoTitulo.Text = porMedio ? "Recaudado con este medio" : "Total recaudado";
+            // Lo fiado se vendió, pero todavía no se cobró.
+            lblRecaudadoTitulo.Text = m.TotalFiado == 0m ? (porMedio ? "Recaudado con este medio" : "Total recaudado")
+                : porMedio ? "Vendido con cuenta corriente" : $"Total recaudado (fiado: ${m.TotalFiado:N2})";
             lblPromedioTitulo.Text = porMedio ? "Promedio con este medio" : "Ticket promedio";
             lblRecaudado.Text = $"${m.TotalRecaudado:N2}";
             lblCantidad.Text = m.CantidadCompletadas.ToString("N0");
@@ -595,11 +597,14 @@ namespace Vista
                 : "";
             // Si la caja de la venta sigue abierta no hay reintegro que registrar, pero en una combinada hay que nombrar también
             // el efectivo: avisar sólo el otro medio haría pensar que es lo único que se devuelve.
-            decimal efectivoMismaCaja = previa.PorOtrosMedios > 0 && previa.CajaId == null ? venta.TotalVenta - previa.PorOtrosMedios : 0m;
+            decimal sinEfectivo = previa.PorOtrosMedios + previa.ACuentaCorriente;
+            decimal efectivoMismaCaja = sinEfectivo > 0 && previa.CajaId == null ? venta.TotalVenta - sinEfectivo : 0m;
             if (efectivoMismaCaja > 0)
                 reintegro += $"• Se devuelven {efectivoMismaCaja:C2} en efectivo de la caja abierta.\n";
             if (previa.PorOtrosMedios > 0)
                 reintegro += $"• Se devuelven {previa.PorOtrosMedios:C2} por {previa.OtrosMedios}, por fuera del sistema.\n";
+            if (previa.ACuentaCorriente > 0)
+                reintegro += $"• Se descuentan {previa.ACuentaCorriente:C2} de la cuenta corriente del cliente.\n";
 
             // Paso 1: motivo obligatorio (queda registrado junto con el usuario y la fecha).
             string? motivo = DialogoMotivo.Pedir(this, $"Anular venta {venta.Comprobante}");
@@ -634,6 +639,9 @@ namespace Vista
                             : efectivoMismaCaja > 0 ? $"\n\nDevolvé {efectivoMismaCaja:C2} en efectivo, de la caja abierta." : "") +
                         (resultado.PorOtrosMedios > 0
                             ? $"\n\nDevolvé {resultado.PorOtrosMedios:C2} por {resultado.OtrosMedios}, por fuera del sistema."
+                            : "") +
+                        (resultado.ACuentaCorriente > 0
+                            ? $"\n\nSe descontaron {resultado.ACuentaCorriente:C2} de la cuenta corriente del cliente."
                             : ""), "Venta anulada",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                 else
@@ -700,6 +708,7 @@ namespace Vista
             string reintegro = resultado.Total == 0 ? "No hay dinero para devolver."
                 : string.Join("\n", resultado.Reintegros.Select(r => r.EsEfectivo
                     ? $"Devolvé {r.Monto:C2} en efectivo: salen de la caja #{resultado.CajaId}."
+                    : r.EsCuentaCorriente ? $"Se descontaron {r.Monto:C2} de la cuenta corriente del cliente."
                     : $"Devolvé {r.Monto:C2} por {r.Medio}: se hace por fuera del sistema."));
             if (MessageBox.Show(this, $"La devolución {resultado.Comprobante} quedó registrada.\n\n{reintegro}\n\n¿Ver el comprobante para imprimirlo?",
                     "Devolución registrada", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
@@ -756,6 +765,7 @@ namespace Vista
                 sb.AppendLine($"Total vendido;{m.TotalVendido:0.00}");
                 sb.AppendLine($"Total devuelto;{m.TotalDevuelto:0.00}");
                 sb.AppendLine($"Total recaudado;{m.TotalRecaudado:0.00}");
+                sb.AppendLine($"De lo recaudado, fiado;{m.TotalFiado:0.00}");
                 sb.AppendLine($"Ventas completadas;{m.CantidadCompletadas}");
                 sb.AppendLine($"Ticket promedio;{m.TicketPromedio:0.00}");
                 sb.AppendLine($"Ventas anuladas;{m.CantidadAnuladas}");

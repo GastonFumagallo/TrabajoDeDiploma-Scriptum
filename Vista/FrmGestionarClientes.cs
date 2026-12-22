@@ -1,3 +1,4 @@
+using Controladora;
 using Controladora.Abm;
 using Modelo;
 using Servicios;
@@ -69,6 +70,14 @@ namespace Vista
             {
                 await listado.LimpiarFiltrosAsync(() => { if (cbFiltroExtra.Items.Count > 0) cbFiltroExtra.SelectedIndex = 0; });
             };
+            listado.AccionesActualizadas += (_, _) => btnCuenta.Enabled = listado.Seleccionado is { EsConsumidorFinal: false };
+            btnCuenta.Enabled = false;
+            btnCuenta.Click += (_, _) =>
+            {
+                if (listado.Seleccionado is not { EsConsumidorFinal: false } cliente) return;
+                using var cuenta = new FrmCuentaCorriente(cliente.Id, cliente.Nombre);
+                cuenta.ShowDialog(this);
+            };
             btnSalir.Click += (_, _) => Salir();
         }
 
@@ -91,6 +100,7 @@ namespace Vista
             btnNuevo.Visible = PermisoService.Instancia.TienePermiso("AgregarCliente");
             btnEditar.Visible = PermisoService.Instancia.TienePermiso("ModificarCliente");
             btnCambiarEstado.Visible = PermisoService.Instancia.TienePermiso("EliminarCliente");
+            btnCuenta.Visible = PermisoService.Instancia.TienePermiso(CuentaCorrienteService.PermisoCobrar);
 
             await CargarLocalidadesAsync();
             await listado.IniciarAsync();

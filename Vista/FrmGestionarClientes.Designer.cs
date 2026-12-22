@@ -34,6 +34,7 @@ namespace Vista
             btnCambiarEstado = new Button();
             btnExportar = new Button();
             btnImprimir = new Button();
+            btnCuenta = new Button();
             btnSalir = new Button();
             panelFiltros = new Panel();
             lblBuscar = new Label();
@@ -57,6 +58,7 @@ namespace Vista
             panelAcciones.Controls.Add(btnCambiarEstado);
             panelAcciones.Controls.Add(btnExportar);
             panelAcciones.Controls.Add(btnImprimir);
+            panelAcciones.Controls.Add(btnCuenta);
             panelAcciones.Controls.Add(btnSalir);
             panelAcciones.Dock = DockStyle.Top;
             panelAcciones.Location = new Point(0, 0);
@@ -109,13 +111,22 @@ namespace Vista
             btnImprimir.Text = "Imprimir (Ctrl+P)";
             btnImprimir.UseVisualStyleBackColor = true;
             //
+            // btnCuenta
+            //
+            btnCuenta.Location = new Point(692, 8);
+            btnCuenta.Name = "btnCuenta";
+            btnCuenta.Size = new Size(140, 64);
+            btnCuenta.TabIndex = 5;
+            btnCuenta.Text = "Cuenta corriente";
+            btnCuenta.UseVisualStyleBackColor = true;
+            //
             // btnSalir
             //
             btnSalir.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnSalir.Location = new Point(1295, 8);
             btnSalir.Name = "btnSalir";
             btnSalir.Size = new Size(120, 64);
-            btnSalir.TabIndex = 5;
+            btnSalir.TabIndex = 6;
             btnSalir.Text = "Volver";
             btnSalir.UseVisualStyleBackColor = true;
             //
@@ -245,6 +256,7 @@ namespace Vista
         private Button btnCambiarEstado;
         private Button btnExportar;
         private Button btnImprimir;
+        private Button btnCuenta;
         private Button btnSalir;
         private Panel panelFiltros;
         private Label lblBuscar;
