@@ -143,9 +143,10 @@ namespace Pruebas.Integracion
             Items = [new(libroId, cantidad)],
         };
 
-        public async Task<int> VenderCombinadoAsync(int libroId, int cantidad, int medio1, decimal importe1, int medio2)
+        public async Task<int> VenderCombinadoAsync(int libroId, int cantidad, int medio1, decimal importe1, int medio2,
+            decimal recibido = 9_999_999m)
         {
-            var resultado = await FacadeVentas.Instancia.RegistrarVentaAsync(SolicitudCombinada(libroId, cantidad, medio1, importe1, medio2));
+            var resultado = await FacadeVentas.Instancia.RegistrarVentaAsync(SolicitudCombinada(libroId, cantidad, medio1, importe1, medio2, recibido));
             Assert.True(resultado.Exito, resultado.Mensaje);
             return resultado.VentaId;
         }

@@ -172,7 +172,8 @@ namespace Controladora
                     AjusteMedioPago = v.VEN_AjusteMedioPago,
                     IVA = v.VEN_IVA,
                     Total = v.VEN_Total,
-                    Recibido = v.VEN_Pagos.Sum(p => (decimal?)p.PAG_Recibido) ?? v.VEN_Total,
+                    // Lo entregado en efectivo; con otro medio se cobra el importe exacto.
+                    Recibido = v.VEN_Pagos.Where(p => p.PAG_MetodoPago.MP_Tipo == TipoMedioPago.Efectivo).Sum(p => (decimal?)p.PAG_Recibido) ?? 0m,
                     Vuelto = v.VEN_Pagos.Sum(p => (decimal?)p.PAG_Vuelto) ?? 0m,
                     Usuario = v.VEN_Usuario,
                     Anulada = v.VEN_Anulada,

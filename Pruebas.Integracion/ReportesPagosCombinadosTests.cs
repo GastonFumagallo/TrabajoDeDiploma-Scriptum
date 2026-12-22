@@ -122,5 +122,14 @@ namespace Pruebas.Integracion
             Assert.Equal("Efectivo + Tarjeta de crédito", ticket.MetodoPago);
             Assert.Equal(new[] { new ImporteMedioDTO("Efectivo", 20_000m), new("Tarjeta de crédito", 44_000m) }, ticket.Pagos);
         }
+
+        [Fact(DisplayName = "Lo recibido en el ticket es sólo el efectivo: la tarjeta no da vuelto")]
+        public async Task Ticket_RecibidoSoloEnEfectivo()
+        {
+            int venta = await Base.VenderCombinadoAsync(libro, 3, await Base.MedioAsync("Efectivo"), 20_000m,
+                await Base.MedioAsync("Tarjeta de crédito"), recibido: 50_000m);
+            var ticket = (await ControladoraVentas.Instancia.GenerarTicketAsync(venta))!;
+            Assert.Equal((31_000m, 50_000m, 30_000m), (ticket.Total, ticket.Recibido, ticket.Vuelto));
+        }
     }
 }

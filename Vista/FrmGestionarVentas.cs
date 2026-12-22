@@ -593,6 +593,11 @@ namespace Vista
             string reintegro = previa.CajaId is int cajaId
                 ? $"• Se devuelven {previa.EfectivoAReintegrar:C2} en efectivo de la caja #{cajaId}.\n"
                 : "";
+            // Si la caja de la venta sigue abierta no hay reintegro que registrar, pero en una combinada hay que nombrar también
+            // el efectivo: avisar sólo el otro medio haría pensar que es lo único que se devuelve.
+            decimal efectivoMismaCaja = previa.PorOtrosMedios > 0 && previa.CajaId == null ? venta.TotalVenta - previa.PorOtrosMedios : 0m;
+            if (efectivoMismaCaja > 0)
+                reintegro += $"• Se devuelven {efectivoMismaCaja:C2} en efectivo de la caja abierta.\n";
             if (previa.PorOtrosMedios > 0)
                 reintegro += $"• Se devuelven {previa.PorOtrosMedios:C2} por {previa.OtrosMedios}, por fuera del sistema.\n";
 
@@ -626,7 +631,7 @@ namespace Vista
                     MessageBox.Show($"La venta {venta.Comprobante} fue anulada y el stock fue repuesto." +
                         (resultado.CajaReintegroId is int cajaReintegro
                             ? $"\n\nDevolvé {resultado.EfectivoReintegrado:C2} en efectivo: salen de la caja #{cajaReintegro}."
-                            : "") +
+                            : efectivoMismaCaja > 0 ? $"\n\nDevolvé {efectivoMismaCaja:C2} en efectivo, de la caja abierta." : "") +
                         (resultado.PorOtrosMedios > 0
                             ? $"\n\nDevolvé {resultado.PorOtrosMedios:C2} por {resultado.OtrosMedios}, por fuera del sistema."
                             : ""), "Venta anulada",

@@ -303,7 +303,7 @@ namespace Controladora
             if (venta.VEN_Anulada) return Impedir("La venta ya estaba anulada.");
             if (venta.TieneDevoluciones)
                 return Impedir("La venta tiene devoluciones. Devolvé lo que queda en lugar de anularla.");
-            
+
             decimal efectivo = venta.Pagos.Where(p => p.MP_Tipo == TipoMedioPago.Efectivo).Sum(p => p.PAG_Monto);
             var otros = venta.Pagos.Where(p => p.MP_Tipo != TipoMedioPago.Efectivo).ToList();
             VistaPreviaAnulacion Permitir(decimal reintegro, int? cajaId) => new(reintegro, cajaId, null)

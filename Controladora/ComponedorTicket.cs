@@ -227,7 +227,7 @@ namespace Controladora
         private static IEnumerable<string> Pago(TicketVentaDTO t)
         {
             if (t.Vuelto <= 0) yield break;
-            yield return $"Recibido: ${t.Recibido:N2}";
+            yield return $"{(t.Pagos.Count > 1 ? "Recibido en efectivo" : "Recibido")}: ${t.Recibido:N2}";
             yield return $"Vuelto: ${t.Vuelto:N2}";
         }
     }

@@ -120,6 +120,7 @@ namespace Pruebas
             Assert.Contains($"Pago con Efectivo: ${200m:N2}", textos);
             Assert.Contains($"Pago con Tarjeta de crédito: ${700m:N2}", textos);
             Assert.DoesNotContain(textos, l => l.StartsWith("Método de Pago"));
+            Assert.Contains($"Recibido en efectivo: ${1_000m:N2}", textos);
         }
 
         [Fact(DisplayName = "La devolución dice cuánto se devuelve por cada medio; con uno solo, sin importe")]
