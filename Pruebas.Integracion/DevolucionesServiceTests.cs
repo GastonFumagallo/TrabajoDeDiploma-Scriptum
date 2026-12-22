@@ -62,7 +62,7 @@ namespace Pruebas.Integracion
             int caja = await Caja.AbrirCajaAsync(0m);
             int venta = await VenderAsync(2, descuento: 10m);
             var r = await DevolverAsync(venta, 1);
-            Assert.Equal((9_000m, true, caja), (r.Total, r.EsEfectivo, r.CajaId));
+            Assert.Equal((9_000m, true, caja), (r.Total, r.Reintegros.Single().EsEfectivo, r.CajaId));
 
             await using var db = new Libreria();
             var d = await db.Devoluciones.Include(x => x.DEV_Detalles).Include(x => x.DEV_Reintegros).SingleAsync();
@@ -286,7 +286,7 @@ namespace Pruebas.Integracion
             await RechazaAsync("No alcanza para devolver", () => DevolverAsync(enEfectivo, 1));
             Assert.Equal(3, await StockAsync(libro));
 
-            Assert.False((await DevolverAsync(conTarjeta, 1)).EsEfectivo);
+            Assert.False((await DevolverAsync(conTarjeta, 1)).Reintegros.Single().EsEfectivo);
             Assert.Equal(9_999.99m, await EsperadoAsync(abierta));
         }
 

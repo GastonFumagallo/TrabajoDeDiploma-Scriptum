@@ -110,6 +110,20 @@ namespace Pruebas
             Assert.True(texto.IndexOf("Devolución") > texto.IndexOf("TOTAL"));
         }
 
+        [Fact(DisplayName = "La devolución dice cuánto se devuelve por cada medio; con uno solo, sin importe")]
+        public void LaDevolucionDetallaLosMedios()
+        {
+            var t = Devolucion();
+            Assert.Contains(Componedor(), l => l == "Se devuelve por: Efectivo");
+            t.Reintegros = [new("Efectivo", 6_200m), new("Tarjeta de crédito", 10_000m)];
+            Assert.Contains(Componedor(), l => l == $"Se devuelve por Efectivo: ${6_200m:N2}");
+            Assert.Contains(Componedor(), l => l == $"Se devuelve por Tarjeta de crédito: ${10_000m:N2}");
+            t.Reintegros = [new("Tarjeta de crédito", 0.01m)];   // por el redondeo pudo tocarle todo a un medio
+            Assert.Contains(Componedor(), l => l == "Se devuelve por: Tarjeta de crédito");
+
+            IEnumerable<string> Componedor() => ComponedorTicket.Componer(t, 60).Select(l => l.Texto);
+        }
+
         [Fact(DisplayName = "Sin devoluciones, el ticket de venta no las menciona")]
         public void SinDevoluciones_ElTicketNoCambia() =>
             Assert.DoesNotContain(Componer(TicketDe(1)), l => l.Texto.Contains("Devoluci"));

@@ -29,6 +29,9 @@ namespace Modelo
         public List<DevolucionTicketDTO> Devoluciones { get; set; } = new();
     }
 
+    /// <summary>Lo cobrado o devuelto con un medio de pago.</summary>
+    public sealed record ImporteMedioDTO(string Medio, decimal Importe);
+
     /// <summary>Una devolución al pie del ticket de la venta.</summary>
     public sealed record DevolucionTicketDTO(string Comprobante, DateTime Fecha, decimal Total);
 
@@ -39,7 +42,10 @@ namespace Modelo
         public string ComprobanteVenta { get; set; } = "";
         public DateTime Fecha { get; set; }
         public string Cliente { get; set; } = "";
+        /// <summary>Medio o medios con los que se pagó la venta.</summary>
         public string MedioPago { get; set; } = "";
+        /// <summary>Cuánto se devolvió por cada medio. Vacía si no hubo dinero para devolver.</summary>
+        public List<ImporteMedioDTO> Reintegros { get; set; } = new();
         public string Usuario { get; set; } = "";
         public string Motivo { get; set; } = "";
         public bool Anulada { get; set; }

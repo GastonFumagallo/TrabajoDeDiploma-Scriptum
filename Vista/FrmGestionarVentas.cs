@@ -690,8 +690,9 @@ namespace Vista
             if (resultado == null || IsDisposed) return;
 
             string reintegro = resultado.Total == 0 ? "No hay dinero para devolver."
-                : resultado.EsEfectivo ? $"Devolvé {resultado.Total:C2} en efectivo: salen de la caja #{resultado.CajaId}."
-                : $"Devolvé {resultado.Total:C2} por {datos.MedioPago}: se hace por fuera del sistema.";
+                : string.Join("\n", resultado.Reintegros.Select(r => r.EsEfectivo
+                    ? $"Devolvé {r.Monto:C2} en efectivo: salen de la caja #{resultado.CajaId}."
+                    : $"Devolvé {r.Monto:C2} por {r.Medio}: se hace por fuera del sistema."));
             if (MessageBox.Show(this, $"La devolución {resultado.Comprobante} quedó registrada.\n\n{reintegro}\n\n¿Ver el comprobante para imprimirlo?",
                     "Devolución registrada", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                 await FrmDetalles.MostrarComprobanteAsync(this, resultado.DevolucionId);

@@ -15,7 +15,8 @@ namespace Controladora
         public string Cliente { get; init; } = "";
         public DateTime Fecha { get; init; }
         public string MedioPago { get; init; } = "";
-        public bool EsEfectivo { get; init; }
+        /// <summary>Uno, o dos si el pago fue combinado, en el orden en que se cargaron.</summary>
+        public IReadOnlyList<PagoDevolvibleDTO> Pagos { get; init; } = Array.Empty<PagoDevolvibleDTO>();
         /// <summary>Caja abierta, de la que saldría el efectivo.</summary>
         public int? CajaId { get; init; }
         public IReadOnlyList<LineaDevolvibleDTO> Lineas { get; init; } = Array.Empty<LineaDevolvibleDTO>();
@@ -58,6 +59,15 @@ namespace Controladora
                 items.Select(i => new LineaADevolver(i.DetalleId, precios[i.DetalleId], i.Cantidad)));
         }
 
+        /// <summary>Cuánto se devuelve por cada medio (<see cref="CalculadoraDevolucion.Repartir"/>), sin los que dan cero.</summary>
+        public IReadOnlyList<ReintegroDTO> Repartir(DevolucionPreparadaDTO datos, decimal total)
+        {
+            var reparto = CalculadoraDevolucion.Repartir(
+                datos.Pagos.Select(p => new PagoCobrado(p.PagoId, p.Monto, p.Reintegrado)).ToList(), total);
+            return datos.Pagos.Where(p => reparto[p.PagoId] > 0)
+                .Select(p => new ReintegroDTO(p.PagoId, p.Medio, p.EsEfectivo, reparto[p.PagoId])).ToList();
+        }
+
         /// <summary>
         /// Registra la devolución en una única transacción. Con la caja y la venta bloqueadas vuelve a controlar todo:
         /// lo que mostró la pantalla pudo cambiar en otro puesto.
@@ -77,7 +87,7 @@ namespace Controladora
                 throw new ReglaNegocioException($"La caja #{s.CajaId} ya no está abierta. Actualizá la pantalla.");
             await BloquearVentaAsync(db, s.VentaId, ct);
 
-            var (datos, libros, pagoId) = await LeerAsync(db, s.VentaId, caja!.CAJ_ID, ct);
+            var (datos, libros) = await LeerAsync(db, s.VentaId, caja!.CAJ_ID, ct);
             if (datos.Impedimento != null)
                 throw new ReglaNegocioException(datos.Impedimento);
 
@@ -92,11 +102,13 @@ namespace Controladora
             var calculo = Calcular(datos, s.Items);
             if (calculo.Total != s.TotalEsperado)
                 throw new ReglaNegocioException($"El importe a devolver cambió: ahora es {calculo.Total:C2}. Revisalo antes de registrar.");
-            if (datos.EsEfectivo)
+            var reintegros = Repartir(datos, calculo.Total);
+            decimal efectivo = reintegros.Where(r => r.EsEfectivo).Sum(r => r.Monto);
+            if (efectivo > 0)
             {
                 var disponible = await CajaService.EfectivoDisponibleAsync(db, caja, ct);
-                if (calculo.Total > disponible)
-                    throw new ReglaNegocioException($"En la caja hay {disponible:C2}. No alcanza para devolver {calculo.Total:C2}.");
+                if (efectivo > disponible)
+                    throw new ReglaNegocioException($"En la caja hay {disponible:C2}. No alcanza para devolver {efectivo:C2}.");
             }
 
             var devolucion = new Devolucion
@@ -116,9 +128,8 @@ namespace Controladora
                     DDV_Danados = i.Danados,
                     DDV_Importe = calculo.Importes[i.DetalleId],
                 }).ToList(),
+                DEV_Reintegros = reintegros.Select(r => new ReintegroDevolucion { PAG_ID = r.PagoId, RDV_Monto = r.Monto }).ToList(),
             };
-            if (calculo.Total > 0)
-                devolucion.DEV_Reintegros.Add(new ReintegroDevolucion { PAG_ID = pagoId, RDV_Monto = calculo.Total });
             db.Devoluciones.Add(devolucion);
             await db.SaveChangesAsync(ct);   // recién acá se conoce el número de comprobante
 
@@ -126,7 +137,7 @@ namespace Controladora
                 TipoMovimientoStock.Devolucion, "Devolución", motivo, usuario, devolucion.DEV_ID, ct);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
-            return new ResultadoDevolucion(devolucion.DEV_ID, calculo.Total, datos.EsEfectivo, caja.CAJ_ID);
+            return new ResultadoDevolucion(devolucion.DEV_ID, calculo.Total, reintegros, caja.CAJ_ID);
         }
 
         /// <summary>
@@ -212,7 +223,9 @@ namespace Controladora
                     ComprobanteVenta = Venta.FormatearComprobante(d.VEN_ID),
                     Fecha = d.DEV_Fecha,
                     Cliente = d.DEV_Venta.VEN_Cliente.CLI_Persona.PER_Nombre,
-                    MedioPago = d.DEV_Venta.VEN_MetodoPago.MP_Nombre,
+                    MedioPago = string.Join(" + ", d.DEV_Venta.VEN_Pagos.OrderBy(p => p.PAG_ID).Select(p => p.PAG_MetodoPago.MP_Nombre).ToList()),
+                    Reintegros = d.DEV_Reintegros.OrderBy(r => r.PAG_ID)
+                        .Select(r => new ImporteMedioDTO(r.RDV_Pago.PAG_MetodoPago.MP_Nombre, r.RDV_Monto)).ToList(),
                     Usuario = d.DEV_Usuario,
                     Motivo = d.DEV_Motivo,
                     Anulada = d.DEV_Anulada,
@@ -250,9 +263,9 @@ namespace Controladora
 
         /// <summary>
         /// La venta con lo ya devuelto y la única evaluación de si se puede devolver: la usan la vista previa y el registro.
-        /// Devuelve también el libro de cada detalle y el pago contra el que se reintegra.
+        /// Devuelve también el libro de cada detalle.
         /// </summary>
-        private static async Task<(DevolucionPreparadaDTO Datos, Dictionary<int, int> Libros, int PagoId)> LeerAsync(
+        private static async Task<(DevolucionPreparadaDTO Datos, Dictionary<int, int> Libros)> LeerAsync(
             Libreria db, int ventaId, int? cajaId, CancellationToken ct)
         {
             var venta = await db.Ventas.AsNoTracking()
@@ -263,7 +276,8 @@ namespace Controladora
                     v.VEN_Subtotal, v.VEN_Total, v.VEN_IVA,
                     Detalles = v.VEN_Detalles.OrderBy(d => d.DV_ID)
                         .Select(d => new { d.DV_ID, d.LIB_ID, d.DV_Libro.LIB_Titulo, d.DV_PrecioUnitario, d.DV_Cantidad }).ToList(),
-                    Pagos = v.VEN_Pagos.Select(p => new { p.PAG_ID, p.PAG_MetodoPago.MP_Nombre, p.PAG_MetodoPago.MP_Tipo }).ToList(),
+                    Pagos = v.VEN_Pagos.OrderBy(p => p.PAG_ID)
+                        .Select(p => new { p.PAG_ID, p.PAG_MetodoPago.MP_Nombre, p.PAG_MetodoPago.MP_Tipo, p.PAG_Monto }).ToList(),
                     Devoluciones = v.VEN_Devoluciones.Where(d => !d.DEV_Anulada)
                         .Select(d => new { d.DEV_Subtotal, d.DEV_Total, d.DEV_IVA }).ToList(),
                 })
@@ -277,9 +291,14 @@ namespace Controladora
                 .Select(g => new { DetalleId = g.Key, Cantidad = g.Sum(d => d.DDV_Cantidad) })
                 .ToDictionaryAsync(g => g.DetalleId, g => g.Cantidad, ct);
 
+            var reintegrados = await db.ReintegrosDevolucion.AsNoTracking()
+                .Where(r => r.RDV_Devolucion.VEN_ID == ventaId && !r.RDV_Devolucion.DEV_Anulada)
+                .GroupBy(r => r.PAG_ID)
+                .Select(g => new { PagoId = g.Key, Monto = g.Sum(r => r.RDV_Monto) })
+                .ToDictionaryAsync(g => g.PagoId, g => g.Monto, ct);
+
             var lineas = venta.Detalles.Select(d => new LineaDevolvibleDTO(d.DV_ID, d.LIB_Titulo, d.DV_PrecioUnitario,
                 d.DV_Cantidad, devueltos.GetValueOrDefault(d.DV_ID))).ToList();
-            var pago = venta.Pagos.Single();   // con pagos combinados habrá que repartir el reintegro entre ellos
             var vence = venta.VEN_Fecha.Date.AddDays(ConfiguracionVentas.DiasDevolucion);
 
             string? impedimento =
@@ -295,8 +314,9 @@ namespace Controladora
                 ClienteId = venta.CLI_ID,
                 Cliente = venta.Cliente,
                 Fecha = venta.VEN_Fecha,
-                MedioPago = pago.MP_Nombre,
-                EsEfectivo = pago.MP_Tipo == TipoMedioPago.Efectivo,
+                MedioPago = string.Join(" + ", venta.Pagos.Select(p => p.MP_Nombre)),
+                Pagos = venta.Pagos.Select(p => new PagoDevolvibleDTO(p.PAG_ID, p.MP_Nombre, p.MP_Tipo == TipoMedioPago.Efectivo,
+                    p.PAG_Monto, reintegrados.GetValueOrDefault(p.PAG_ID))).ToList(),
                 CajaId = cajaId,
                 Lineas = lineas,
                 Cobrado = new(venta.VEN_Subtotal, venta.VEN_Total, venta.VEN_IVA),
@@ -304,7 +324,7 @@ namespace Controladora
                     venta.Devoluciones.Sum(d => d.DEV_IVA)),
                 Impedimento = impedimento,
             };
-            return (datos, venta.Detalles.ToDictionary(d => d.DV_ID, d => d.LIB_ID), pago.PAG_ID);
+            return (datos, venta.Detalles.ToDictionary(d => d.DV_ID, d => d.LIB_ID));
         }
 
         /// <summary>Aplica los cambios de stock siempre en el mismo orden de libros, para no cruzarse con otra operación.</summary>

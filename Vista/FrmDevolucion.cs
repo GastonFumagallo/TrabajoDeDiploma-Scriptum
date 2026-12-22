@@ -119,10 +119,7 @@ namespace Vista
             bsLineas.DataSource = filas;
 
             lblVenta.Text = $"Cliente: {datos.Cliente}   ·   Venta: {datos.Fecha:dd/MM/yyyy}   ·   {datos.MedioPago}";
-            lblMedio.Text = datos.EsEfectivo
-                ? $"En efectivo, de la caja #{datos.CajaId}."
-                : $"Por {datos.MedioPago}. El reintegro se hace por fuera del sistema.";
-            lblMedio.ForeColor = datos.EsEfectivo ? ScriptumTheme.Texto : ScriptumTheme.Advertencia;
+            lblMedio.ForeColor = datos.Pagos.All(p => p.EsEfectivo) ? ScriptumTheme.Texto : ScriptumTheme.Advertencia;
             Recalcular();
         }
 
@@ -135,7 +132,22 @@ namespace Vista
             lblLista.Text = calculo.Subtotal.ToString("C2");
             lblAjuste.Text = calculo.Ajuste.ToString("C2");
             lblTotal.Text = calculo.Total.ToString("C2");
+            lblMedio.Text = TextoMedio(calculo.Total);
             btnRegistrar.Enabled = !ocupado && Items.Count > 0;
+        }
+
+        /// <summary>Por dónde vuelve el dinero. Con dos medios, cuánto por cada uno apenas hay algo para devolver.</summary>
+        private string TextoMedio(decimal total)
+        {
+            if (datos.Pagos.Count > 1 && total > 0)
+                return string.Join("   ·   ", servicio.Repartir(datos, total).Select(r => r.EsEfectivo
+                    ? $"{r.Monto:C2} en efectivo, de la caja #{datos.CajaId}"
+                    : $"{r.Monto:C2} por {r.Medio}, por fuera del sistema")) + ".";
+            return datos.Pagos.All(p => p.EsEfectivo)
+                ? $"En efectivo, de la caja #{datos.CajaId}."
+                : datos.Pagos.Count == 1
+                    ? $"Por {datos.MedioPago}. El reintegro se hace por fuera del sistema."
+                    : "Se reparte en proporción a lo que se pagó con cada medio.";
         }
 
         private void DevolverTodo()
@@ -180,8 +192,9 @@ namespace Vista
                     string.Concat(filas.Where(f => f.Devolver > 0).Select(f =>
                         $"   {f.Devolver} × {f.Libro}{(f.Danados > 0 ? $" ({f.Danados} con daños)" : "")}\n")) +
                     $"\nA devolver: {total:C2}\n" +
-                    (datos.EsEfectivo ? $"• Salen en efectivo de la caja #{datos.CajaId}.\n"
-                        : $"• Se devuelven por {datos.MedioPago}, por fuera del sistema.\n") +
+                    string.Concat(servicio.Repartir(datos, total).Select(r => r.EsEfectivo
+                        ? $"• {r.Monto:C2} salen en efectivo de la caja #{datos.CajaId}.\n"
+                        : $"• {r.Monto:C2} se devuelven por {r.Medio}, por fuera del sistema.\n")) +
                     (unidades > danados ? $"• Vuelven al stock: {unidades - danados}.\n" : "• Ningún libro vuelve al stock.\n"),
                     "Registrar devolución", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;

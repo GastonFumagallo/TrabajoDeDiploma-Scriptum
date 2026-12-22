@@ -14,7 +14,14 @@ namespace Modelo
         public int Pendientes => Vendidos - YaDevueltos;
     }
 
-    public sealed record ResultadoDevolucion(int DevolucionId, decimal Total, bool EsEfectivo, int CajaId)
+    /// <summary>Un pago de la venta y lo que ya se reintegró de él.</summary>
+    public sealed record PagoDevolvibleDTO(int PagoId, string Medio, bool EsEfectivo, decimal Monto, decimal Reintegrado);
+
+    /// <summary>Lo que se devuelve por uno de los medios de la venta.</summary>
+    public sealed record ReintegroDTO(int PagoId, string Medio, bool EsEfectivo, decimal Monto);
+
+    /// <summary><paramref name="Reintegros"/>: uno por medio, sólo los mayores a cero.</summary>
+    public sealed record ResultadoDevolucion(int DevolucionId, decimal Total, IReadOnlyList<ReintegroDTO> Reintegros, int CajaId)
     {
         public string Comprobante => Devolucion.FormatearComprobante(DevolucionId);
     }
