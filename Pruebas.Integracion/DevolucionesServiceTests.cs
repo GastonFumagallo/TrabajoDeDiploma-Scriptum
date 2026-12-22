@@ -176,7 +176,7 @@ namespace Pruebas.Integracion
             await Caja.AbrirCajaAsync(0m);
             var venta = await FacadeVentas.Instancia.RegistrarVentaAsync(new SolicitudVenta
             {
-                MetodoPagoId = await Base.MedioAsync("Tarjeta de crédito"),
+                Pagos = [new(await Base.MedioAsync("Tarjeta de crédito"))],
                 Items = [new(libro, 2), new(otro, 1)],
             });
             var datos = await Servicio.PrepararAsync(venta.VentaId);

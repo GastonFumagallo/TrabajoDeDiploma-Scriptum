@@ -113,6 +113,51 @@ namespace Pruebas.Integracion
             }
         }
 
+        [Fact(DisplayName = "Pagos combinados: cada pago toma el ajuste de su venta, y no se puede volver atrás si hay alguno")]
+        public async Task PagosCombinados_AjusteYVueltaAtras()
+        {
+            const string anterior = "20261221221212_DevolucionesParciales";
+            await using var db = await BaseVaciaAsync();
+            try
+            {
+                var migrador = db.GetService<IMigrator>();
+                await migrador.MigrateAsync(anterior);
+                await db.Database.ExecuteSqlRawAsync(@"
+                    INSERT INTO Personas (PER_Nombre, PER_Mail, PER_Telefono, PER_DNI) VALUES (N'x', N'', N'', 0);
+                    INSERT INTO Clientes (PER_ID, CLI_Activo, CLI_ConsumidorFinal) VALUES (SCOPE_IDENTITY(), 1, 0);
+                    DECLARE @cliente int = SCOPE_IDENTITY();
+                    INSERT INTO MetodosPago (MP_Nombre, MP_Estado, MP_Tipo, MP_PorcentajeAjuste) VALUES (N'Crédito', 1, 3, 10);
+                    DECLARE @medio int = SCOPE_IDENTITY();
+                    INSERT INTO Ventas (VEN_Fecha, CLI_ID, MP_ID, VEN_Subtotal, VEN_PorcentajeDescuento, VEN_Descuento,
+                                        VEN_AjusteMedioPago, VEN_IVA, VEN_Total, VEN_Anulada)
+                    VALUES ('20261201', @cliente, @medio, 10000, 0, 0, 1000, 0, 11000, 0);
+                    INSERT INTO PagosVenta (VEN_ID, MP_ID, PAG_Monto, PAG_Recibido, PAG_Vuelto, PAG_Fecha)
+                    VALUES (SCOPE_IDENTITY(), @medio, 11000, 11000, 0, '20261201');");
+
+                await migrador.MigrateAsync();
+                await VerificarAsync();
+                await migrador.MigrateAsync(anterior);   // sin ventas combinadas se puede volver
+                await migrador.MigrateAsync();
+                await VerificarAsync();
+
+                await db.Ventas.ExecuteUpdateAsync(s => s.SetProperty(v => v.MP_ID, (int?)null));
+                var error = await Assert.ThrowsAsync<SqlException>(() => migrador.MigrateAsync(anterior));
+                Assert.Contains("pagos combinados", error.Message);
+                Assert.Equal(1_000m, (await db.PagosVenta.AsNoTracking().SingleAsync()).PAG_Ajuste);
+
+                async Task VerificarAsync()
+                {
+                    var pago = await db.PagosVenta.AsNoTracking().Include(p => p.PAG_Venta).SingleAsync();
+                    Assert.Equal((11_000m, 1_000m, 11_000m, pago.MP_ID),
+                        (pago.PAG_Monto, pago.PAG_Ajuste, pago.PAG_Venta.VEN_Total, pago.PAG_Venta.MP_ID));
+                }
+            }
+            finally
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+
         [Fact(DisplayName = "La migración conserva los ajustes que cobraba cada medio de pago")]
         public async Task ConservaLosAjustesActuales()
         {

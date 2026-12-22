@@ -786,7 +786,7 @@ namespace Vista
             var solicitud = new SolicitudVenta
             {
                 ClienteId = cliente.EsConsumidorFinal ? null : cliente.Cliente.CLIDTO_ID,
-                MetodoPagoId = metodo.MP_ID,
+                Pagos = [new(metodo.MP_ID)],
                 PorcentajeDescuento = numDescuento.Value,
                 MontoRecibido = EsEfectivo ? numMontoRecibido.Value : null,
                 Items = carrito.Select(l => new ItemVentaSolicitud(l.LibroId, l.Cantidad)).ToList(),

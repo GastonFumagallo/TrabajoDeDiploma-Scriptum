@@ -7,14 +7,18 @@ namespace Modelo
     /// <summary>Una línea del carrito tal como la envía la UI: sólo qué libro y cuántos. El precio lo pone el servidor.</summary>
     public sealed record ItemVentaSolicitud(int LibroId, int Cantidad);
 
+    /// <summary>Con qué se paga. <paramref name="Importe"/> null = lo que falta cubrir (siempre el último pago).</summary>
+    public sealed record PagoSolicitud(int MetodoPagoId, decimal? Importe = null);
+
     /// <summary>Todo lo que la UI necesita mandar para registrar una venta.</summary>
     public sealed class SolicitudVenta
     {
         /// <summary>CLI_ID del cliente (<see cref="ClienteDTO.CLIDTO_ID"/>). null = Consumidor Final.</summary>
         public int? ClienteId { get; init; }
-        public int MetodoPagoId { get; init; }
+        /// <summary>Uno, o dos con medios distintos si el pago es combinado, en el orden en que se cargaron.</summary>
+        public IReadOnlyList<PagoSolicitud> Pagos { get; init; } = Array.Empty<PagoSolicitud>();
         public decimal PorcentajeDescuento { get; init; }
-        /// <summary>Importe entregado por el cliente. Sólo se exige en efectivo; en otros medios se toma el total.</summary>
+        /// <summary>Importe entregado por el cliente. Sólo se exige si una parte es en efectivo; en los otros medios se toma el importe exacto.</summary>
         public decimal? MontoRecibido { get; init; }
         public IReadOnlyList<ItemVentaSolicitud> Items { get; init; } = Array.Empty<ItemVentaSolicitud>();
     }

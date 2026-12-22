@@ -16,7 +16,7 @@ namespace Pruebas
         private const string DescuentoFueraDeRango = "El descuento debe estar entre 0 % y 30 %.";
 
         private static SolicitudVenta Solicitud(IReadOnlyList<ItemVentaSolicitud>? items, int metodoPagoId = 1, decimal descuento = 0m) =>
-            new() { Items = items!, MetodoPagoId = metodoPagoId, PorcentajeDescuento = descuento };
+            new() { Items = items!, Pagos = [new(metodoPagoId)], PorcentajeDescuento = descuento };
 
         private static IReadOnlyList<ItemVentaSolicitud> UnLibro(int cantidad) => new[] { new ItemVentaSolicitud(1, cantidad) };
 
@@ -35,6 +35,26 @@ namespace Pruebas
         [Fact(DisplayName = "CB4 - C4: sin medio de pago")]
         public void CB4_SinMedioDePago() =>
             Assert.Equal(SinMedioDePago, FacadeVentas.ValidarSolicitud(Solicitud(UnLibro(2), metodoPagoId: 0)));
+
+        [Fact(DisplayName = "CB4 - C4: lista de pagos vacía")]
+        public void CB4_SinPagos() => Assert.Equal(SinMedioDePago, ValidarPagos());
+
+        private static string? ValidarPagos(params PagoSolicitud[] pagos) =>
+            FacadeVentas.ValidarSolicitud(new() { Items = UnLibro(1), Pagos = pagos });
+
+        [Fact(DisplayName = "Pago combinado: dos medios distintos, con importe sólo en el primero")]
+        public void PagoCombinado()
+        {
+            const string sinImporte = "Indique cuánto se paga con el primer medio.";
+            Assert.Null(ValidarPagos(new(1, 100m), new(2)));
+            Assert.Equal(SinMedioDePago, ValidarPagos(new(1, 100m), new(0)));
+            Assert.Equal("Los dos medios de pago tienen que ser distintos.", ValidarPagos(new(1, 100m), new(1)));
+            Assert.Equal("Una venta admite hasta dos medios de pago.", ValidarPagos(new(1, 1m), new(2, 1m), new(3)));
+            Assert.Equal(sinImporte, ValidarPagos(new(1), new(2)));
+            Assert.Equal(sinImporte, ValidarPagos(new(1, 0m), new(2)));
+            Assert.Equal(sinImporte, ValidarPagos(new(1, 100m), new(2, 50m)));
+            Assert.Equal(sinImporte, ValidarPagos(new PagoSolicitud(1, 100m)));
+        }
 
         [Fact(DisplayName = "CB5 - C5: descuento negativo")]
         public void CB5_DescuentoNegativo() =>

@@ -2800,3 +2800,48 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222013300_PagosCombinados'
+)
+BEGIN
+    DECLARE @var13 nvarchar(max);
+    SELECT @var13 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[Ventas]') AND [c].[name] = N'MP_ID');
+    IF @var13 IS NOT NULL EXEC(N'ALTER TABLE [Ventas] DROP CONSTRAINT ' + @var13 + ';');
+    ALTER TABLE [Ventas] ALTER COLUMN [MP_ID] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222013300_PagosCombinados'
+)
+BEGIN
+    ALTER TABLE [PagosVenta] ADD [PAG_Ajuste] decimal(18,2) NOT NULL DEFAULT 0.0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222013300_PagosCombinados'
+)
+BEGIN
+    EXEC(N'
+                    UPDATE p SET PAG_Ajuste = v.VEN_AjusteMedioPago
+                    FROM PagosVenta p JOIN Ventas v ON v.VEN_ID = p.VEN_ID;');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222013300_PagosCombinados'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261222013300_PagosCombinados', N'10.0.8');
+END;
+
+COMMIT;
+GO
+
