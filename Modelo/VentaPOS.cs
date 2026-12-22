@@ -19,6 +19,18 @@ namespace Modelo
         public IReadOnlyList<ItemVentaSolicitud> Items { get; init; } = Array.Empty<ItemVentaSolicitud>();
     }
 
+    /// <summary>Un medio con el que se quiere pagar. <paramref name="Importe"/> null = lo que falta cubrir (siempre el último).</summary>
+    public sealed record PagoPropuesto(MetodoPago Metodo, decimal? Importe = null);
+
+    /// <summary>
+    /// Un pago ya calculado. <paramref name="Cubre"/> es la parte de la compra que cancela; <paramref name="Importe"/>, lo que
+    /// se cobra por ella con el recargo o descuento de ese medio.
+    /// </summary>
+    public sealed record PagoCalculado(MetodoPago Metodo, decimal Cubre, decimal Importe, decimal Recibido, decimal Vuelto)
+    {
+        public decimal Ajuste => Importe - Cubre;
+    }
+
     /// <summary>
     /// Desglose de importes de una venta. Lo produce <c>CalculadoraVenta</c> tanto para la vista previa
     /// en pantalla como para el registro definitivo, así ambos nunca difieren en la fórmula.
@@ -33,6 +45,12 @@ namespace Modelo
         decimal Recibido,
         decimal Vuelto)
     {
+        /// <summary>Un elemento por medio, en el orden en que se cargaron. Vacía si todavía no hay medio elegido.</summary>
+        public IReadOnlyList<PagoCalculado> Pagos { get; init; } = Array.Empty<PagoCalculado>();
+
+        /// <summary>Por qué no se puede dividir así el pago, o null si está bien.</summary>
+        public string? ErrorPagos { get; init; }
+
         /// <summary>true si el monto recibido no alcanza a cubrir el total.</summary>
         public bool PagoInsuficiente => Recibido < Total;
     }
