@@ -168,5 +168,28 @@ namespace Pruebas
 
         [Fact(DisplayName = "Incluye quién atendió")]
         public void IncluyeAtendio() => Assert.Contains(Componer(TicketDe(1)), l => l.Texto == "Atendió: cajero");
+
+        [Theory(DisplayName = "Recibo de cobro: importe, medio y lo que queda; anulado, con su motivo")]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ReciboDeCobro(bool anulado)
+        {
+            var texto = ComponedorTicket.Componer(new ReciboCobroDTO
+            {
+                Comprobante = "RC-000007", Fecha = new DateTime(2027, 1, 15, 10, 0, 0), Cliente = "Ana Pérez", MedioPago = "Efectivo",
+                Importe = 25_000m, SaldoPosterior = 25_000.5m, Usuario = "cajero", Observacion = "Pagó la hermana",
+                Anulado = anulado, FechaAnulacion = new DateTime(2027, 1, 15, 11, 0, 0), MotivoAnulacion = "Error de carga",
+            }, 40).Select(l => l.Texto).ToList();
+
+            Assert.Contains("RECIBO", texto);
+            Assert.Contains("Recibo: RC-000007", texto);
+            Assert.Contains("Cliente: Ana Pérez", texto);
+            Assert.Contains("Pagó con: Efectivo", texto);
+            Assert.Contains("Observación: Pagó la hermana", texto);
+            Assert.Contains($"TOTAL PAGADO: ${25_000m:N2}", texto);
+            Assert.Contains($"Queda debiendo: ${25_000.5m:N2}", texto);
+            Assert.Equal(anulado, texto.Contains("COMPROBANTE ANULADO"));
+            Assert.Equal(anulado, texto.Contains("Motivo: Error de carga"));
+        }
     }
 }

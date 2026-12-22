@@ -77,6 +77,8 @@ namespace Modelo
         /// <summary>Al anular: lo cobrado sin efectivo, que se devuelve por fuera del sistema, y con qué medios.</summary>
         public decimal PorOtrosMedios { get; private init; }
         public string OtrosMedios { get; private init; } = string.Empty;
+        /// <summary>Al anular: lo que se descontó de la cuenta corriente del cliente.</summary>
+        public decimal ACuentaCorriente { get; private init; }
 
         public static ResultadoVenta Ok(int ventaId, CalculoVenta? calculo = null) =>
             new() { Exito = true, VentaId = ventaId, Calculo = calculo };
@@ -85,6 +87,7 @@ namespace Modelo
         {
             Exito = true, VentaId = ventaId, EfectivoReintegrado = aplicada.EfectivoAReintegrar, CajaReintegroId = aplicada.CajaId,
             PorOtrosMedios = aplicada.PorOtrosMedios, OtrosMedios = aplicada.OtrosMedios,
+            ACuentaCorriente = aplicada.ACuentaCorriente,
         };
 
         public static ResultadoVenta Error(string mensaje) =>
@@ -100,5 +103,7 @@ namespace Modelo
         /// <summary>Lo cobrado sin efectivo, que se devuelve por fuera del sistema (0 si no hubo), y con qué medios.</summary>
         public decimal PorOtrosMedios { get; init; }
         public string OtrosMedios { get; init; } = "";
+        /// <summary>Lo fiado: no se devuelve dinero, se descuenta de la cuenta corriente del cliente.</summary>
+        public decimal ACuentaCorriente { get; init; }
     }
 }

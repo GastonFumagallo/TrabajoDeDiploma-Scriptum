@@ -48,6 +48,7 @@ namespace Pruebas.Integracion
             await db.ReintegrosDevolucion.ExecuteDeleteAsync();
             await db.DetallesDevolucion.ExecuteDeleteAsync();
             await db.Devoluciones.ExecuteDeleteAsync();
+            await db.CobrosCuenta.ExecuteDeleteAsync();
             await db.PagosVenta.ExecuteDeleteAsync();
             await db.DetallesVenta.ExecuteDeleteAsync();
             await db.Ventas.ExecuteDeleteAsync();
@@ -118,6 +119,29 @@ namespace Pruebas.Integracion
             return await db.MetodosPago.Where(m => m.MP_Nombre == nombre).Select(m => m.MP_ID).SingleAsync();
         }
 
+        /// <summary>Deja activo el medio "Cuenta corriente" y devuelve su Id.</summary>
+        public async Task<int> HabilitarCuentaCorrienteAsync(decimal ajuste = 0m)
+        {
+            await using var db = new Libreria();
+            var medio = await db.MetodosPago.FirstOrDefaultAsync(m => m.MP_Tipo == TipoMedioPago.CuentaCorriente)
+                        ?? db.MetodosPago.Add(new MetodoPago { MP_Nombre = "Cuenta corriente", MP_Tipo = TipoMedioPago.CuentaCorriente }).Entity;
+            (medio.MP_Estado, medio.MP_PorcentajeAjuste) = (true, ajuste);
+            await db.SaveChangesAsync();
+            return medio.MP_ID;
+        }
+
+        public async Task<int> CrearClienteAsync(decimal limite, string nombre = "Ana Pérez")
+        {
+            await using var db = new Libreria();
+            var cliente = new Cliente
+            {
+                CLI_LimiteCredito = limite, CLI_Persona = new Persona { PER_Nombre = nombre, PER_Mail = "", PER_Telefono = "" },
+            };
+            db.Clientes.Add(cliente);
+            await db.SaveChangesAsync();
+            return cliente.CLI_ID;
+        }
+
         /// <summary>Registra una venta con recibido de sobra y devuelve su Id. Requiere caja abierta y sesión.</summary>
         public async Task<int> VenderAsync(int libroId, int cantidad, int medioId)
         {
@@ -157,7 +181,8 @@ namespace Pruebas.Integracion
     public abstract class PruebaConBase(BaseDePruebas baseDePruebas) : IAsyncLifetime
     {
         protected static readonly string[] PermisosVenta =
-            { "RealizarVenta", "AplicarDescuento", "AnularVenta", "AbrirCaja", "CerrarCaja", "VerHistorialCajas", "RegistrarDevolucion" };
+            { "RealizarVenta", "AplicarDescuento", "AnularVenta", "AbrirCaja", "CerrarCaja", "VerHistorialCajas", "RegistrarDevolucion",
+              "VenderCuentaCorriente", "CobrarCuentaCorriente" };
 
         protected BaseDePruebas Base { get; } = baseDePruebas;
 

@@ -142,9 +142,11 @@ namespace Vista
             if (datos.Pagos.Count > 1 && total > 0)
                 return string.Join("   ·   ", servicio.Repartir(datos, total).Select(r => r.EsEfectivo
                     ? $"{r.Monto:C2} en efectivo, de la caja #{datos.CajaId}"
+                    : r.EsCuentaCorriente ? $"{r.Monto:C2} se descuentan de su cuenta corriente"
                     : $"{r.Monto:C2} por {r.Medio}, por fuera del sistema")) + ".";
             return datos.Pagos.All(p => p.EsEfectivo)
                 ? $"En efectivo, de la caja #{datos.CajaId}."
+                : datos.Pagos.All(p => p.EsCuentaCorriente) ? "Se descuenta de su cuenta corriente: no se entrega dinero."
                 : datos.Pagos.Count == 1
                     ? $"Por {datos.MedioPago}. El reintegro se hace por fuera del sistema."
                     : "Se reparte en proporción a lo que se pagó con cada medio.";
@@ -194,6 +196,7 @@ namespace Vista
                     $"\nA devolver: {total:C2}\n" +
                     string.Concat(servicio.Repartir(datos, total).Select(r => r.EsEfectivo
                         ? $"• {r.Monto:C2} salen en efectivo de la caja #{datos.CajaId}.\n"
+                        : r.EsCuentaCorriente ? $"• {r.Monto:C2} se descuentan de la cuenta corriente del cliente.\n"
                         : $"• {r.Monto:C2} se devuelven por {r.Medio}, por fuera del sistema.\n")) +
                     (unidades > danados ? $"• Vuelven al stock: {unidades - danados}.\n" : "• Ningún libro vuelve al stock.\n"),
                     "Registrar devolución", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)

@@ -172,7 +172,7 @@ namespace Controladora
         /// Bloquea la caja indicada, que tiene que ser la abierta. Si otro puesto la cerró y abrió otra, se rechaza:
         /// el movimiento no se carga en una caja que el usuario no estaba viendo.
         /// </summary>
-        private static async Task<Caja> BloquearAsync(Libreria db, int cajaId, CancellationToken ct)
+        internal static async Task<Caja> BloquearAsync(Libreria db, int cajaId, CancellationToken ct)
         {
             var caja = await CajaService.BloquearCajaAbiertaAsync(db, ct);
             return caja?.CAJ_ID == cajaId

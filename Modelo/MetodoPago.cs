@@ -13,6 +13,8 @@ namespace Modelo
         Debito = 2,
         Credito = 3,
         Transferencia = 4,
+        /// <summary>Venta fiada: no entra dinero, sube la deuda del cliente. Hay un único medio de este tipo.</summary>
+        CuentaCorriente = 5,
     }
 
     public class MetodoPago
@@ -46,7 +48,7 @@ namespace Modelo
         public bool Activo { get; init; }
         public string Estado => Activo ? "Activo" : "Inactivo";
         /// <summary>Ya se usó para cobrar: el tipo no se puede cambiar.</summary>
-        public bool TieneVentas { get; init; }
+        public bool EnUso { get; init; }
 
         public static string Describir(TipoMedioPago tipo) => tipo switch
         {
@@ -54,6 +56,7 @@ namespace Modelo
             TipoMedioPago.Debito => "Débito",
             TipoMedioPago.Credito => "Crédito",
             TipoMedioPago.Transferencia => "Transferencia",
+            TipoMedioPago.CuentaCorriente => "Cuenta corriente",
             _ => "Otro",
         };
     }

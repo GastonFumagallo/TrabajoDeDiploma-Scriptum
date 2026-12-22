@@ -63,7 +63,15 @@ namespace Modelo
         [Column(TypeName = "decimal(18,2)")]
         public decimal? CAJ_DevolucionesEfectivo { get; set; }
 
-        /// <summary>Inicial + ventas en efectivo + ingresos − egresos − reintegros − devoluciones: lo que debería haber en el cajón.</summary>
+        /// <summary>Cobros de cuenta corriente en efectivo, no anulados. Null en cajas cerradas antes de registrarlos (= 0).</summary>
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal? CAJ_CobrosEfectivo { get; set; }
+
+        /// <summary>Cobros de cuenta corriente por otros medios: informativo, no cambian el efectivo.</summary>
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal? CAJ_CobrosOtrosMedios { get; set; }
+
+        /// <summary>Inicial + ventas en efectivo + ingresos + cobros − egresos − reintegros − devoluciones: lo que debería haber en el cajón.</summary>
         [Column(TypeName = "decimal(18,2)")]
         public decimal? CAJ_EfectivoEsperado { get; set; }
 

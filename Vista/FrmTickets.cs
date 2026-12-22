@@ -5,7 +5,7 @@ using Modelo;
 namespace Vista
 {
     /// <summary>
-    /// Comprobante de una venta o de una devolución, en pantalla e impreso. El texto y el reparto en páginas los arma
+    /// Comprobante de una venta, de una devolución o de un cobro, en pantalla e impreso. El texto y el reparto en páginas los arma
     /// <see cref="ComponedorTicket"/>; acá sólo se muestra y se dibuja.
     /// </summary>
     public partial class FrmTickets : Form
@@ -29,6 +29,8 @@ namespace Vista
         public FrmTickets(TicketVentaDTO ticket) : this(ancho => ComponedorTicket.Componer(ticket, ancho)) { }
 
         public FrmTickets(TicketDevolucionDTO ticket) : this(ancho => ComponedorTicket.Componer(ticket, ancho)) { }
+
+        public FrmTickets(ReciboCobroDTO recibo) : this(ancho => ComponedorTicket.Componer(recibo, ancho)) { }
 
         private FrmTickets(Func<int, IReadOnlyList<LineaTicket>> componer) : this()
         {

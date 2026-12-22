@@ -65,7 +65,7 @@ namespace Controladora
             var reparto = CalculadoraDevolucion.Repartir(
                 datos.Pagos.Select(p => new PagoCobrado(p.PagoId, p.Monto, p.Reintegrado)).ToList(), total);
             return datos.Pagos.Where(p => reparto[p.PagoId] > 0)
-                .Select(p => new ReintegroDTO(p.PagoId, p.Medio, p.EsEfectivo, reparto[p.PagoId])).ToList();
+                .Select(p => new ReintegroDTO(p.PagoId, p.Medio, p.EsEfectivo, reparto[p.PagoId], p.EsCuentaCorriente)).ToList();
         }
 
         /// <summary>
@@ -316,7 +316,7 @@ namespace Controladora
                 Fecha = venta.VEN_Fecha,
                 MedioPago = string.Join(" + ", venta.Pagos.Select(p => p.MP_Nombre)),
                 Pagos = venta.Pagos.Select(p => new PagoDevolvibleDTO(p.PAG_ID, p.MP_Nombre, p.MP_Tipo == TipoMedioPago.Efectivo,
-                    p.PAG_Monto, reintegrados.GetValueOrDefault(p.PAG_ID))).ToList(),
+                    p.PAG_Monto, reintegrados.GetValueOrDefault(p.PAG_ID), p.MP_Tipo == TipoMedioPago.CuentaCorriente)).ToList(),
                 CajaId = cajaId,
                 Lineas = lineas,
                 Cobrado = new(venta.VEN_Subtotal, venta.VEN_Total, venta.VEN_IVA),

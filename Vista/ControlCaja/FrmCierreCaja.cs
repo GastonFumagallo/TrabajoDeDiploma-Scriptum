@@ -65,7 +65,9 @@ namespace Vista.ControlCaja
                     ? 0m.ToString("C2")
                     : $"{-arqueo.DevolucionesEfectivo:C2} ({arqueo.CantidadDevoluciones:N0})";
                 lblOtrosMedios.Text = arqueo.DevolucionesOtrosMedios.ToString("C2");
-                if (arqueo.DevolucionesOtrosMedios > 0) MostrarOtrosMedios();
+                if (arqueo.DevolucionesOtrosMedios > 0) MostrarRenglon(lblOtrosMediosTitulo, lblOtrosMedios);
+                lblCobros.Text = $"{arqueo.CobrosEfectivo:C2} / {arqueo.CobrosOtrosMedios:C2}";
+                if (arqueo.CantidadCobros > 0) MostrarRenglon(lblCobrosTitulo, lblCobros);
                 lblEsperado.Text = arqueo.EfectivoEsperado.ToString("C2");
                 ActualizarDiferencia();
                 numContado.Focus();
@@ -82,22 +84,25 @@ namespace Vista.ControlCaja
         }
 
         /// <summary>
-        /// Agrega el renglón de las devoluciones por otros medios. Casi nunca hace falta, así que el lugar sale de la grilla:
+        /// Agrega un renglón que casi nunca hace falta, encima del efectivo esperado. El lugar sale de la grilla:
         /// la ventana no crece y sigue entrando en pantallas chicas.
         /// </summary>
-        private void MostrarOtrosMedios()
+        private void MostrarRenglon(Label titulo, Label valor)
         {
-            if (lblOtrosMediosTitulo.Visible) return;
+            if (titulo.Visible) return;
             int renglon = lblDevoluciones.Top - lblReintegros.Top;
             dgvTotales.Height -= renglon;
             foreach (var l in new[]
                      {
                          lblCantidadTitulo, lblCantidad, lblTotalVentasTitulo, lblTotalVentas, lblMovimientosTitulo, lblMovimientos,
                          lblReintegrosTitulo, lblReintegros, lblDevolucionesTitulo, lblDevoluciones,
-                     })
+                         lblOtrosMediosTitulo, lblOtrosMedios, lblCobrosTitulo, lblCobros,
+                     }.Where(l => l != titulo && l != valor && (l.Visible || !EsOpcional(l))))
                 l.Top -= renglon;
-            lblOtrosMediosTitulo.Visible = lblOtrosMedios.Visible = true;
+            titulo.Visible = valor.Visible = true;
         }
+
+        private bool EsOpcional(Label l) => l == lblOtrosMediosTitulo || l == lblOtrosMedios || l == lblCobrosTitulo || l == lblCobros;
 
         /// <summary>Lo tipeado aunque todavía no se haya confirmado en el control (para la diferencia en vivo).</summary>
         private decimal ContadoTipeado =>
@@ -177,6 +182,7 @@ namespace Vista.ControlCaja
             (r.CantidadReintegros > 0 ? $"Reintegros en efectivo: {r.ReintegrosEfectivo:C2} ({r.CantidadReintegros})\n" : "") +
             (r.CantidadDevoluciones > 0 ? $"Devoluciones en efectivo: {r.DevolucionesEfectivo:C2} ({r.CantidadDevoluciones})\n" : "") +
             (r.DevolucionesOtrosMedios > 0 ? $"Devoluciones por otros medios: {r.DevolucionesOtrosMedios:C2} (no salen de la caja)\n" : "") +
+            (r.CantidadCobros > 0 ? $"Cobros de cuenta corriente: {r.CobrosEfectivo:C2} en efectivo · {r.CobrosOtrosMedios:C2} por otros medios\n" : "") +
             $"\nEfectivo esperado: {r.EfectivoEsperado:C2}\n" +
             $"Efectivo contado: {r.Contado:C2}\n" +
             (r.Diferencia is decimal d ? ArqueoCajaDTO.DescribirDiferencia(d) : "");

@@ -25,6 +25,7 @@ Redactada a partir del código real: `Vista/FrmRealizarVenta.cs`, `Vista/FrmGest
 | `FrmGestionarVentas` | Formulario | Habilita la sección *Ventas* del menú, desde donde se llega al punto de venta. |
 | `RealizarVenta` | Acción | Hace visible el botón "Realizar venta". `FacadeVentas` lo vuelve a exigir al registrar. |
 | `AplicarDescuento` | Acción (opcional) | Habilita el campo de descuento manual. Sin él, el descuento queda fijo en 0 %; `FacadeVentas` lo exige si la venta trae descuento. |
+| `VenderCuentaCorriente` | Acción (opcional) | Ofrece "Cuenta corriente" entre los medios de pago (A13). `FacadeVentas` lo exige si la venta trae una parte fiada. |
 | `GestionarMediosPago` | Acción (opcional) | Hace visible el botón para administrar los medios de pago (A7). |
 | `AbrirCaja` | Acción (opcional) | Permite abrir la caja desde el mismo flujo si no hay ninguna abierta. |
 
@@ -167,6 +168,12 @@ cada libro, todo dentro de una única transacción. Al finalizar ofrece imprimir
 4. Si cambia el carrito o el descuento, el importe del primer medio se mantiene y se recalcula el resto.
 5. "Quitar división" (F7) vuelve a un solo medio. El flujo continúa en el paso 15; la confirmación muestra los dos importes.
 
+**A13 — Vender con cuenta corriente** (paso 11, o el segundo medio de A12)
+1. El actor elige un cliente registrado y el medio "Cuenta corriente". El sistema muestra cuánto tiene disponible, en rojo si no
+   alcanza.
+2. La confirmación agrega en cuánto queda la cuenta corriente del cliente. No entra dinero a la caja.
+3. Puede fiarse sólo una parte y cobrar el resto con otro medio (A12). La deuda se cobra después (CU-03).
+
 ---
 
 ## 6. Flujos de excepción
@@ -183,6 +190,8 @@ cada libro, todo dentro de una única transacción. Al finalizar ofrece imprimir
 | E6 | 16 | La caja mostrada en pantalla ya no está abierta. | *"No hay una caja abierta: no se pueden registrar ventas…"* |
 | E7 | 16 | Efectivo con monto recibido menor al total. | *"El monto recibido ($…) no cubre el total ($…)."* Con el pago dividido se compara con *"la parte en efectivo"*. |
 | E17 | 16 | Pago dividido con un importe en cero, o que ya cubre todo. | *"El importe con … tiene que ser mayor a $0 y menor a $…."* |
+| E18 | 16 y 19 | Se quiere fiar a Consumidor Final. | *"Para vender con cuenta corriente elegí un cliente."* |
+| E19 | 16 y 19 | El cliente no tiene límite, o lo fiado supera su disponible. | *"… no tiene cuenta corriente."* / *"… tiene disponible $… y se quieren fiar $…."* |
 
 **Detectados al registrar** (rollback; el sistema muestra *"La venta NO se registró"*, recarga el catálogo,
 los medios de pago y la caja, y conserva el carrito con los precios actualizados):
@@ -214,7 +223,7 @@ los medios de pago y la caja, y conserva el carrito con los precios actualizados
 | RN-02 | Solo puede haber una caja abierta a la vez. |
 | RN-03 | Si no se elige cliente, la venta se registra a nombre de "Consumidor Final". |
 | RN-04 | El descuento manual va de 0 % al tope configurado en `Ventas:DescuentoMaximoPorcentaje` (30 % por defecto) y requiere el permiso `AplicarDescuento`. |
-| RN-05 | El medio de pago ajusta el total sobre la base ya descontada. Si se paga con dos medios, cada uno ajusta sólo la parte que cubre. Cada medio tiene un **tipo** (efectivo, débito, crédito, transferencia u otro) y un **porcentaje de ajuste** configurable entre −50 % y +50 %. Valores iniciales: efectivo 0 %, débito −5 %, crédito +10 %, transferencia −2 %. Cambiar el porcentaje no altera las ventas registradas; el tipo no se puede cambiar si el medio ya tiene ventas. |
+| RN-05 | El medio de pago ajusta el total sobre la base ya descontada. Si se paga con dos medios, cada uno ajusta sólo la parte que cubre. Cada medio tiene un **tipo** (efectivo, débito, crédito, transferencia, cuenta corriente u otro) y un **porcentaje de ajuste** configurable entre −50 % y +50 %. Valores iniciales: efectivo 0 %, débito −5 %, crédito +10 %, transferencia −2 %. Cambiar el porcentaje no altera las ventas registradas; el tipo no se puede cambiar si el medio ya se usó para cobrar. |
 | RN-06 | Fórmula de importes: `Subtotal = Σ precio × cantidad`; `Descuento = Subtotal × %`; `Base = Subtotal − Descuento`; `Total = Base con el ajuste del medio`; `Vuelto = Recibido − Total`. Con dos medios: `Cubre₁ = Importe₁ / (1 + ajuste₁)`; `Importe₂ = (Base − Cubre₁) × (1 + ajuste₂)`; `Total = Importe₁ + Importe₂`. Por ejemplo, $60.000 con $20.000 en efectivo y el resto con crédito (+10 %): $44.000 con crédito, total $64.000. Se redondea a 2 decimales. |
 | RN-07 | El IVA se informa como contenido en el precio, según `Ventas:TasaIVA`. Por defecto es 0 (venta de libros exenta), por lo que el IVA registrado es $0. |
 | RN-08 | Solo el efectivo admite monto recibido y vuelto. En los demás medios se cobra el importe exacto. Con el pago dividido, el vuelto sale sólo de la parte en efectivo. |
@@ -225,6 +234,7 @@ los medios de pago y la caja, y conserva el carrito con los precios actualizados
 | RN-13 | Todo cambio de stock por venta genera un movimiento de stock de tipo `VENTA` con el número de comprobante. |
 | RN-14 | Si el mismo libro llegara en más de una línea, se consolida en un solo detalle con la cantidad sumada. |
 | RN-15 | El comprobante se numera al registrar, con formato `TK-` más el número de venta en 6 dígitos. |
+| RN-16 | Se puede fiar hasta el disponible del cliente: `Disponible = Límite de crédito − Saldo`. Cuenta sólo la parte fiada, con su recargo. Con límite 0 no tiene cuenta corriente. El control se repite con el cliente bloqueado, así que dos puestos no pueden superar el límite a la vez. |
 
 ---
 
@@ -235,7 +245,7 @@ los medios de pago y la caja, y conserva el carrito con los precios actualizados
 - **Lector de código de barras:** un ISBN leído y seguido de Enter agrega 1 unidad sin pasos intermedios.
 - **Doble envío:** mientras la venta se está registrando, la pantalla queda bloqueada y no se puede volver a
   registrar, cancelar ni cerrar.
-- **Concurrencia:** el registro bloquea la fila de la caja y descuenta el stock con actualización
+- **Concurrencia:** el registro bloquea la fila de la caja (y la del cliente, si se le fía) y descuenta el stock con actualización
   condicional, para soportar varios puestos vendiendo o cerrando la caja a la vez.
 
 ---
@@ -248,7 +258,8 @@ los medios de pago y la caja, y conserva el carrito con los precios actualizados
    (`MovimientosCajaService`), que suman y restan en el mismo arqueo. El ingreso a la caja se deriva de las ventas no anuladas
    asociadas a ella y de sus `PagoVenta`, que se totalizan por medio de pago al hacer el arqueo. Al anular
    una venta en efectivo de otra caja, el dinero sale de la caja abierta: queda en `CAJ_ReintegroID` y se resta
-   del efectivo esperado. Las devoluciones en efectivo (CU-02) también se restan, en la caja abierta al registrarlas:
-   `Esperado = Inicial + Ventas en efectivo + Ingresos − Egresos − Reintegros − Devoluciones en efectivo`.
+   del efectivo esperado. Las devoluciones en efectivo (CU-02) también se restan, en la caja abierta al registrarlas, y los
+   cobros de cuenta corriente en efectivo (CU-03) se suman:
+   `Esperado = Inicial + Ventas en efectivo + Cobros en efectivo + Ingresos − Egresos − Reintegros − Devoluciones en efectivo`.
 3. **La estrategia de cobro se elige por el tipo del medio de pago** (clases `…Strategy`), y el porcentaje de
    ajuste es un dato del medio. El nombre es solo una etiqueta.

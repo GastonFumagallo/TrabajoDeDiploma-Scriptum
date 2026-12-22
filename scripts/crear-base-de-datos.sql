@@ -2845,3 +2845,117 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222141642_CuentaCorriente'
+)
+BEGIN
+    ALTER TABLE [Cajas] ADD [CAJ_CobrosEfectivo] decimal(18,2) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222141642_CuentaCorriente'
+)
+BEGIN
+    ALTER TABLE [Cajas] ADD [CAJ_CobrosOtrosMedios] decimal(18,2) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222141642_CuentaCorriente'
+)
+BEGIN
+    CREATE TABLE [CobrosCuenta] (
+        [COB_ID] int NOT NULL IDENTITY,
+        [CLI_ID] int NOT NULL,
+        [CAJ_ID] int NOT NULL,
+        [MP_ID] int NOT NULL,
+        [COB_Importe] decimal(18,2) NOT NULL,
+        [COB_SaldoPosterior] decimal(18,2) NOT NULL,
+        [COB_Fecha] datetime2 NOT NULL,
+        [COB_Usuario] nvarchar(60) NOT NULL,
+        [COB_Observacion] nvarchar(200) NULL,
+        [COB_Anulado] bit NOT NULL,
+        [COB_FechaAnulacion] datetime2 NULL,
+        [COB_MotivoAnulacion] nvarchar(250) NULL,
+        [COB_UsuarioAnulacion] nvarchar(60) NULL,
+        CONSTRAINT [PK_CobrosCuenta] PRIMARY KEY ([COB_ID]),
+        CONSTRAINT [CK_CobrosCuenta_Importe] CHECK ([COB_Importe] > 0),
+        CONSTRAINT [FK_CobrosCuenta_Cajas_CAJ_ID] FOREIGN KEY ([CAJ_ID]) REFERENCES [Cajas] ([CAJ_ID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CobrosCuenta_Clientes_CLI_ID] FOREIGN KEY ([CLI_ID]) REFERENCES [Clientes] ([CLI_ID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CobrosCuenta_MetodosPago_MP_ID] FOREIGN KEY ([MP_ID]) REFERENCES [MetodosPago] ([MP_ID]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222141642_CuentaCorriente'
+)
+BEGIN
+    CREATE INDEX [IX_CobrosCuenta_CAJ_ID] ON [CobrosCuenta] ([CAJ_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222141642_CuentaCorriente'
+)
+BEGIN
+    CREATE INDEX [IX_CobrosCuenta_CLI_ID_COB_Fecha] ON [CobrosCuenta] ([CLI_ID], [COB_Fecha]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222141642_CuentaCorriente'
+)
+BEGIN
+    CREATE INDEX [IX_CobrosCuenta_MP_ID] ON [CobrosCuenta] ([MP_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222141642_CuentaCorriente'
+)
+BEGIN
+
+    INSERT INTO MetodosPago (MP_Nombre, MP_Estado, MP_Tipo, MP_PorcentajeAjuste)
+    SELECT CASE WHEN EXISTS (SELECT 1 FROM MetodosPago WHERE LTRIM(RTRIM(MP_Nombre)) = N'Cuenta corriente')
+                THEN N'Cuenta corriente (fiado)' ELSE N'Cuenta corriente' END, 0, 5, 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222141642_CuentaCorriente'
+)
+BEGIN
+
+    DECLARE @ventas int = (SELECT TOP 1 FORM_ID FROM Formularios WHERE FORM_Nombre = N'FrmGestionarVentas');
+    DECLARE @clientes int = COALESCE((SELECT TOP 1 FORM_ID FROM Formularios WHERE FORM_Nombre = N'FrmGestionarClientes'), @ventas);
+    IF NOT EXISTS (SELECT 1 FROM Acciones WHERE ACC_Nombre = N'VenderCuentaCorriente')
+        INSERT INTO Acciones (ACC_Nombre, FORM_ID) VALUES (N'VenderCuentaCorriente', @ventas);
+    IF NOT EXISTS (SELECT 1 FROM Acciones WHERE ACC_Nombre = N'CobrarCuentaCorriente')
+        INSERT INTO Acciones (ACC_Nombre, FORM_ID) VALUES (N'CobrarCuentaCorriente', @clientes);
+    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+    SELECT a.ACC_ID, g.GRU_ID
+    FROM (VALUES (N'VenderCuentaCorriente', N'RealizarVenta'), (N'CobrarCuentaCorriente', N'RegistrarMovimientoCaja')) AS n(Nueva, Base)
+    JOIN Acciones a ON a.ACC_Nombre = n.Nueva
+    CROSS JOIN Grupos g
+    WHERE (g.GRU_Nombre = N'Administrador' OR EXISTS (
+            SELECT 1 FROM AccionGrupo tiene JOIN Acciones v ON v.ACC_ID = tiene.AccionesACC_ID
+            WHERE tiene.GruposGRU_ID = g.GRU_ID AND v.ACC_Nombre = n.Base))
+      AND NOT EXISTS (SELECT 1 FROM AccionGrupo ag WHERE ag.AccionesACC_ID = a.ACC_ID AND ag.GruposGRU_ID = g.GRU_ID);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222141642_CuentaCorriente'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261222141642_CuentaCorriente', N'10.0.8');
+END;
+
+COMMIT;
+GO
+

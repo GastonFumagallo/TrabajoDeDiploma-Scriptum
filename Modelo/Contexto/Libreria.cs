@@ -46,6 +46,7 @@ namespace Modelo.Contexto
         public virtual DbSet<Caja> Cajas { get; set; }
         public virtual DbSet<CajaTotalMedio> CajaTotalesMedio { get; set; }
         public virtual DbSet<MovimientoCaja> MovimientosCaja { get; set; }
+        public virtual DbSet<CobroCuenta> CobrosCuenta { get; set; }
         public virtual DbSet<Devolucion> Devoluciones { get; set; }
         public virtual DbSet<DetalleDevolucion> DetallesDevolucion { get; set; }
         public virtual DbSet<ReintegroDevolucion> ReintegrosDevolucion { get; set; }
@@ -193,6 +194,16 @@ namespace Modelo.Contexto
                     .OnDelete(DeleteBehavior.Restrict);
 
                 movimiento.ToTable(t => t.HasCheckConstraint("CK_MovimientosCaja_Importe", "[MCJ_Importe] > 0"));
+            });
+
+            // Nada cae en cascada: un cliente, una caja o un medio con cobros no se pueden borrar.
+            modelBuilder.Entity<CobroCuenta>(cobro =>
+            {
+                cobro.HasOne(c => c.COB_Cliente).WithMany().HasForeignKey(c => c.CLI_ID).OnDelete(DeleteBehavior.Restrict);
+                cobro.HasOne(c => c.COB_Caja).WithMany().HasForeignKey(c => c.CAJ_ID).OnDelete(DeleteBehavior.Restrict);
+                cobro.HasOne(c => c.COB_MetodoPago).WithMany().HasForeignKey(c => c.MP_ID).OnDelete(DeleteBehavior.Restrict);
+                cobro.HasIndex(c => new { c.CLI_ID, c.COB_Fecha });
+                cobro.ToTable(t => t.HasCheckConstraint("CK_CobrosCuenta_Importe", "[COB_Importe] > 0"));
             });
 
             // ── Devoluciones ─────────────────────────────────────────────────────────────

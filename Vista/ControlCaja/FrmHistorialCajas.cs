@@ -316,6 +316,8 @@ namespace Vista.ControlCaja
                     ? $"Ingresos de caja {c.IngresosEfectivo:C2} · egresos {c.EgresosEfectivo:C2}\n" : "") +
                 (c.DevolucionesEfectivo > 0 || detalle.DevolucionesOtrosMedios > 0
                     ? $"Devoluciones: efectivo {c.DevolucionesEfectivo:C2} · otros {detalle.DevolucionesOtrosMedios:C2}\n" : "") +
+                (c.CobrosEfectivo > 0 || c.CobrosOtrosMedios > 0
+                    ? $"Cobros de cuenta corriente: efectivo {c.CobrosEfectivo:C2} · otros {c.CobrosOtrosMedios:C2}\n" : "") +
                 $"Efectivo esperado {c.EfectivoEsperado:C2} · contado {c.EfectivoContado:C2}\n" +
                 c.Resultado;
             // El texto cambia de alto según lo que haya tenido la caja: la grilla toma el resto.

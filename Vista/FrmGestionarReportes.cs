@@ -43,6 +43,7 @@ namespace Vista
             new(TipoReporte.StockSinMovimiento, "Stock sin movimiento (baja rotación)", Categoria: true),
             new(TipoReporte.ValorizacionStock, "Valorización del stock actual", Fechas: false, Categoria: true),
             new(TipoReporte.MejoresClientes, "Mejores clientes", MedioPago: true, Top: true, ConsumidorFinal: true),
+            new(TipoReporte.CuentasCorrientes, "Cuentas corrientes de clientes", Fechas: false),
             new(TipoReporte.ComprasPorProveedor, "Compras por proveedor", Proveedor: true),
             new(TipoReporte.OrdenesReposicion, "Órdenes de reposición emitidas", Proveedor: true),
         };

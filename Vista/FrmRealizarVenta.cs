@@ -77,6 +77,8 @@ namespace Vista
         private bool dividido;               // el pago se reparte entre cbMetodoPago (numImporte) y cbResto (lo que falta)
         private bool actualizandoResto;
         private int? ultimaVentaId;
+        private EstadoCuenta? cuenta;        // del cliente elegido, sólo si se le fía; null = todavía no se sabe
+        private int? cuentaPedida;           // cliente cuya cuenta ya se consultó (o se está consultando)
 
         private readonly System.Windows.Forms.Timer timerBusqueda = new() { Interval = 150 };
         private readonly System.Windows.Forms.Timer timerReloj = new() { Interval = 30_000 };
@@ -240,9 +242,11 @@ namespace Vista
         private void EstablecerCliente(ClienteItem? item)
         {
             if (item == null) return;
+            bool cambio = !Equals(clienteActual, item);
             clienteActual = item;
             if (!Equals(cbCliente.SelectedItem, item))
                 cbCliente.SelectedItem = item;
+            if (cambio) MostrarCuenta();
         }
 
         private async Task AltaRapidaClienteAsync()
@@ -635,6 +639,7 @@ namespace Vista
 
             cbMetodoPago.SelectedIndexChanged += (_, _) =>
             {
+                OlvidarCuenta();
                 montoRecibidoEditado = false;  // al cambiar de medio, se vuelve a proponer el total
                 CargarResto(MetodoResto?.MP_ID);
                 Recalcular();
@@ -642,6 +647,7 @@ namespace Vista
             cbResto.SelectedIndexChanged += (_, _) =>
             {
                 if (actualizandoResto) return;
+                OlvidarCuenta();
                 montoRecibidoEditado = false;
                 Recalcular();
             };
@@ -708,9 +714,9 @@ namespace Vista
             cbResto.Items.Clear();
             cbResto.DisplayMember = nameof(MetodoPago.MP_Nombre);
             cbResto.Items.AddRange(opciones.ToArray<object>());
-            // Lo habitual es combinar efectivo con otro medio.
+            // Lo habitual es combinar efectivo con otro medio. Fiar se elige a propósito: nunca se propone.
             cbResto.SelectedItem = opciones.FirstOrDefault(m => m.MP_ID == preferido)
-                ?? opciones.FirstOrDefault(m => FacadeVentas.Instancia.EsEfectivo(m) != FacadeVentas.Instancia.EsEfectivo(primero))
+                ?? opciones.FirstOrDefault(m => !EsFiado(m) && FacadeVentas.Instancia.EsEfectivo(m) != FacadeVentas.Instancia.EsEfectivo(primero))
                 ?? opciones.FirstOrDefault();
             cbResto.EndUpdate();
             actualizandoResto = false;
@@ -733,6 +739,63 @@ namespace Vista
             cbMetodoPago.Width = valor ? cbResto.Width : btnMediosPago.Left - cbMetodoPago.Left - (cbMetodoPago.Left / 2);
             btnDividir.Text = valor ? "Quitar división (F7)" : "Dividir pago (F7)";
         }
+
+        #region Cuenta corriente
+
+        private static bool EsFiado(MetodoPago m) => m.MP_Tipo == TipoMedioPago.CuentaCorriente;
+
+        private bool SeFia => Pagos.Any(p => EsFiado(p.Metodo));
+
+        /// <summary>Lo que se anota en la cuenta corriente, con su recargo: todo, o sólo esa parte.</summary>
+        private static decimal ParteFiada(CalculoVenta c) => c.Pagos.Where(p => EsFiado(p.Metodo)).Sum(p => p.Importe);
+
+        /// <summary>Para volver a consultarla: pudo cambiar por una venta, un cobro o el límite.</summary>
+        private void OlvidarCuenta() => (cuenta, cuentaPedida) = (null, null);
+
+        /// <summary>
+        /// Cuánto se le puede fiar al cliente, en rojo si no alcanza. Es un aviso: la regla la aplica FacadeVentas con el
+        /// saldo de ese momento.
+        /// </summary>
+        private void MostrarCuenta()
+        {
+            lblCuenta.Visible = SeFia;
+            if (!SeFia) return;
+
+            string? rechazo = null;
+            if (clienteActual is not { EsConsumidorFinal: false } cliente)
+                (lblCuenta.Text, rechazo) = ("⚠ Elegí un cliente", EstadoCuenta.FaltaCliente);
+            else if (cuenta?.ClienteId == cliente.Cliente.CLIDTO_ID)
+            {
+                rechazo = cuenta.MotivoRechazo(ParteFiada(calculo));
+                lblCuenta.Text = cuenta is { Limite: 0m, Saldo: >= 0m } ? "⚠ Sin cuenta corriente" : $"Disponible: {Moneda(Math.Max(0m, cuenta.Disponible))}";
+            }
+            else
+            {
+                lblCuenta.Text = "";
+                if (cuentaPedida != cliente.Cliente.CLIDTO_ID) _ = CargarCuentaAsync(cliente.Cliente.CLIDTO_ID);
+            }
+            lblCuenta.ForeColor = rechazo == null ? ScriptumTheme.Exito : ScriptumTheme.Error;
+            toolTip.SetToolTip(lblCuenta, rechazo ?? "Lo que se le puede fiar hoy, según su límite y lo que debe.");
+        }
+
+        private async Task CargarCuentaAsync(int clienteId)
+        {
+            cuentaPedida = clienteId;
+            try
+            {
+                var estado = await FacadeVentas.Instancia.ObtenerEstadoCuentaAsync(clienteId, cts.Token);
+                if (cuentaPedida != clienteId || clienteActual?.Cliente.CLIDTO_ID != clienteId) return;   // ya se eligió otro
+                cuenta = estado;
+                MostrarCuenta();
+            }
+            catch (Exception cancelada) when (ManejadorErrores.EsCancelacion(cancelada, cts.Token)) { }
+            catch (Exception)
+            {
+                if (!IsDisposed && cuentaPedida == clienteId) lblCuenta.Text = "No se pudo consultar";   // al registrar se controla igual
+            }
+        }
+
+        #endregion
 
         private decimal SubtotalCarrito => carrito.Sum(l => l.Subtotal);
 
@@ -762,10 +825,11 @@ namespace Vista
             lblTotal.Text = Moneda(calculo.Total);
 
             MostrarResto();
+            MostrarCuenta();
             btnDividir.Enabled = !procesando && (dividido || (carrito.Count > 0 && medios.Count > 1));
 
             numMontoRecibido.Enabled = efectivo && !procesando;
-            lblRecibidoTitulo.Text = !efectivo ? "Monto a cobrar" : dividido ? "Recibido en efectivo (F6)" : "Monto recibido (F6)";
+            lblRecibidoTitulo.Text = !efectivo ? (pagos.Count > 0 && pagos.All(p => EsFiado(p.Metodo)) ? "Monto a fiar" : "Monto a cobrar") : dividido ? "Recibido en efectivo (F6)" : "Monto recibido (F6)";
             if (calculo.PagoInsuficiente && carrito.Count > 0)
             {
                 lblVueltoTitulo.Text = "Falta";
@@ -848,6 +912,10 @@ namespace Vista
             Recalcular();
             if (calculo.ErrorPagos != null)
                 return Avisar(calculo.ErrorPagos, numImporte);
+            if (SeFia && clienteActual.EsConsumidorFinal)
+                return Avisar(EstadoCuenta.FaltaCliente, cbCliente);
+            if (SeFia && cuenta?.ClienteId == clienteActual.Cliente.CLIDTO_ID && cuenta.MotivoRechazo(ParteFiada(calculo)) is string rechazo)
+                return Avisar(rechazo, cbMetodoPago);
             if (calculo.PagoInsuficiente)
                 return Avisar($"El monto recibido ({Moneda(numMontoRecibido.Value)}) no cubre {(dividido ? "la parte en efectivo" : "el total")} " +
                               $"({Moneda(ParteEfectivo(calculo))}).", numMontoRecibido);
@@ -878,6 +946,8 @@ namespace Vista
                 $"Artículos: {carrito.Sum(l => l.Cantidad)}\n\n" +
                 $"TOTAL: {Moneda(resumen.Total)}" +
                 (EsEfectivo ? $"\n{(dividido ? "Recibido en efectivo" : "Recibido")}: {Moneda(numMontoRecibido.Value)}\nVuelto: {Moneda(resumen.Vuelto)}" : "") +
+                (SeFia && cuenta?.ClienteId == cliente.Cliente.CLIDTO_ID
+                    ? $"\nSu cuenta corriente queda en: {Moneda(cuenta.Saldo + ParteFiada(resumen))}" : "") +
                 "\n\n¿Registrar la venta?",
                 "Confirmar venta", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (confirmacion != DialogResult.Yes) return;
@@ -947,6 +1017,7 @@ namespace Vista
             {
                 await CargarCatalogoAsync();
                 await CargarMetodosPagoAsync();
+                OlvidarCuenta();           // por si la rechazó por el límite
                 await CargarCajaAsync();   // por si la rechazó porque otro puesto cerró la caja
 
                 cambios.AddRange(CambiosVenta.DeLibros(preciosAnteriores, catalogo));
@@ -1023,6 +1094,7 @@ namespace Vista
             numCantidad.Value = 1;
             numDescuento.Value = 0;
             Dividir(false);
+            OlvidarCuenta();
             EstablecerCliente(consumidorFinal);
             OcultarSugerencias();
             ActualizarEncabezado();

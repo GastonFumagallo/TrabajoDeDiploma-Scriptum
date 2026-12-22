@@ -77,6 +77,7 @@ namespace Vista
             numImporte = new NumericUpDown();
             cbResto = new ComboBox();
             lblResto = new Label();
+            lblCuenta = new Label();
             lblRecibidoTitulo = new Label();
             numMontoRecibido = new NumericUpDown();
             lblVueltoTitulo = new Label();
@@ -410,6 +411,7 @@ namespace Vista
             panelCierre.Controls.Add(numImporte);
             panelCierre.Controls.Add(cbResto);
             panelCierre.Controls.Add(lblResto);
+            panelCierre.Controls.Add(lblCuenta);
             panelCierre.Controls.Add(lblRecibidoTitulo);
             panelCierre.Controls.Add(numMontoRecibido);
             panelCierre.Controls.Add(lblVueltoTitulo);
@@ -617,6 +619,15 @@ namespace Vista
             lblResto.TextAlign = ContentAlignment.MiddleRight;
             lblResto.Visible = false;
             // 
+            // lblCuenta
+            // 
+            lblCuenta.Location = new Point(172, 340);
+            lblCuenta.Name = "lblCuenta";
+            lblCuenta.Size = new Size(196, 22);
+            lblCuenta.TabIndex = 22;
+            lblCuenta.TextAlign = ContentAlignment.MiddleRight;
+            lblCuenta.Visible = false;
+            // 
             // lblRecibidoTitulo
             // 
             lblRecibidoTitulo.AutoSize = true;
@@ -798,6 +809,7 @@ namespace Vista
         private NumericUpDown numImporte;
         private ComboBox cbResto;
         private Label lblResto;
+        private Label lblCuenta;
         private Label lblRecibidoTitulo;
         private NumericUpDown numMontoRecibido;
         private Label lblVueltoTitulo;
