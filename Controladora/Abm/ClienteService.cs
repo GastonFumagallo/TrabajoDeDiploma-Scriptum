@@ -215,10 +215,24 @@ namespace Controladora.Abm
             return cliente.CLI_ID;
         }
 
-        /// <summary>Baja lógica o reactivación. Consumidor Final no se puede desactivar.</summary>
+        /// <summary>
+        /// Baja lógica o reactivación. No se puede desactivar a Consumidor Final ni a quien tiene saldo en su cuenta corriente.
+        /// </summary>
         public async Task CambiarEstadoAsync(int id, bool activo, CancellationToken ct = default)
         {
             await using var db = new Libreria();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await CuentaCorrienteService.BloquearClienteAsync(db, id, ct);   // que no le fíen mientras se lo da de baja
+            if (!activo)
+            {
+                var saldos = await CuentaCorrienteService.SaldosAsync(db, db.Clientes.Where(c => c.CLI_ID == id), ct);
+                decimal saldo = saldos.GetValueOrDefault(id);
+                if (saldo != 0m)
+                    throw new ReglaNegocioException(saldo > 0m
+                        ? $"No se puede dar de baja: debe {saldo:C2} en su cuenta corriente."
+                        : $"No se puede dar de baja: tiene {-saldo:C2} a favor en su cuenta corriente.");
+            }
+
             int filas = await db.Clientes
                 .Where(c => c.CLI_ID == id && !c.CLI_ConsumidorFinal)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.CLI_Activo, activo), ct);
@@ -230,6 +244,7 @@ namespace Controladora.Abm
                     ? new ValidacionException(nameof(ClienteEdicionDTO.Activo), "\"Consumidor Final\" es un cliente del sistema y no se puede dar de baja.")
                     : new ConcurrenciaException("El cliente ya no existe.");
             }
+            await tx.CommitAsync(ct);
         }
 
         public async Task<ClienteEdicionDTO?> ReactivarAsync(int id, CancellationToken ct = default)

@@ -53,9 +53,18 @@ namespace Controladora
         public Task<List<ClienteDTO>> ObtenerClientesAsync(CancellationToken ct = default) =>
             ClienteService.Instancia.ObtenerParaVentaAsync(ct);
 
-        /// <summary>Medios de pago activos (los únicos con los que se puede cobrar).</summary>
-        public Task<List<MetodoPago>> ObtenerMediosPagoAsync(CancellationToken ct = default) =>
-            ControladoraMetodosPago.Instancia.ObtenerMetodosPagoAsync(soloActivos: true, ct);
+        /// <summary>Medios de pago activos (los únicos con los que se puede cobrar). Cuenta corriente, sólo a quien puede fiar.</summary>
+        public async Task<List<MetodoPago>> ObtenerMediosPagoAsync(CancellationToken ct = default)
+        {
+            var medios = await ControladoraMetodosPago.Instancia.ObtenerMetodosPagoAsync(soloActivos: true, ct);
+            if (!PermisoService.Instancia.TienePermiso(CuentaCorrienteService.PermisoVender))
+                medios.RemoveAll(m => m.MP_Tipo == TipoMedioPago.CuentaCorriente);
+            return medios;
+        }
+
+        /// <summary>Límite, saldo y disponible del cliente, para avisar antes de fiarle.</summary>
+        public Task<EstadoCuenta> ObtenerEstadoCuentaAsync(int clienteId, CancellationToken ct = default) =>
+            CuentaCorrienteService.Instancia.ObtenerEstadoAsync(clienteId, ct);
 
         /// <summary>
         /// Vista previa de los importes con la misma fórmula que usa <see cref="RegistrarVentaAsync"/>
@@ -86,7 +95,7 @@ namespace Controladora
         /// <summary>
         /// Registra la venta completa en una única transacción:
         /// 0) exige una caja abierta (bloqueada hasta el Commit) y asocia la venta a ella;
-        /// 1) valida cliente, medios de pago, libros y pago suficiente con los datos actuales de la base;
+        /// 1) valida cliente, medios de pago, libros, pago suficiente y límite de cuenta corriente con los datos actuales;
         /// 2) descuenta stock con un UPDATE condicional (no puede quedar negativo aunque vendan dos cajas a la vez);
         /// 3) inserta cabecera, detalles y pagos (uno por medio); 4) Commit. Ante cualquier falla, Rollback y no queda nada a medias.
         /// </summary>
@@ -117,7 +126,23 @@ namespace Controladora
                 if (caja == null)
                     return await FallarAsync(tx, Controladora.CajaService.MensajeSinCajaAbierta);
 
-                // 1. Cliente (o Consumidor Final por defecto).
+                // 1. Medios de pago activos, en el orden en que se cargaron.
+                var medioIds = solicitud.Pagos.Select(p => p.MetodoPagoId).ToList();
+                var medios = await db.MetodosPago.Where(m => medioIds.Contains(m.MP_ID) && m.MP_Estado).ToDictionaryAsync(m => m.MP_ID, ct);
+                if (medios.Count != medioIds.Count)
+                    return await FallarAsync(tx, "El medio de pago seleccionado no existe o está inactivo.");
+                var pagos = solicitud.Pagos.Select(p => new PagoPropuesto(medios[p.MetodoPagoId], p.Importe)).ToList();
+
+                // 2. Cliente (o Consumidor Final por defecto). Si se le fía, queda bloqueado antes de leerlo: su límite, su
+                //    estado y su saldo no cambian hasta el Commit.
+                bool fiada = medios.Values.Any(m => m.MP_Tipo == TipoMedioPago.CuentaCorriente);
+                if (fiada)
+                {
+                    PermisoService.Instancia.Exigir(CuentaCorrienteService.PermisoVender);
+                    if (solicitud.ClienteId is not int aBloquear)
+                        return await FallarAsync(tx, EstadoCuenta.FaltaCliente);
+                    await CuentaCorrienteService.BloquearClienteAsync(db, aBloquear, ct);
+                }
                 var cliente = solicitud.ClienteId is int clienteId
                     ? await db.Clientes.FirstOrDefaultAsync(c => c.CLI_ID == clienteId, ct)
                     : await Controladora.Abm.ClienteService.ObtenerOCrearConsumidorFinalAsync(db, ct);
@@ -125,13 +150,6 @@ namespace Controladora
                     return await FallarAsync(tx, "El cliente seleccionado ya no existe.");
                 if (!cliente.CLI_Activo)
                     return await FallarAsync(tx, "El cliente seleccionado está dado de baja.");
-
-                // 2. Medios de pago activos, en el orden en que se cargaron.
-                var medioIds = solicitud.Pagos.Select(p => p.MetodoPagoId).ToList();
-                var medios = await db.MetodosPago.Where(m => medioIds.Contains(m.MP_ID) && m.MP_Estado).ToDictionaryAsync(m => m.MP_ID, ct);
-                if (medios.Count != medioIds.Count)
-                    return await FallarAsync(tx, "El medio de pago seleccionado no existe o está inactivo.");
-                var pagos = solicitud.Pagos.Select(p => new PagoPropuesto(medios[p.MetodoPagoId], p.Importe)).ToList();
 
                 // 3. Libros con precio actual de la base (el precio de la grilla puede estar desactualizado).
                 var ids = cantidades.Keys.ToList();
@@ -157,6 +175,14 @@ namespace Controladora
 
                 if (calculo.PagoInsuficiente)
                     return await FallarAsync(tx, $"El monto recibido (${calculo.Recibido:N2}) no cubre el total (${calculo.Total:N2}).");
+
+                if (fiada)
+                {
+                    decimal importe = calculo.Pagos.Where(p => p.Metodo.MP_Tipo == TipoMedioPago.CuentaCorriente).Sum(p => p.Importe);
+                    var cuenta = await CuentaCorrienteService.LeerEstadoAsync(db, cliente.CLI_ID, ct);
+                    if (cuenta.MotivoRechazo(importe) is string rechazo)
+                        return await FallarAsync(tx, rechazo);
+                }
 
                 // 5. Descuento de stock atómico (sólo si todavía alcanza) con su movimiento de historial.
                 var movimientos = new List<MovimientoStock>();
