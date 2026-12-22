@@ -43,6 +43,7 @@ namespace Vista.ControlCaja
             InitializeComponent();
             ConfigurarGrillas();
             RestablecerFiltros();
+            FilasAdaptables.Activar(this, panelDetalle, AcomodarDetalle);
 
             btnFiltrar.Click += async (_, _) => await BuscarDesdePrimeraPaginaAsync();
             btnLimpiarFiltros.Click += async (_, _) => { RestablecerFiltros(); await BuscarDesdePrimeraPaginaAsync(); };
@@ -320,11 +321,6 @@ namespace Vista.ControlCaja
                     ? $"Cobros de cuenta corriente: efectivo {c.CobrosEfectivo:C2} · otros {c.CobrosOtrosMedios:C2}\n" : "") +
                 $"Efectivo esperado {c.EfectivoEsperado:C2} · contado {c.EfectivoContado:C2}\n" +
                 c.Resultado;
-            // El texto cambia de alto según lo que haya tenido la caja: la grilla toma el resto.
-            int abajo = dgvMedios.Bottom;
-            lblDetalleInfo.Height = lblDetalleInfo.GetPreferredSize(new Size(lblDetalleInfo.Width, 0)).Height;
-            dgvMedios.Top = lblDetalleInfo.Bottom + 4;
-            dgvMedios.Height = abajo - dgvMedios.Top;
 
             bsMedios.DataSource = detalle.TotalesPorMedio.ToList();
             txtObservaciones.Text = string.IsNullOrWhiteSpace(detalle.Observaciones) ? "(sin observaciones)" : detalle.Observaciones;
@@ -332,6 +328,34 @@ namespace Vista.ControlCaja
                 ? (detalle.TotalesPorMedio.Count == 0 ? "La caja se cerró sin ventas." : "")
                 : $"⚠ {detalle.VentasAnuladasLuego} venta(s) de esta caja se anularon después del cierre: " +
                   "el arqueo guardado no las descuenta.";
+            AcomodarDetalle();
+        }
+
+        /// <summary>
+        /// Reparte el alto del panel: primero las observaciones y el aviso, y la grilla de medios toma lo que queda
+        /// (con su barra si no entra). En una pantalla muy baja se desplaza el panel entero.
+        /// </summary>
+        private void AcomodarDetalle()
+        {
+            int Px(int v) => FilasAdaptables.Px(this, v);
+
+            lblDetalleInfo.Height = lblDetalleInfo.GetPreferredSize(new Size(lblDetalleInfo.Width, 0)).Height;
+            lblAnuladasLuego.Height = lblAnuladasLuego.Text.Length == 0 ? 0
+                : lblAnuladasLuego.GetPreferredSize(new Size(lblAnuladasLuego.Width, 0)).Height;
+
+            int arriba = lblDetalleInfo.Bottom + Px(4);
+            int fijo = Px(8) + lblObservacionesTitulo.Height + Px(4) + Px(6) + lblAnuladasLuego.Height + Px(8);
+            int libre = panelDetalle.ClientSize.Height + panelDetalle.AutoScrollPosition.Y - arriba - fijo;
+            int filas = dgvMedios.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
+            int unaFila = dgvMedios.ColumnHeadersHeight + dgvMedios.RowTemplate.Height + Px(4);
+            int observaciones = Px(72);   // tres renglones
+
+            dgvMedios.Top = arriba;
+            dgvMedios.Height = Math.Clamp(libre - observaciones, unaFila, Math.Max(unaFila, dgvMedios.ColumnHeadersHeight + filas + Px(4)));
+            lblObservacionesTitulo.Top = dgvMedios.Bottom + Px(8);
+            txtObservaciones.Top = lblObservacionesTitulo.Bottom + Px(4);
+            txtObservaciones.Height = Math.Max(observaciones, libre - dgvMedios.Height);
+            lblAnuladasLuego.Top = txtObservaciones.Bottom + Px(6);
         }
 
         private void LimpiarDetalle()
@@ -343,6 +367,7 @@ namespace Vista.ControlCaja
             bsMedios.DataSource = new List<TotalMedioCajaDTO>();
             txtObservaciones.Clear();
             lblAnuladasLuego.Text = "";
+            AcomodarDetalle();
         }
 
         #endregion

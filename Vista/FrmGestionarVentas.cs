@@ -48,6 +48,8 @@ namespace Vista
             InitializeComponent();
             ConfigurarGrilla();
             ConfigurarFiltros();
+            FilasAdaptables.Activar(this, panelAcciones, AcomodarBotones);
+            FilasAdaptables.Activar(this, panelFiltros, AcomodarFiltros);
 
             btnRealizarVenta.Click += async (_, _) => await NuevaVentaAsync();
             btnCaja.Click += async (_, _) => await AbrirOCerrarCajaAsync();
@@ -69,6 +71,29 @@ namespace Vista
         }
 
         #region Configuración
+
+        /// <summary>En pantallas angostas los botones y los filtros pasan al renglón siguiente en vez de cortarse.</summary>
+        private void AcomodarBotones()
+        {
+            int Px(int v) => FilasAdaptables.Px(this, v);
+
+            int abajo = FilasAdaptables.Ubicar(panelAcciones, Px(4), 4,
+                [btnRealizarVenta], [btnVerDetalles], [btnVerTicket], [btnDevolver], [btnAnularVenta], [btnExportar]);
+            abajo = FilasAdaptables.Ubicar(panelAcciones, abajo + Px(4), 4, [btnCaja], [btnMovimientosCaja], [btnHistorialCajas]);
+            btnSalir.Top = btnHistorialCajas.Top;
+            lblCaja.SetBounds(btnHistorialCajas.Right + Px(8), btnHistorialCajas.Top - Px(2),
+                panelAcciones.ClientSize.Width - Px(12) - btnSalir.Width - Px(8) - btnHistorialCajas.Right - Px(8), lblCaja.Height);
+            panelAcciones.Height = abajo + Px(6);
+        }
+
+        private void AcomodarFiltros()
+        {
+            int Px(int v) => FilasAdaptables.Px(this, v);
+
+            panelFiltros.Height = Px(8) + FilasAdaptables.Ubicar(panelFiltros, Px(8), 14,
+                [chkFechas, dtpDesde, dtpHasta], [lblClienteTitulo, txtFiltrar], [lblComprobanteTitulo, txtComprobante],
+                [lblEstadoTitulo, cbEstado], [lblMetodoTitulo, cbMetodoPago], [btnBorrarFiltros]);
+        }
 
         private void ConfigurarGrilla()
         {

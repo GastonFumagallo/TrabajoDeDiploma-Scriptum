@@ -188,6 +188,7 @@ namespace Vista.ControlCaja
             panelDetalle.Controls.Add(lblObservacionesTitulo);
             panelDetalle.Controls.Add(txtObservaciones);
             panelDetalle.Controls.Add(lblAnuladasLuego);
+            panelDetalle.AutoScroll = true;
             panelDetalle.Dock = DockStyle.Right;
             panelDetalle.Location = new Point(997, 80);
             panelDetalle.Name = "panelDetalle";
@@ -218,6 +219,7 @@ namespace Vista.ControlCaja
             //
             // lblDetalleInfo
             //
+            lblDetalleInfo.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             lblDetalleInfo.Location = new Point(12, 46);
             lblDetalleInfo.Name = "lblDetalleInfo";
             lblDetalleInfo.Size = new Size(406, 136);
@@ -248,7 +250,7 @@ namespace Vista.ControlCaja
             //
             // txtObservaciones
             //
-            txtObservaciones.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            txtObservaciones.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             txtObservaciones.Location = new Point(12, 368);
             txtObservaciones.Multiline = true;
             txtObservaciones.Name = "txtObservaciones";
@@ -260,7 +262,7 @@ namespace Vista.ControlCaja
             //
             // lblAnuladasLuego
             //
-            lblAnuladasLuego.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            lblAnuladasLuego.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             lblAnuladasLuego.Location = new Point(12, 504);
             lblAnuladasLuego.Name = "lblAnuladasLuego";
             lblAnuladasLuego.Size = new Size(406, 40);

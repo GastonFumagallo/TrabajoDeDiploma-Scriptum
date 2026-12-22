@@ -387,7 +387,7 @@ documentarla o replicarla en Figma o Draw.io.
 │ [MENÚ]  │ VENTAS › NUEVA VENTA                                               │
 │         ├────────────────────────────────────────────────────────────────────┤
 │         │ Fecha: 18/11/2026 10:42 · Usuario: jperez · Caja #12               │
-│         │ Comprobante: nuevo (se numera al registrar)                        │
+│         │ Comprobante: nuevo                                               │
 │         │ Cliente (F3) [Consumidor Final                ▼] [C. final] [+]    │
 │         ├────────────────────────────────────────────────────────────────────┤
 │         │ Buscar libro (F2): ISBN, título, autor o editorial                 │
