@@ -13,6 +13,8 @@ namespace Modelo
         Debito = 2,
         Credito = 3,
         Transferencia = 4,
+        /// <summary>Venta fiada: no entra dinero, sube la deuda del cliente. Hay un único medio de este tipo.</summary>
+        CuentaCorriente = 5,
     }
 
     public class MetodoPago
@@ -54,6 +56,7 @@ namespace Modelo
             TipoMedioPago.Debito => "Débito",
             TipoMedioPago.Credito => "Crédito",
             TipoMedioPago.Transferencia => "Transferencia",
+            TipoMedioPago.CuentaCorriente => "Cuenta corriente",
             _ => "Otro",
         };
     }

@@ -67,6 +67,11 @@ namespace Controladora
             if (await db.MetodosPago.AnyAsync(m => m.MP_ID != (dto.Id ?? 0) && m.MP_Nombre.Trim() == nombre, ct))
                 throw new ValidacionException(nameof(dto.Nombre), "Ya existe un medio de pago con ese nombre.");
 
+            // Su Id identifica todo lo fiado: tener dos, o cambiarle el tipo, perdería deudas de vista.
+            if (dto.Tipo == TipoMedioPago.CuentaCorriente &&
+                !await db.MetodosPago.AnyAsync(m => m.MP_ID == (dto.Id ?? 0) && m.MP_Tipo == TipoMedioPago.CuentaCorriente, ct))
+                throw new ReglaNegocioException("El medio de tipo cuenta corriente es único y ya viene creado: buscalo en la lista y activalo.");
+
             MetodoPago medio;
             string? antes = null;
             if (dto.Id is int id)
@@ -75,6 +80,8 @@ namespace Controladora
                 if (medio.MP_Tipo != dto.Tipo &&
                     (await db.Ventas.AnyAsync(v => v.MP_ID == id, ct) || await db.PagosVenta.AnyAsync(p => p.MP_ID == id, ct)))
                     throw new ReglaNegocioException("El tipo no se puede cambiar porque el medio ya tiene ventas.");
+                if (medio.MP_Tipo == TipoMedioPago.CuentaCorriente && dto.Tipo != medio.MP_Tipo)
+                    throw new ReglaNegocioException("El medio de cuenta corriente no puede cambiar de tipo.");
                 antes = Describir(medio);
             }
             else
@@ -97,7 +104,7 @@ namespace Controladora
             return medio.MP_ID;
         }
 
-        /// <summary>Activa o desactiva un medio. Siempre queda al menos uno activo.</summary>
+        /// <summary>Activa o desactiva un medio. Siempre queda activo al menos uno que no sea cuenta corriente.</summary>
         public async Task CambiarEstadoAsync(int id, bool activo, CancellationToken ct = default)
         {
             PermisoService.Instancia.Exigir(PermisoGestionar);
@@ -106,8 +113,9 @@ namespace Controladora
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             var medio = await BuscarAsync(db, id, ct);
             if (medio.MP_Estado == activo) return;
-            if (!activo && !await db.MetodosPago.AnyAsync(m => m.MP_ID != id && m.MP_Estado, ct))
-                throw new ReglaNegocioException("Tiene que quedar al menos un medio de pago activo.");
+            if (!activo && medio.MP_Tipo != TipoMedioPago.CuentaCorriente &&
+                !await db.MetodosPago.AnyAsync(m => m.MP_ID != id && m.MP_Estado && m.MP_Tipo != TipoMedioPago.CuentaCorriente, ct))
+                throw new ReglaNegocioException("Tiene que quedar activo al menos un medio de pago que no sea cuenta corriente.");
 
             medio.MP_Estado = activo;
             await db.SaveChangesAsync(ct);

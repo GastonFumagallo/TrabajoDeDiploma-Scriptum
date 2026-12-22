@@ -158,6 +158,64 @@ namespace Pruebas.Integracion
             }
         }
 
+        [Fact(DisplayName = "Cuenta corriente: agrega el medio desactivado y los permisos, no toca lo cargado y no se vuelve atrás con datos")]
+        public async Task CuentaCorriente_MedioPermisosYVueltaAtras()
+        {
+            const string anterior = "20261222013300_PagosCombinados";
+            await using var db = await BaseVaciaAsync();
+            try
+            {
+                var migrador = db.GetService<IMigrator>();
+                await migrador.MigrateAsync(anterior);
+                await db.Database.ExecuteSqlRawAsync(@"
+                    DELETE FROM Grupos WHERE GRU_Nombre IN (N'Administrador', N'Mostrador', N'Encargados', N'Depósito');
+                    DECLARE @estado int = (SELECT TOP 1 EST_GRU_ID FROM Estados_Grupos WHERE EST_GRU_Nombre = N'Activo');
+                    INSERT INTO Grupos (GRU_Nombre, GRU_Descripcion, EST_GRU_ID)
+                    VALUES (N'Administrador', N'', @estado), (N'Mostrador', N'', @estado), (N'Encargados', N'', @estado), (N'Depósito', N'', @estado);
+                    IF NOT EXISTS (SELECT 1 FROM Acciones WHERE ACC_Nombre = N'RealizarVenta')   -- viene de la carga inicial
+                        INSERT INTO Acciones (ACC_Nombre, FORM_ID) SELECT N'RealizarVenta', FORM_ID FROM Acciones WHERE ACC_Nombre = N'CerrarCaja';
+                    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+                    SELECT a.ACC_ID, g.GRU_ID FROM Acciones a CROSS JOIN Grupos g
+                    WHERE (a.ACC_Nombre = N'RealizarVenta' AND g.GRU_Nombre = N'Mostrador')
+                       OR (a.ACC_Nombre = N'RegistrarMovimientoCaja' AND g.GRU_Nombre = N'Encargados');
+                    INSERT INTO MetodosPago (MP_Nombre, MP_Estado, MP_Tipo, MP_PorcentajeAjuste) VALUES (N' cuenta corriente', 1, 0, 3);
+                    INSERT INTO Personas (PER_Nombre, PER_Mail, PER_Telefono, PER_DNI) VALUES (N'x', N'', N'', 0);
+                    INSERT INTO Clientes (PER_ID, CLI_Activo, CLI_ConsumidorFinal, CLI_LimiteCredito) VALUES (SCOPE_IDENTITY(), 1, 0, 5000);");
+
+                await migrador.MigrateAsync();
+                await migrador.MigrateAsync(anterior);   // sin ventas fiadas ni cobros se puede volver
+                Assert.Equal(1, await db.MetodosPago.CountAsync());
+                await migrador.MigrateAsync();
+
+                var medios = await db.MetodosPago.AsNoTracking().OrderBy(m => m.MP_ID)
+                    .Select(m => new { m.MP_Nombre, m.MP_Tipo, m.MP_Estado, m.MP_PorcentajeAjuste }).ToListAsync();
+                Assert.Equal(new[]
+                {
+                    new { MP_Nombre = " cuenta corriente", MP_Tipo = TipoMedioPago.Otro, MP_Estado = true, MP_PorcentajeAjuste = 3m },
+                    new { MP_Nombre = "Cuenta corriente (fiado)", MP_Tipo = TipoMedioPago.CuentaCorriente, MP_Estado = false, MP_PorcentajeAjuste = 0m },
+                }, medios);
+                Assert.Equal(5_000m, (await db.Clientes.AsNoTracking().SingleAsync()).CLI_LimiteCredito);
+
+                foreach (var (permiso, grupo) in new[] { ("VenderCuentaCorriente", "Mostrador"), ("CobrarCuentaCorriente", "Encargados") })
+                    Assert.Equal(new[] { "Administrador", grupo }, await db.Grupos.Where(g => g.Acciones.Any(a => a.ACC_Nombre == permiso))
+                        .Select(g => g.GRU_Nombre).OrderBy(n => n).ToListAsync());
+
+                await db.Database.ExecuteSqlRawAsync(@"
+                    DECLARE @medio int = (SELECT MP_ID FROM MetodosPago WHERE MP_Tipo = 5);
+                    INSERT INTO Ventas (VEN_Fecha, CLI_ID, MP_ID, VEN_Subtotal, VEN_PorcentajeDescuento, VEN_Descuento,
+                                        VEN_AjusteMedioPago, VEN_IVA, VEN_Total, VEN_Anulada)
+                    SELECT '20261201', CLI_ID, @medio, 1000, 0, 0, 0, 0, 1000, 0 FROM Clientes;
+                    INSERT INTO PagosVenta (VEN_ID, MP_ID, PAG_Monto, PAG_Ajuste, PAG_Recibido, PAG_Vuelto, PAG_Fecha)
+                    VALUES (SCOPE_IDENTITY(), @medio, 1000, 0, 1000, 0, '20261201');");
+                Assert.Contains("cuenta corriente", (await Assert.ThrowsAsync<SqlException>(() => migrador.MigrateAsync(anterior))).Message);
+                Assert.Equal(1, await db.PagosVenta.CountAsync());
+            }
+            finally
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+
         [Fact(DisplayName = "La migración conserva los ajustes que cobraba cada medio de pago")]
         public async Task ConservaLosAjustesActuales()
         {
@@ -177,7 +235,7 @@ namespace Pruebas.Integracion
 
                 await migrador.MigrateAsync();
 
-                var medios = await db.MetodosPago.AsNoTracking().OrderBy(m => m.MP_ID)
+                var medios = await db.MetodosPago.AsNoTracking().Where(m => m.MP_Tipo != TipoMedioPago.CuentaCorriente).OrderBy(m => m.MP_ID)
                     .Select(m => new { Nombre = m.MP_Nombre, m.MP_Tipo, m.MP_PorcentajeAjuste, m.MP_Estado }).ToListAsync();
                 Assert.Equal(new[]
                 {

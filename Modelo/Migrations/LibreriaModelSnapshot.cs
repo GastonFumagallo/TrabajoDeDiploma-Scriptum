@@ -131,6 +131,12 @@ namespace Modelo.Migrations
                     b.Property<int?>("CAJ_CantidadVentas")
                         .HasColumnType("int");
 
+                    b.Property<decimal?>("CAJ_CobrosEfectivo")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("CAJ_CobrosOtrosMedios")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<decimal?>("CAJ_DevolucionesEfectivo")
                         .HasColumnType("decimal(18,2)");
 
@@ -288,6 +294,69 @@ namespace Modelo.Migrations
                     b.HasIndex("PER_ID");
 
                     b.ToTable("Clientes");
+                });
+
+            modelBuilder.Entity("Modelo.CobroCuenta", b =>
+                {
+                    b.Property<int>("COB_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("COB_ID"));
+
+                    b.Property<int>("CAJ_ID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CLI_ID")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("COB_Anulado")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("COB_Fecha")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("COB_FechaAnulacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("COB_Importe")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("COB_MotivoAnulacion")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("COB_Observacion")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("COB_SaldoPosterior")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("COB_Usuario")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("COB_UsuarioAnulacion")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("MP_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("COB_ID");
+
+                    b.HasIndex("CAJ_ID");
+
+                    b.HasIndex("MP_ID");
+
+                    b.HasIndex("CLI_ID", "COB_Fecha");
+
+                    b.ToTable("CobrosCuenta", t =>
+                        {
+                            t.HasCheckConstraint("CK_CobrosCuenta_Importe", "[COB_Importe] > 0");
+                        });
                 });
 
             modelBuilder.Entity("Modelo.DetalleDevolucion", b =>
@@ -1343,6 +1412,33 @@ namespace Modelo.Migrations
                         .IsRequired();
 
                     b.Navigation("CLI_Persona");
+                });
+
+            modelBuilder.Entity("Modelo.CobroCuenta", b =>
+                {
+                    b.HasOne("Modelo.Caja", "COB_Caja")
+                        .WithMany()
+                        .HasForeignKey("CAJ_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Modelo.Cliente", "COB_Cliente")
+                        .WithMany()
+                        .HasForeignKey("CLI_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Modelo.MetodoPago", "COB_MetodoPago")
+                        .WithMany()
+                        .HasForeignKey("MP_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("COB_Caja");
+
+                    b.Navigation("COB_Cliente");
+
+                    b.Navigation("COB_MetodoPago");
                 });
 
             modelBuilder.Entity("Modelo.DetalleDevolucion", b =>

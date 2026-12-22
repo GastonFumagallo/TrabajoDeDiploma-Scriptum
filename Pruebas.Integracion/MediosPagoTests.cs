@@ -114,5 +114,34 @@ namespace Pruebas.Integracion
             await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio.CambiarEstadoAsync(efectivo, false));
             Assert.True((await ObtenerAsync("Efectivo")).Activo);
         }
+
+        [Fact(DisplayName = "Cuenta corriente: hay un único medio de ese tipo y su tipo no se cambia")]
+        public async Task CuentaCorriente_UnicaYDeTipoFijo()
+        {
+            await Base.HabilitarCuentaCorrienteAsync();
+            var cuenta = await ObtenerAsync("Cuenta corriente");
+            var credito = await ObtenerAsync("Tarjeta de crédito");
+            Task Guardar(int? id, string nombre, TipoMedioPago tipo) =>
+                Servicio.GuardarAsync(new MetodoPagoEdicionDTO { Id = id, Nombre = nombre, Tipo = tipo });
+
+            await Assert.ThrowsAsync<ReglaNegocioException>(() => Guardar(null, "Otra cuenta", TipoMedioPago.CuentaCorriente));
+            await Assert.ThrowsAsync<ReglaNegocioException>(() => Guardar(credito.Id, credito.Nombre, TipoMedioPago.CuentaCorriente));
+            await Assert.ThrowsAsync<ReglaNegocioException>(() => Guardar(cuenta.Id, cuenta.Nombre, TipoMedioPago.Otro));
+            await Guardar(cuenta.Id, "Fiado", TipoMedioPago.CuentaCorriente);
+            Assert.Equal(TipoMedioPago.CuentaCorriente, (await ObtenerAsync("Fiado")).Tipo);
+        }
+
+        [Fact(DisplayName = "Tiene que quedar activo un medio que no sea cuenta corriente")]
+        public async Task DesactivarElUltimoQueNoEsCuentaCorriente_SeRechaza()
+        {
+            int cuenta = await Base.HabilitarCuentaCorrienteAsync();
+            foreach (var nombre in new[] { "Tarjeta de débito", "Tarjeta de crédito", "Transferencia" })
+                await Servicio.CambiarEstadoAsync(await Base.MedioAsync(nombre), false);
+
+            int efectivo = await Base.MedioAsync("Efectivo");
+            await Assert.ThrowsAsync<ReglaNegocioException>(() => Servicio.CambiarEstadoAsync(efectivo, false));
+            await Servicio.CambiarEstadoAsync(cuenta, false);
+            Assert.False((await ObtenerAsync("Cuenta corriente")).Activo);
+        }
     }
 }

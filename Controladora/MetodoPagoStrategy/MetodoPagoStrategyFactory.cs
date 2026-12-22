@@ -14,6 +14,7 @@ namespace Controladora.MetodoPagoStrategy
             TipoMedioPago.Debito => new DebitoStrategy(metodoPago.MP_PorcentajeAjuste),
             TipoMedioPago.Credito => new CreditoStrategy(metodoPago.MP_PorcentajeAjuste),
             TipoMedioPago.Transferencia => new TransferenciaStrategy(metodoPago.MP_PorcentajeAjuste),
+            TipoMedioPago.CuentaCorriente => new CuentaCorrienteStrategy(metodoPago.MP_PorcentajeAjuste),
             _ => new OtroMedioStrategy(metodoPago.MP_PorcentajeAjuste),
         };
     }
