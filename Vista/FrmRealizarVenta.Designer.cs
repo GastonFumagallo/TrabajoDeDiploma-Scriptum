@@ -73,6 +73,10 @@ namespace Vista
             lblMedioPagoTitulo = new Label();
             cbMetodoPago = new ComboBox();
             btnMediosPago = new Button();
+            btnDividir = new Button();
+            numImporte = new NumericUpDown();
+            cbResto = new ComboBox();
+            lblResto = new Label();
             lblRecibidoTitulo = new Label();
             numMontoRecibido = new NumericUpDown();
             lblVueltoTitulo = new Label();
@@ -91,6 +95,7 @@ namespace Vista
             panelCierre.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)numDescuento).BeginInit();
             ((System.ComponentModel.ISupportInitialize)numMontoRecibido).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)numImporte).BeginInit();
             SuspendLayout();
             // 
             // panelEncabezado
@@ -401,6 +406,10 @@ namespace Vista
             panelCierre.Controls.Add(lblMedioPagoTitulo);
             panelCierre.Controls.Add(cbMetodoPago);
             panelCierre.Controls.Add(btnMediosPago);
+            panelCierre.Controls.Add(btnDividir);
+            panelCierre.Controls.Add(numImporte);
+            panelCierre.Controls.Add(cbResto);
+            panelCierre.Controls.Add(lblResto);
             panelCierre.Controls.Add(lblRecibidoTitulo);
             panelCierre.Controls.Add(numMontoRecibido);
             panelCierre.Controls.Add(lblVueltoTitulo);
@@ -449,7 +458,7 @@ namespace Vista
             // lblDescuentoTitulo
             // 
             lblDescuentoTitulo.AutoSize = true;
-            lblDescuentoTitulo.Location = new Point(12, 88);
+            lblDescuentoTitulo.Location = new Point(12, 82);
             lblDescuentoTitulo.Name = "lblDescuentoTitulo";
             lblDescuentoTitulo.Size = new Size(95, 20);
             lblDescuentoTitulo.TabIndex = 3;
@@ -459,7 +468,7 @@ namespace Vista
             // numDescuento
             // 
             numDescuento.DecimalPlaces = 2;
-            numDescuento.Location = new Point(118, 85);
+            numDescuento.Location = new Point(118, 79);
             numDescuento.Name = "numDescuento";
             numDescuento.Size = new Size(80, 27);
             numDescuento.TabIndex = 10;
@@ -467,7 +476,7 @@ namespace Vista
             // 
             // lblDescuento
             // 
-            lblDescuento.Location = new Point(198, 84);
+            lblDescuento.Location = new Point(198, 78);
             lblDescuento.Name = "lblDescuento";
             lblDescuento.Size = new Size(170, 28);
             lblDescuento.TabIndex = 5;
@@ -478,7 +487,7 @@ namespace Vista
             // lblAjusteTitulo
             // 
             lblAjusteTitulo.AutoSize = true;
-            lblAjusteTitulo.Location = new Point(12, 124);
+            lblAjusteTitulo.Location = new Point(12, 112);
             lblAjusteTitulo.Name = "lblAjusteTitulo";
             lblAjusteTitulo.Size = new Size(189, 20);
             lblAjusteTitulo.TabIndex = 6;
@@ -487,7 +496,7 @@ namespace Vista
             // 
             // lblAjuste
             // 
-            lblAjuste.Location = new Point(198, 120);
+            lblAjuste.Location = new Point(198, 108);
             lblAjuste.Name = "lblAjuste";
             lblAjuste.Size = new Size(170, 28);
             lblAjuste.TabIndex = 7;
@@ -498,7 +507,7 @@ namespace Vista
             // lblIVATitulo
             // 
             lblIVATitulo.AutoSize = true;
-            lblIVATitulo.Location = new Point(12, 160);
+            lblIVATitulo.Location = new Point(12, 142);
             lblIVATitulo.Name = "lblIVATitulo";
             lblIVATitulo.Size = new Size(88, 20);
             lblIVATitulo.TabIndex = 8;
@@ -507,7 +516,7 @@ namespace Vista
             // 
             // lblIVA
             // 
-            lblIVA.Location = new Point(198, 156);
+            lblIVA.Location = new Point(198, 138);
             lblIVA.Name = "lblIVA";
             lblIVA.Size = new Size(170, 28);
             lblIVA.TabIndex = 9;
@@ -519,7 +528,7 @@ namespace Vista
             // 
             lblTotalTitulo.AutoSize = true;
             lblTotalTitulo.Font = new Font("Segoe UI", 16F, FontStyle.Bold);
-            lblTotalTitulo.Location = new Point(12, 204);
+            lblTotalTitulo.Location = new Point(12, 180);
             lblTotalTitulo.Name = "lblTotalTitulo";
             lblTotalTitulo.Size = new Size(98, 37);
             lblTotalTitulo.TabIndex = 10;
@@ -529,7 +538,7 @@ namespace Vista
             // lblTotal
             // 
             lblTotal.Font = new Font("Segoe UI", 22F, FontStyle.Bold);
-            lblTotal.Location = new Point(118, 196);
+            lblTotal.Location = new Point(118, 172);
             lblTotal.Name = "lblTotal";
             lblTotal.Size = new Size(250, 50);
             lblTotal.TabIndex = 11;
@@ -540,7 +549,7 @@ namespace Vista
             // lblMedioPagoTitulo
             // 
             lblMedioPagoTitulo.AutoSize = true;
-            lblMedioPagoTitulo.Location = new Point(12, 262);
+            lblMedioPagoTitulo.Location = new Point(12, 238);
             lblMedioPagoTitulo.Name = "lblMedioPagoTitulo";
             lblMedioPagoTitulo.Size = new Size(141, 20);
             lblMedioPagoTitulo.TabIndex = 12;
@@ -551,24 +560,67 @@ namespace Vista
             // 
             cbMetodoPago.DropDownStyle = ComboBoxStyle.DropDownList;
             cbMetodoPago.Font = new Font("Segoe UI", 11F);
-            cbMetodoPago.Location = new Point(12, 286);
+            cbMetodoPago.Location = new Point(12, 266);
             cbMetodoPago.Name = "cbMetodoPago";
             cbMetodoPago.Size = new Size(306, 33);
             cbMetodoPago.TabIndex = 11;
             // 
             // btnMediosPago
             // 
-            btnMediosPago.Location = new Point(324, 285);
+            btnMediosPago.Location = new Point(324, 265);
             btnMediosPago.Name = "btnMediosPago";
             btnMediosPago.Size = new Size(44, 35);
-            btnMediosPago.TabIndex = 12;
+            btnMediosPago.TabIndex = 15;
             btnMediosPago.Text = "…";
             btnMediosPago.UseVisualStyleBackColor = true;
+            // 
+            // btnDividir
+            // 
+            btnDividir.Location = new Point(188, 230);
+            btnDividir.Name = "btnDividir";
+            btnDividir.Size = new Size(180, 32);
+            btnDividir.TabIndex = 16;
+            btnDividir.Tag = "Neutro";
+            btnDividir.Text = "Dividir pago (F7)";
+            btnDividir.UseVisualStyleBackColor = true;
+            // 
+            // numImporte
+            // 
+            numImporte.DecimalPlaces = 2;
+            numImporte.Font = new Font("Segoe UI", 11F);
+            numImporte.Location = new Point(206, 266);
+            numImporte.Maximum = new decimal(new int[] { 100000000, 0, 0, 0 });
+            numImporte.Name = "numImporte";
+            numImporte.Size = new Size(114, 32);
+            numImporte.TabIndex = 12;
+            numImporte.TextAlign = HorizontalAlignment.Right;
+            numImporte.ThousandsSeparator = true;
+            numImporte.Visible = false;
+            // 
+            // cbResto
+            // 
+            cbResto.DropDownStyle = ComboBoxStyle.DropDownList;
+            cbResto.Font = new Font("Segoe UI", 11F);
+            cbResto.Location = new Point(12, 304);
+            cbResto.Name = "cbResto";
+            cbResto.Size = new Size(190, 33);
+            cbResto.TabIndex = 13;
+            cbResto.Visible = false;
+            // 
+            // lblResto
+            // 
+            lblResto.Location = new Point(204, 302);
+            lblResto.Name = "lblResto";
+            lblResto.Size = new Size(164, 40);
+            lblResto.TabIndex = 14;
+            lblResto.Tag = "BLANCO";
+            lblResto.TextAlign = ContentAlignment.MiddleRight;
+            lblResto.Visible = false;
             // 
             // lblRecibidoTitulo
             // 
             lblRecibidoTitulo.AutoSize = true;
-            lblRecibidoTitulo.Location = new Point(12, 334);
+            lblRecibidoTitulo.Location = new Point(12, 342);
             lblRecibidoTitulo.Name = "lblRecibidoTitulo";
             lblRecibidoTitulo.Size = new Size(141, 20);
             lblRecibidoTitulo.TabIndex = 14;
@@ -579,11 +631,11 @@ namespace Vista
             // 
             numMontoRecibido.DecimalPlaces = 2;
             numMontoRecibido.Font = new Font("Segoe UI", 14F);
-            numMontoRecibido.Location = new Point(12, 358);
+            numMontoRecibido.Location = new Point(12, 364);
             numMontoRecibido.Maximum = new decimal(new int[] { 100000000, 0, 0, 0 });
             numMontoRecibido.Name = "numMontoRecibido";
             numMontoRecibido.Size = new Size(356, 39);
-            numMontoRecibido.TabIndex = 13;
+            numMontoRecibido.TabIndex = 17;
             numMontoRecibido.TextAlign = HorizontalAlignment.Right;
             numMontoRecibido.ThousandsSeparator = true;
             // 
@@ -615,7 +667,7 @@ namespace Vista
             btnRegistrar.Location = new Point(12, 468);
             btnRegistrar.Name = "btnRegistrar";
             btnRegistrar.Size = new Size(356, 58);
-            btnRegistrar.TabIndex = 14;
+            btnRegistrar.TabIndex = 18;
             btnRegistrar.Text = "Registrar venta (F5)";
             btnRegistrar.UseVisualStyleBackColor = true;
             // 
@@ -624,7 +676,7 @@ namespace Vista
             btnImprimir.Location = new Point(12, 534);
             btnImprimir.Name = "btnImprimir";
             btnImprimir.Size = new Size(175, 46);
-            btnImprimir.TabIndex = 15;
+            btnImprimir.TabIndex = 19;
             btnImprimir.Text = "Imprimir ticket (F8)";
             btnImprimir.UseVisualStyleBackColor = true;
             // 
@@ -633,7 +685,7 @@ namespace Vista
             btnCancelar.Location = new Point(193, 534);
             btnCancelar.Name = "btnCancelar";
             btnCancelar.Size = new Size(175, 46);
-            btnCancelar.TabIndex = 16;
+            btnCancelar.TabIndex = 20;
             btnCancelar.Text = "Cancelar / Limpiar (Esc)";
             btnCancelar.UseVisualStyleBackColor = true;
             // 
@@ -653,7 +705,7 @@ namespace Vista
             lblAtajos.Padding = new Padding(8, 0, 0, 0);
             lblAtajos.Size = new Size(1427, 28);
             lblAtajos.TabIndex = 4;
-            lblAtajos.Text = "F2 Buscar · F3 Cliente · F4 Medio de pago · F6 Monto recibido · F5 Registrar · F8 Ticket · Supr Quitar · +/− Cantidad · Esc Cancelar";
+            lblAtajos.Text = "F2 Buscar · F3 Cliente · F4 Medio de pago · F7 Dividir pago · F6 Monto recibido · F5 Registrar · F8 Ticket · Supr Quitar · +/− Cantidad · Esc Cancelar";
             lblAtajos.TextAlign = ContentAlignment.MiddleLeft;
             // 
             // lstSugerencias
@@ -692,6 +744,7 @@ namespace Vista
             panelCierre.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)numDescuento).EndInit();
             ((System.ComponentModel.ISupportInitialize)numMontoRecibido).EndInit();
+            ((System.ComponentModel.ISupportInitialize)numImporte).EndInit();
             ResumeLayout(false);
         }
 
@@ -741,6 +794,10 @@ namespace Vista
         private Label lblMedioPagoTitulo;
         private ComboBox cbMetodoPago;
         private Button btnMediosPago;
+        private Button btnDividir;
+        private NumericUpDown numImporte;
+        private ComboBox cbResto;
+        private Label lblResto;
         private Label lblRecibidoTitulo;
         private NumericUpDown numMontoRecibido;
         private Label lblVueltoTitulo;

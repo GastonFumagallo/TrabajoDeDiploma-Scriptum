@@ -317,7 +317,7 @@ namespace Vista
                 }
 
                 bsVentas.DataSource = pagina.Ventas;
-                MostrarMetricas(pagina.Metricas);
+                MostrarMetricas(pagina.Metricas, filtro.MetodoPagoId != null);
                 lblPagina.Text = $"Página {paginaActual} de {totalPaginas}";
                 lblResumen.Text = pagina.TotalRegistros == 0
                     ? "No se encontraron ventas con los filtros aplicados."
@@ -344,8 +344,11 @@ namespace Vista
             }
         }
 
-        private void MostrarMetricas(MetricasVentas m)
+        /// <summary>Con filtro por medio, de una venta combinada se suma sólo lo cobrado con ese medio.</summary>
+        private void MostrarMetricas(MetricasVentas m, bool porMedio)
         {
+            lblRecaudadoTitulo.Text = porMedio ? "Recaudado con este medio" : "Total recaudado";
+            lblPromedioTitulo.Text = porMedio ? "Promedio con este medio" : "Ticket promedio";
             lblRecaudado.Text = $"${m.TotalRecaudado:N2}";
             lblCantidad.Text = m.CantidadCompletadas.ToString("N0");
             lblPromedio.Text = $"${m.TicketPromedio:N2}";
@@ -743,6 +746,8 @@ namespace Vista
                 }
                 var m = todas.Metricas;
                 sb.AppendLine();
+                if (filtro.MetodoPagoId != null)
+                    sb.AppendLine("Los totales suman sólo lo cobrado con el medio de pago del filtro");
                 sb.AppendLine($"Total vendido;{m.TotalVendido:0.00}");
                 sb.AppendLine($"Total devuelto;{m.TotalDevuelto:0.00}");
                 sb.AppendLine($"Total recaudado;{m.TotalRecaudado:0.00}");
