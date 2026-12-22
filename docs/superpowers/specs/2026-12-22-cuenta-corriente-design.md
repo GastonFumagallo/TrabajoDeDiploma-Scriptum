@@ -1,6 +1,6 @@
 # Cuenta corriente de clientes: diseño
 
-**Estado:** pendiente de aprobación.
+**Estado:** aprobado el 22/12/2026.
 
 ## Para qué
 
@@ -166,5 +166,5 @@ el PDF y `docs/Defensa-Iteracion-1-Ventas.md` son del usuario y no se modifican.
 ## Decisiones tomadas
 
 - **Del usuario:** sin vencimiento.
-- **Propuestas, a confirmar con este diseño:** recargo configurable que arranca en 0 %; lo devuelto ya pagado queda como saldo
+- **Propuestas y aprobadas con este diseño:** recargo configurable que arranca en 0 %; lo devuelto ya pagado queda como saldo
   a favor; cobros sin recargo; medio desactivado al instalar.
