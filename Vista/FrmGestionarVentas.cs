@@ -317,7 +317,7 @@ namespace Vista
                 }
 
                 bsVentas.DataSource = pagina.Ventas;
-                MostrarMetricas(pagina.Metricas);
+                MostrarMetricas(pagina.Metricas, filtro.MetodoPagoId != null);
                 lblPagina.Text = $"Página {paginaActual} de {totalPaginas}";
                 lblResumen.Text = pagina.TotalRegistros == 0
                     ? "No se encontraron ventas con los filtros aplicados."
@@ -344,8 +344,11 @@ namespace Vista
             }
         }
 
-        private void MostrarMetricas(MetricasVentas m)
+        /// <summary>Con filtro por medio, de una venta combinada se suma sólo lo cobrado con ese medio.</summary>
+        private void MostrarMetricas(MetricasVentas m, bool porMedio)
         {
+            lblRecaudadoTitulo.Text = porMedio ? "Recaudado con este medio" : "Total recaudado";
+            lblPromedioTitulo.Text = porMedio ? "Promedio con este medio" : "Ticket promedio";
             lblRecaudado.Text = $"${m.TotalRecaudado:N2}";
             lblCantidad.Text = m.CantidadCompletadas.ToString("N0");
             lblPromedio.Text = $"${m.TicketPromedio:N2}";
@@ -590,6 +593,13 @@ namespace Vista
             string reintegro = previa.CajaId is int cajaId
                 ? $"• Se devuelven {previa.EfectivoAReintegrar:C2} en efectivo de la caja #{cajaId}.\n"
                 : "";
+            // Si la caja de la venta sigue abierta no hay reintegro que registrar, pero en una combinada hay que nombrar también
+            // el efectivo: avisar sólo el otro medio haría pensar que es lo único que se devuelve.
+            decimal efectivoMismaCaja = previa.PorOtrosMedios > 0 && previa.CajaId == null ? venta.TotalVenta - previa.PorOtrosMedios : 0m;
+            if (efectivoMismaCaja > 0)
+                reintegro += $"• Se devuelven {efectivoMismaCaja:C2} en efectivo de la caja abierta.\n";
+            if (previa.PorOtrosMedios > 0)
+                reintegro += $"• Se devuelven {previa.PorOtrosMedios:C2} por {previa.OtrosMedios}, por fuera del sistema.\n";
 
             // Paso 1: motivo obligatorio (queda registrado junto con el usuario y la fecha).
             string? motivo = DialogoMotivo.Pedir(this, $"Anular venta {venta.Comprobante}");
@@ -621,6 +631,9 @@ namespace Vista
                     MessageBox.Show($"La venta {venta.Comprobante} fue anulada y el stock fue repuesto." +
                         (resultado.CajaReintegroId is int cajaReintegro
                             ? $"\n\nDevolvé {resultado.EfectivoReintegrado:C2} en efectivo: salen de la caja #{cajaReintegro}."
+                            : efectivoMismaCaja > 0 ? $"\n\nDevolvé {efectivoMismaCaja:C2} en efectivo, de la caja abierta." : "") +
+                        (resultado.PorOtrosMedios > 0
+                            ? $"\n\nDevolvé {resultado.PorOtrosMedios:C2} por {resultado.OtrosMedios}, por fuera del sistema."
                             : ""), "Venta anulada",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                 else
@@ -685,8 +698,9 @@ namespace Vista
             if (resultado == null || IsDisposed) return;
 
             string reintegro = resultado.Total == 0 ? "No hay dinero para devolver."
-                : resultado.EsEfectivo ? $"Devolvé {resultado.Total:C2} en efectivo: salen de la caja #{resultado.CajaId}."
-                : $"Devolvé {resultado.Total:C2} por {datos.MedioPago}: se hace por fuera del sistema.";
+                : string.Join("\n", resultado.Reintegros.Select(r => r.EsEfectivo
+                    ? $"Devolvé {r.Monto:C2} en efectivo: salen de la caja #{resultado.CajaId}."
+                    : $"Devolvé {r.Monto:C2} por {r.Medio}: se hace por fuera del sistema."));
             if (MessageBox.Show(this, $"La devolución {resultado.Comprobante} quedó registrada.\n\n{reintegro}\n\n¿Ver el comprobante para imprimirlo?",
                     "Devolución registrada", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                 await FrmDetalles.MostrarComprobanteAsync(this, resultado.DevolucionId);
@@ -737,6 +751,8 @@ namespace Vista
                 }
                 var m = todas.Metricas;
                 sb.AppendLine();
+                if (filtro.MetodoPagoId != null)
+                    sb.AppendLine("Los totales suman sólo lo cobrado con el medio de pago del filtro");
                 sb.AppendLine($"Total vendido;{m.TotalVendido:0.00}");
                 sb.AppendLine($"Total devuelto;{m.TotalDevuelto:0.00}");
                 sb.AppendLine($"Total recaudado;{m.TotalRecaudado:0.00}");

@@ -80,8 +80,8 @@ namespace Modelo
     }
 
     /// <summary>
-    /// Dinero reintegrado contra un pago de la venta: el medio es el de ese pago. Hoy hay uno por devolución, pero la
-    /// relación 1:N deja preparados los pagos combinados.
+    /// Dinero reintegrado contra un pago de la venta: el medio es el de ese pago. Hay uno por cada medio con
+    /// el que se pagó la venta.
     /// </summary>
     public class ReintegroDevolucion
     {

@@ -351,8 +351,8 @@ BEGIN TRY
     SELECT d.n, d.Lib, d.Cant, l.LIB_PrecioVenta, l.LIB_PrecioCosto
     FROM @vd d JOIN Libros l ON l.LIB_ID = d.Lib;
 
-    INSERT INTO PagosVenta (VEN_ID, MP_ID, PAG_Monto, PAG_Recibido, PAG_Vuelto, PAG_Fecha)
-    SELECT v.n, m.MP_ID, c.Total, c.Recibido, c.Vuelto, v.Fecha
+    INSERT INTO PagosVenta (VEN_ID, MP_ID, PAG_Monto, PAG_Ajuste, PAG_Recibido, PAG_Vuelto, PAG_Fecha)
+    SELECT v.n, m.MP_ID, c.Total, c.Total - c.Base, c.Recibido, c.Vuelto, v.Fecha
     FROM @v v JOIN @calc c ON c.n = v.n JOIN @mp m ON m.k = v.Mp;
 
     /* ---------------------------------------------------------------------------------------

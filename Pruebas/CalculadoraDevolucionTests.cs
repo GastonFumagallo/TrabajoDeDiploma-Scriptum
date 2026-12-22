@@ -112,5 +112,57 @@ namespace Pruebas
                 Assert.Equal(venta.Total, vigentes.Sum(v => v.Calculo.Total));
             }
         }
+
+        private static PagoCobrado P(int id, decimal monto, decimal reintegrado) => new(id, monto, reintegrado);
+
+        private static (decimal, decimal) Reparto(PagoCobrado uno, PagoCobrado dos, decimal total)
+        {
+            var reparto = CalculadoraDevolucion.Repartir([uno, dos], total);
+            return (reparto[uno.PagoId], reparto[dos.PagoId]);
+        }
+
+        [Fact(DisplayName = "Lo que se devuelve se reparte en proporción a lo cobrado con cada medio")]
+        public void Repartir_EnProporcion()
+        {
+            Assert.Equal((10_000m, 22_000m), Reparto(P(1, 20_000m, 0m), P(2, 44_000m, 0m), 32_000m));
+            Assert.Equal((10_000m, 22_000m), Reparto(P(1, 20_000m, 10_000m), P(2, 44_000m, 22_000m), 32_000m));
+            Assert.Equal((0m, 0.01m), Reparto(P(1, 0.01m, 0.01m), P(2, 0.02m, 0m), 0.01m));
+            Assert.Equal((0m, 0m), Reparto(P(1, 20_000m, 0m), P(2, 44_000m, 0m), 0m));
+        }
+
+        [Fact(DisplayName = "Con un solo pago, todo se devuelve por ese medio")]
+        public void Repartir_UnSoloPago() =>
+            Assert.Equal(32_000m, CalculadoraDevolucion.Repartir([P(1, 64_000m, 0m)], 32_000m)[1]);
+
+        [Fact(DisplayName = "Repartiendo y anulando al azar, ningún medio devuelve más de lo que cobró")]
+        public void Repartir_SecuenciasAlAzar_RespetanLosTopes()
+        {
+            var azar = new Random(7);
+            for (int n = 0; n < 2_000; n++)
+            {
+                decimal[] montos = { azar.Next(1, 50_001) / 100m, azar.Next(1, 50_001) / 100m };
+                var vigentes = new List<(decimal Uno, decimal Dos)>();
+                decimal Pendiente() => montos.Sum() - vigentes.Sum(v => v.Uno + v.Dos);
+
+                void Devolver(decimal total)
+                {
+                    var r = Reparto(P(1, montos[0], vigentes.Sum(v => v.Uno)), P(2, montos[1], vigentes.Sum(v => v.Dos)), total);
+                    vigentes.Add(r);
+                    Assert.Equal(total, r.Item1 + r.Item2);
+                    Assert.True(r.Item1 >= 0 && r.Item2 >= 0);
+                    Assert.True(vigentes.Sum(v => v.Uno) <= montos[0] && vigentes.Sum(v => v.Dos) <= montos[1]);
+                }
+
+                for (int paso = 0; paso < 6; paso++)
+                {
+                    if (Pendiente() > 0 && azar.Next(3) > 0)
+                        Devolver(azar.Next(1, (int)(Pendiente() * 100) + 1) / 100m);
+                    else if (vigentes.Count > 0)
+                        vigentes.RemoveAt(azar.Next(vigentes.Count));
+                }
+                Devolver(Pendiente());
+                Assert.Equal((montos[0], montos[1]), (vigentes.Sum(v => v.Uno), vigentes.Sum(v => v.Dos)));
+            }
+        }
     }
 }

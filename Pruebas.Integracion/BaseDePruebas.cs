@@ -128,11 +128,28 @@ namespace Pruebas.Integracion
 
         public static SolicitudVenta Solicitud(int libroId, int cantidad, int medioId, decimal descuento = 0m) => new()
         {
-            MetodoPagoId = medioId,
+            Pagos = [new(medioId)],
             PorcentajeDescuento = descuento,
             MontoRecibido = 9_999_999m,
             Items = new[] { new ItemVentaSolicitud(libroId, cantidad) },
         };
+
+        /// <summary>Paga <paramref name="importe1"/> con el primer medio y el resto con el segundo.</summary>
+        public static SolicitudVenta SolicitudCombinada(int libroId, int cantidad, int medio1, decimal importe1, int medio2,
+            decimal recibido = 9_999_999m) => new()
+        {
+            Pagos = [new(medio1, importe1), new(medio2)],
+            MontoRecibido = recibido,
+            Items = [new(libroId, cantidad)],
+        };
+
+        public async Task<int> VenderCombinadoAsync(int libroId, int cantidad, int medio1, decimal importe1, int medio2,
+            decimal recibido = 9_999_999m)
+        {
+            var resultado = await FacadeVentas.Instancia.RegistrarVentaAsync(SolicitudCombinada(libroId, cantidad, medio1, importe1, medio2, recibido));
+            Assert.True(resultado.Exito, resultado.Mensaje);
+            return resultado.VentaId;
+        }
     }
 
     /// <summary>Base de cada clase de pruebas: datos limpios y sesión con todos los permisos de ventas.</summary>

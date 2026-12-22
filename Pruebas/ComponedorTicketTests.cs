@@ -10,7 +10,7 @@ namespace Pruebas
 
         private static TicketVentaDTO Ticket(params string[] titulos) => new()
         {
-            NumeroVenta = 7, Fecha = new DateTime(2026, 12, 21, 10, 30, 0), Cliente = "Ana Pérez", MetodoPago = "Efectivo",
+            NumeroVenta = 7, Fecha = new DateTime(2026, 12, 21, 10, 30, 0), Cliente = "Ana Pérez", Pagos = [new("Efectivo", 900m)],
             Usuario = "cajero", Subtotal = 1_000m, Descuento = 100m, Total = 900m, Recibido = 1_000m, Vuelto = 100m,
             Detalles = titulos.Select(t => new DetalleTicketDTO { Libro = t, Cantidad = 1, PrecioUnitario = 10m, Subtotal = 10m }).ToList(),
         };
@@ -108,6 +108,33 @@ namespace Pruebas
             string texto = string.Join(' ', ComponedorTicket.Componer(t, 60).Select(l => l.Texto));
             Assert.Contains($"Devolución DV-000007 21/12/2026: -${10_000m:N2}", texto);
             Assert.True(texto.IndexOf("Devolución") > texto.IndexOf("TOTAL"));
+        }
+
+        [Fact(DisplayName = "Con dos medios, el ticket de venta detalla cuánto se pagó con cada uno")]
+        public void ElTicketDeVentaDetallaLosMedios()
+        {
+            var t = TicketDe(1);
+            Assert.Contains(Componer(t), l => l.Texto == "Método de Pago: Efectivo");
+            t.Pagos = [new("Efectivo", 200m), new("Tarjeta de crédito", 700m)];
+            var textos = ComponedorTicket.Componer(t, 60).Select(l => l.Texto).ToList();
+            Assert.Contains($"Pago con Efectivo: ${200m:N2}", textos);
+            Assert.Contains($"Pago con Tarjeta de crédito: ${700m:N2}", textos);
+            Assert.DoesNotContain(textos, l => l.StartsWith("Método de Pago"));
+            Assert.Contains($"Recibido en efectivo: ${1_000m:N2}", textos);
+        }
+
+        [Fact(DisplayName = "La devolución dice cuánto se devuelve por cada medio; con uno solo, sin importe")]
+        public void LaDevolucionDetallaLosMedios()
+        {
+            var t = Devolucion();
+            Assert.Contains(Componedor(), l => l == "Se devuelve por: Efectivo");
+            t.Reintegros = [new("Efectivo", 6_200m), new("Tarjeta de crédito", 10_000m)];
+            Assert.Contains(Componedor(), l => l == $"Se devuelve por Efectivo: ${6_200m:N2}");
+            Assert.Contains(Componedor(), l => l == $"Se devuelve por Tarjeta de crédito: ${10_000m:N2}");
+            t.Reintegros = [new("Tarjeta de crédito", 0.01m)];   // por el redondeo pudo tocarle todo a un medio
+            Assert.Contains(Componedor(), l => l == "Se devuelve por: Tarjeta de crédito");
+
+            IEnumerable<string> Componedor() => ComponedorTicket.Componer(t, 60).Select(l => l.Texto);
         }
 
         [Fact(DisplayName = "Sin devoluciones, el ticket de venta no las menciona")]

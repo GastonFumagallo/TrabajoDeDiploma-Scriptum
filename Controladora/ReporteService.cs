@@ -59,7 +59,7 @@ namespace Controladora
         {
             DateTime desde = p.Desde.Date, hastaExclusivo = p.Hasta.Date.AddDays(1);
             var q = db.Ventas.AsNoTracking().Where(v => !v.VEN_Anulada && v.VEN_Fecha >= desde && v.VEN_Fecha < hastaExclusivo);
-            if (p.MetodoPagoId is int mp) q = q.Where(v => v.MP_ID == mp);
+            if (p.MetodoPagoId is int mp) q = q.Where(v => v.VEN_Pagos.Any(x => x.MP_ID == mp));
             return q;
         }
 
@@ -69,7 +69,7 @@ namespace Controladora
             DateTime desde = p.Desde.Date, hastaExclusivo = p.Hasta.Date.AddDays(1);
             var q = db.DetallesVenta.AsNoTracking()
                 .Where(d => !d.DV_Venta.VEN_Anulada && d.DV_Venta.VEN_Fecha >= desde && d.DV_Venta.VEN_Fecha < hastaExclusivo);
-            if (p.MetodoPagoId is int mp) q = q.Where(d => d.DV_Venta.MP_ID == mp);
+            if (p.MetodoPagoId is int mp) q = q.Where(d => d.DV_Venta.VEN_Pagos.Any(x => x.MP_ID == mp));
             if (p.GeneroId is int g) q = q.Where(d => d.DV_Libro.GEN_ID == g);
             return q;
         }
@@ -79,7 +79,7 @@ namespace Controladora
         {
             DateTime desde = p.Desde.Date, hastaExclusivo = p.Hasta.Date.AddDays(1);
             var q = db.Devoluciones.AsNoTracking().Where(d => !d.DEV_Anulada && d.DEV_Fecha >= desde && d.DEV_Fecha < hastaExclusivo);
-            if (p.MetodoPagoId is int mp) q = q.Where(d => d.DEV_Venta.MP_ID == mp);
+            if (p.MetodoPagoId is int mp) q = q.Where(d => d.DEV_Venta.VEN_Pagos.Any(x => x.MP_ID == mp));
             return q;
         }
 
@@ -91,6 +91,72 @@ namespace Controladora
             return q;
         }
 
+        // Con filtro por medio, de una venta combinada cuenta sólo lo que se cobró con ese medio: los importes salen de los
+        // pagos y los reintegros, y el costo se toma en la misma proporción. Las unidades no se dividen. Como una venta no
+        // repite medio, cruzarla con sus pagos filtrados deja una sola fila por venta.
+
+        private sealed class VentaImporte
+        {
+            public Venta Venta { get; init; } = null!;
+            public decimal Importe { get; init; }
+        }
+
+        private sealed class DevolucionImporte
+        {
+            public Devolucion Devolucion { get; init; } = null!;
+            public decimal Importe { get; init; }
+        }
+
+        /// <summary>Unidades y costo de un detalle. <see cref="Fecha"/>: el día de la venta o de la devolución.</summary>
+        private sealed class CostoDetalle
+        {
+            public DateTime Fecha { get; init; }
+            public int Unidades { get; init; }
+            public decimal Costo { get; init; }
+        }
+
+        private static IQueryable<VentaImporte> ImportesVentas(Libreria db, ParametrosReporte p) =>
+            p.MetodoPagoId is int mp
+                ? Ventas(db, p).SelectMany(v => v.VEN_Pagos.Where(x => x.MP_ID == mp), (v, x) => new VentaImporte { Venta = v, Importe = x.PAG_Monto })
+                : Ventas(db, p).Select(v => new VentaImporte { Venta = v, Importe = v.VEN_Total });
+
+        private static IQueryable<DevolucionImporte> ImportesDevoluciones(Libreria db, ParametrosReporte p) =>
+            p.MetodoPagoId is int mp
+                ? Devoluciones(db, p).SelectMany(d => d.DEV_Reintegros.Where(r => r.RDV_Pago.MP_ID == mp),
+                    (d, r) => new DevolucionImporte { Devolucion = d, Importe = r.RDV_Monto })
+                : Devoluciones(db, p).Select(d => new DevolucionImporte { Devolucion = d, Importe = d.DEV_Total });
+
+        private static IQueryable<CostoDetalle> CostosVentas(Libreria db, ParametrosReporte p) =>
+            p.MetodoPagoId is int mp
+                ? Detalles(db, p).SelectMany(d => d.DV_Venta.VEN_Pagos.Where(x => x.MP_ID == mp), (d, x) => new CostoDetalle
+                {
+                    Fecha = d.DV_Venta.VEN_Fecha.Date,
+                    Unidades = d.DV_Cantidad,
+                    Costo = d.DV_Venta.VEN_Total == 0 ? d.DV_Cantidad * d.DV_CostoUnitario
+                        : d.DV_Cantidad * d.DV_CostoUnitario * x.PAG_Monto / d.DV_Venta.VEN_Total,
+                })
+                : Detalles(db, p).Select(d => new CostoDetalle
+                {
+                    Fecha = d.DV_Venta.VEN_Fecha.Date, Unidades = d.DV_Cantidad, Costo = d.DV_Cantidad * d.DV_CostoUnitario,
+                });
+
+        /// <summary>Lo devuelto; el costo, sólo el de los libros que volvieron sanos.</summary>
+        private static IQueryable<CostoDetalle> CostosDevueltos(Libreria db, ParametrosReporte p) =>
+            p.MetodoPagoId is int mp
+                ? DetallesDevueltos(db, p).SelectMany(d => d.DDV_Devolucion.DEV_Venta.VEN_Pagos.Where(x => x.MP_ID == mp), (d, x) => new CostoDetalle
+                {
+                    Fecha = d.DDV_Devolucion.DEV_Fecha.Date,
+                    Unidades = d.DDV_Cantidad,
+                    Costo = x.PAG_Venta.VEN_Total == 0 ? (d.DDV_Cantidad - d.DDV_Danados) * d.DDV_DetalleVenta.DV_CostoUnitario
+                        : (d.DDV_Cantidad - d.DDV_Danados) * d.DDV_DetalleVenta.DV_CostoUnitario * x.PAG_Monto / x.PAG_Venta.VEN_Total,
+                })
+                : DetallesDevueltos(db, p).Select(d => new CostoDetalle
+                {
+                    Fecha = d.DDV_Devolucion.DEV_Fecha.Date,
+                    Unidades = d.DDV_Cantidad,
+                    Costo = (d.DDV_Cantidad - d.DDV_Danados) * d.DDV_DetalleVenta.DV_CostoUnitario,
+                });
+
         /// <summary>KPIs de ventas: consultas agregadas (cabeceras y detalles), sin materializar ventas.</summary>
         public async Task<ResumenKpisDTO> ObtenerKpisVentasAsync(ParametrosReporte p, CancellationToken ct = default)
         {
@@ -100,26 +166,22 @@ namespace Controladora
 
         private static async Task<ResumenKpisDTO> KpisAsync(Libreria db, ParametrosReporte p, CancellationToken ct)
         {
-            var cabecera = await Ventas(db, p)
+            var cabecera = await ImportesVentas(db, p)
                 .GroupBy(_ => 1)
-                .Select(g => new { Cantidad = g.Count(), Total = g.Sum(v => v.VEN_Total) })
+                .Select(g => new { Cantidad = g.Count(), Total = g.Sum(v => v.Importe) })
                 .FirstOrDefaultAsync(ct);
 
             // Los KPIs de ventas son de toda la venta: la categoría no aplica (una venta puede tener varias).
             var sinCategoria = new ParametrosReporte { Desde = p.Desde, Hasta = p.Hasta, MetodoPagoId = p.MetodoPagoId };
-            var detalle = await Detalles(db, sinCategoria)
+            var detalle = await CostosVentas(db, sinCategoria)
                 .GroupBy(_ => 1)
-                .Select(g => new { Unidades = g.Sum(d => d.DV_Cantidad), Cmv = g.Sum(d => d.DV_Cantidad * d.DV_CostoUnitario) })
+                .Select(g => new { Unidades = g.Sum(d => d.Unidades), Cmv = g.Sum(d => d.Costo) })
                 .FirstOrDefaultAsync(ct);
 
-            var devuelto = await Devoluciones(db, p).SumAsync(d => (decimal?)d.DEV_Total, ct) ?? 0;
-            var detalleDevuelto = await DetallesDevueltos(db, sinCategoria)
+            var devuelto = await ImportesDevoluciones(db, p).SumAsync(d => (decimal?)d.Importe, ct) ?? 0;
+            var detalleDevuelto = await CostosDevueltos(db, sinCategoria)
                 .GroupBy(_ => 1)
-                .Select(g => new
-                {
-                    Unidades = g.Sum(d => d.DDV_Cantidad),
-                    Cmv = g.Sum(d => (d.DDV_Cantidad - d.DDV_Danados) * d.DDV_DetalleVenta.DV_CostoUnitario),
-                })
+                .Select(g => new { Unidades = g.Sum(d => d.Unidades), Cmv = g.Sum(d => d.Costo) })
                 .FirstOrDefaultAsync(ct);
 
             return new ResumenKpisDTO
@@ -128,23 +190,31 @@ namespace Controladora
                 Vendido = cabecera?.Total ?? 0,
                 Devuelto = devuelto,
                 Unidades = (detalle?.Unidades ?? 0) - (detalleDevuelto?.Unidades ?? 0),
-                CMV = (detalle?.Cmv ?? 0) - (detalleDevuelto?.Cmv ?? 0),
+                CMV = Math.Round((detalle?.Cmv ?? 0) - (detalleDevuelto?.Cmv ?? 0), 2, MidpointRounding.AwayFromZero),
             };
         }
 
         /// <summary>
-        /// Vendido y devuelto de cada medio, del que más factura al que menos. Se unen en memoria (una fila por medio)
+        /// Vendido y devuelto de cada medio, del que más factura al que menos. Una venta combinada cuenta en sus dos medios. Se unen en memoria (una fila por medio)
         /// porque puede haber devoluciones de un medio sin ventas en el período.
         /// </summary>
         private static async Task<List<VentasMedioPagoDTO>> PorMedioAsync(Libreria db, ParametrosReporte p, CancellationToken ct)
         {
-            var filas = await Ventas(db, p)
-                .GroupBy(v => v.VEN_MetodoPago.MP_Nombre)
-                .Select(g => new VentasMedioPagoDTO { MedioPago = g.Key, CantidadVentas = g.Count(), Vendido = g.Sum(v => v.VEN_Total) })
+            var pagos = Ventas(db, p).SelectMany(v => v.VEN_Pagos);
+            var reintegros = Devoluciones(db, p).SelectMany(d => d.DEV_Reintegros);
+            if (p.MetodoPagoId is int mp)
+            {
+                pagos = pagos.Where(x => x.MP_ID == mp);
+                reintegros = reintegros.Where(r => r.RDV_Pago.MP_ID == mp);
+            }
+
+            var filas = await pagos
+                .GroupBy(x => x.PAG_MetodoPago.MP_Nombre)
+                .Select(g => new VentasMedioPagoDTO { MedioPago = g.Key, CantidadVentas = g.Count(), Vendido = g.Sum(x => x.PAG_Monto) })
                 .ToListAsync(ct);
-            var devueltos = await Devoluciones(db, p)
-                .GroupBy(d => d.DEV_Venta.VEN_MetodoPago.MP_Nombre)
-                .Select(g => new { Medio = g.Key, Total = g.Sum(d => d.DEV_Total) })
+            var devueltos = await reintegros
+                .GroupBy(r => r.RDV_Pago.PAG_MetodoPago.MP_Nombre)
+                .Select(g => new { Medio = g.Key, Total = g.Sum(r => r.RDV_Monto) })
                 .ToListAsync(ct);
             foreach (var d in devueltos)
             {
@@ -164,29 +234,24 @@ namespace Controladora
             var kpis = await KpisAsync(db, p, ct);
 
             // Agregados diarios en SQL (CONVERT(date, VEN_Fecha)); a memoria llega una fila por día con ventas.
-            var porDia = await Ventas(db, p)
-                .GroupBy(v => v.VEN_Fecha.Date)
-                .Select(g => new { Dia = g.Key, Cantidad = g.Count(), Total = g.Sum(v => v.VEN_Total) })
+            var porDia = await ImportesVentas(db, p)
+                .GroupBy(v => v.Venta.VEN_Fecha.Date)
+                .Select(g => new { Dia = g.Key, Cantidad = g.Count(), Total = g.Sum(v => v.Importe) })
                 .ToListAsync(ct);
 
-            var detallePorDia = await Detalles(db, new ParametrosReporte { Desde = p.Desde, Hasta = p.Hasta, MetodoPagoId = p.MetodoPagoId })
-                .GroupBy(d => d.DV_Venta.VEN_Fecha.Date)
-                .Select(g => new { Dia = g.Key, Unidades = g.Sum(d => d.DV_Cantidad), Cmv = g.Sum(d => d.DV_Cantidad * d.DV_CostoUnitario) })
+            var detallePorDia = await CostosVentas(db, new ParametrosReporte { Desde = p.Desde, Hasta = p.Hasta, MetodoPagoId = p.MetodoPagoId })
+                .GroupBy(d => d.Fecha)
+                .Select(g => new { Dia = g.Key, Unidades = g.Sum(d => d.Unidades), Cmv = g.Sum(d => d.Costo) })
                 .ToListAsync(ct);
 
-            var devueltoPorDia = await Devoluciones(db, p)
-                .GroupBy(d => d.DEV_Fecha.Date)
-                .Select(g => new { Dia = g.Key, Total = g.Sum(d => d.DEV_Total) })
+            var devueltoPorDia = await ImportesDevoluciones(db, p)
+                .GroupBy(d => d.Devolucion.DEV_Fecha.Date)
+                .Select(g => new { Dia = g.Key, Total = g.Sum(d => d.Importe) })
                 .ToListAsync(ct);
 
-            var detalleDevueltoPorDia = await DetallesDevueltos(db, new ParametrosReporte { Desde = p.Desde, Hasta = p.Hasta, MetodoPagoId = p.MetodoPagoId })
-                .GroupBy(d => d.DDV_Devolucion.DEV_Fecha.Date)
-                .Select(g => new
-                {
-                    Dia = g.Key,
-                    Unidades = g.Sum(d => d.DDV_Cantidad),
-                    Cmv = g.Sum(d => (d.DDV_Cantidad - d.DDV_Danados) * d.DDV_DetalleVenta.DV_CostoUnitario),
-                })
+            var detalleDevueltoPorDia = await CostosDevueltos(db, new ParametrosReporte { Desde = p.Desde, Hasta = p.Hasta, MetodoPagoId = p.MetodoPagoId })
+                .GroupBy(d => d.Fecha)
+                .Select(g => new { Dia = g.Key, Unidades = g.Sum(d => d.Unidades), Cmv = g.Sum(d => d.Costo) })
                 .ToListAsync(ct);
 
             var medios = (await PorMedioAsync(db, p, ct)).Where(m => m.Facturado > 0).ToList();   // una torta no admite negativos
@@ -212,6 +277,7 @@ namespace Controladora
                 if (devueltoDia.TryGetValue(dia, out var dev)) fila.Devuelto += dev.Total;
                 if (detalleDevueltoDia.TryGetValue(dia, out var dd)) { fila.Unidades -= dd.Unidades; fila.CMV -= dd.Cmv; }
             }
+            filas.ForEach(f => f.CMV = Math.Round(f.CMV, 2, MidpointRounding.AwayFromZero));
 
             return new ResultadoReporte
             {
@@ -599,25 +665,26 @@ namespace Controladora
 
         private static async Task<ResultadoReporte> MejoresClientesAsync(Libreria db, ParametrosReporte p, CancellationToken ct)
         {
-            var ventas = Ventas(db, p);
-            var devoluciones = Devoluciones(db, p);
+            var ventas = ImportesVentas(db, p);
+            var devoluciones = ImportesDevoluciones(db, p);
             if (p.ExcluirConsumidorFinal)
             {
-                ventas = ventas.Where(v => !v.VEN_Cliente.CLI_ConsumidorFinal);
-                devoluciones = devoluciones.Where(d => !d.DEV_Venta.VEN_Cliente.CLI_ConsumidorFinal);
+                ventas = ventas.Where(v => !v.Venta.VEN_Cliente.CLI_ConsumidorFinal);
+                devoluciones = devoluciones.Where(d => !d.Devolucion.DEV_Venta.VEN_Cliente.CLI_ConsumidorFinal);
             }
 
             // Compras y, en negativo, devoluciones (UNION ALL), para ordenar por el neto. Compras y fechas cuentan sólo ventas.
             var movimientos = ventas
                 .Select(v => new
                 {
-                    v.CLI_ID, v.VEN_Cliente.CLI_Persona.PER_Nombre, v.VEN_Cliente.CLI_Documento,
-                    EsCompra = 1, Vendido = v.VEN_Total, Neto = v.VEN_Total, Fecha = v.VEN_Fecha,
+                    v.Venta.CLI_ID, v.Venta.VEN_Cliente.CLI_Persona.PER_Nombre, v.Venta.VEN_Cliente.CLI_Documento,
+                    EsCompra = 1, Vendido = v.Importe, Neto = v.Importe, Fecha = v.Venta.VEN_Fecha,
                 })
                 .Concat(devoluciones.Select(d => new
                 {
-                    d.DEV_Venta.CLI_ID, d.DEV_Venta.VEN_Cliente.CLI_Persona.PER_Nombre, d.DEV_Venta.VEN_Cliente.CLI_Documento,
-                    EsCompra = 0, Vendido = d.DEV_Total - d.DEV_Total, Neto = -d.DEV_Total, Fecha = d.DEV_Fecha,
+                    d.Devolucion.DEV_Venta.CLI_ID, d.Devolucion.DEV_Venta.VEN_Cliente.CLI_Persona.PER_Nombre,
+                    d.Devolucion.DEV_Venta.VEN_Cliente.CLI_Documento,
+                    EsCompra = 0, Vendido = d.Importe - d.Importe, Neto = -d.Importe, Fecha = d.Devolucion.DEV_Fecha,
                 }));
 
             var filas = await movimientos
@@ -639,9 +706,9 @@ namespace Controladora
 
             var totales = await ventas
                 .GroupBy(_ => 1)
-                .Select(g => new { Vendido = g.Sum(v => v.VEN_Total), Ventas = g.Count(), Clientes = g.Select(v => v.CLI_ID).Distinct().Count() })
+                .Select(g => new { Vendido = g.Sum(v => v.Importe), Ventas = g.Count(), Clientes = g.Select(v => v.Venta.CLI_ID).Distinct().Count() })
                 .FirstOrDefaultAsync(ct);
-            decimal devuelto = await devoluciones.SumAsync(d => (decimal?)d.DEV_Total, ct) ?? 0;
+            decimal devuelto = await devoluciones.SumAsync(d => (decimal?)d.Importe, ct) ?? 0;
 
             decimal meses = Math.Max(1m, (decimal)(p.Hasta.Date - p.Desde.Date).TotalDays / 30.4m);
             decimal total = (totales?.Vendido ?? 0) - devuelto;

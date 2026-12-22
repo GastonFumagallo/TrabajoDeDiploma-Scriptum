@@ -10,7 +10,9 @@ namespace Modelo
         public DateTime Fecha { get; set; }
 
         public string Cliente { get; set; }
-        public string MetodoPago { get; set; }
+        /// <summary>Lo cobrado con cada medio, en el orden en que se cargaron.</summary>
+        public List<ImporteMedioDTO> Pagos { get; set; } = new();
+        public string MetodoPago => string.Join(" + ", Pagos.Select(p => p.Medio));
 
         public decimal Subtotal { get; set; }
         public decimal Descuento { get; set; }
@@ -29,6 +31,9 @@ namespace Modelo
         public List<DevolucionTicketDTO> Devoluciones { get; set; } = new();
     }
 
+    /// <summary>Lo cobrado o devuelto con un medio de pago.</summary>
+    public sealed record ImporteMedioDTO(string Medio, decimal Importe);
+
     /// <summary>Una devolución al pie del ticket de la venta.</summary>
     public sealed record DevolucionTicketDTO(string Comprobante, DateTime Fecha, decimal Total);
 
@@ -39,7 +44,10 @@ namespace Modelo
         public string ComprobanteVenta { get; set; } = "";
         public DateTime Fecha { get; set; }
         public string Cliente { get; set; } = "";
+        /// <summary>Medio o medios con los que se pagó la venta.</summary>
         public string MedioPago { get; set; } = "";
+        /// <summary>Cuánto se devolvió por cada medio. Vacía si no hubo dinero para devolver.</summary>
+        public List<ImporteMedioDTO> Reintegros { get; set; } = new();
         public string Usuario { get; set; } = "";
         public string Motivo { get; set; } = "";
         public bool Anulada { get; set; }

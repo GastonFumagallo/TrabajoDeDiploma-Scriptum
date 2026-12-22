@@ -64,6 +64,10 @@ namespace Controladora
         public CalculoVenta CalcularVenta(decimal subtotal, decimal porcentajeDescuento, MetodoPago? metodoPago, decimal? montoRecibido) =>
             CalculadoraVenta.Calcular(subtotal, porcentajeDescuento, metodoPago, montoRecibido, ConfiguracionVentas.TasaIVA);
 
+        /// <summary>Igual que la anterior, con uno o dos pagos.</summary>
+        public CalculoVenta CalcularVenta(decimal subtotal, decimal porcentajeDescuento, IReadOnlyList<PagoPropuesto> pagos, decimal? montoRecibido) =>
+            CalculadoraVenta.Calcular(subtotal, porcentajeDescuento, pagos, montoRecibido, ConfiguracionVentas.TasaIVA);
+
         /// <summary>Tope del descuento manual que puede aplicar un vendedor, en porcentaje.</summary>
         public decimal DescuentoMaximoPorcentaje => ConfiguracionVentas.DescuentoMaximoPorcentaje;
 
@@ -82,9 +86,9 @@ namespace Controladora
         /// <summary>
         /// Registra la venta completa en una única transacción:
         /// 0) exige una caja abierta (bloqueada hasta el Commit) y asocia la venta a ella;
-        /// 1) valida cliente, medio de pago, libros y pago suficiente con los datos actuales de la base;
+        /// 1) valida cliente, medios de pago, libros y pago suficiente con los datos actuales de la base;
         /// 2) descuenta stock con un UPDATE condicional (no puede quedar negativo aunque vendan dos cajas a la vez);
-        /// 3) inserta cabecera, detalles y pago; 4) Commit. Ante cualquier falla, Rollback y no queda nada a medias.
+        /// 3) inserta cabecera, detalles y pagos (uno por medio); 4) Commit. Ante cualquier falla, Rollback y no queda nada a medias.
         /// </summary>
         public async Task<ResultadoVenta> RegistrarVentaAsync(SolicitudVenta solicitud, decimal? totalEsperado = null, CancellationToken ct = default)
         {
@@ -122,10 +126,12 @@ namespace Controladora
                 if (!cliente.CLI_Activo)
                     return await FallarAsync(tx, "El cliente seleccionado está dado de baja.");
 
-                // 2. Medio de pago activo.
-                var metodoPago = await db.MetodosPago.FirstOrDefaultAsync(m => m.MP_ID == solicitud.MetodoPagoId, ct);
-                if (metodoPago == null || !metodoPago.MP_Estado)
+                // 2. Medios de pago activos, en el orden en que se cargaron.
+                var medioIds = solicitud.Pagos.Select(p => p.MetodoPagoId).ToList();
+                var medios = await db.MetodosPago.Where(m => medioIds.Contains(m.MP_ID) && m.MP_Estado).ToDictionaryAsync(m => m.MP_ID, ct);
+                if (medios.Count != medioIds.Count)
                     return await FallarAsync(tx, "El medio de pago seleccionado no existe o está inactivo.");
+                var pagos = solicitud.Pagos.Select(p => new PagoPropuesto(medios[p.MetodoPagoId], p.Importe)).ToList();
 
                 // 3. Libros con precio actual de la base (el precio de la grilla puede estar desactualizado).
                 var ids = cantidades.Keys.ToList();
@@ -138,13 +144,16 @@ namespace Controladora
 
                 // 4. Importes con la misma fórmula que ve el cajero.
                 decimal subtotal = cantidades.Sum(kv => libros[kv.Key].LIB_PrecioVenta * kv.Value);
-                var calculo = CalculadoraVenta.Calcular(subtotal, solicitud.PorcentajeDescuento, metodoPago,
+                var calculo = CalculadoraVenta.Calcular(subtotal, solicitud.PorcentajeDescuento, pagos,
                     solicitud.MontoRecibido, ConfiguracionVentas.TasaIVA);
 
                 if (totalEsperado is decimal esperado && esperado != calculo.Total)
                     return await FallarAsync(tx,
                         $"El total cambió desde que se armó el carrito (antes ${esperado:N2}, ahora ${calculo.Total:N2}). " +
                         "Revise la venta antes de cobrar.");
+
+                if (calculo.ErrorPagos != null)
+                    return await FallarAsync(tx, calculo.ErrorPagos);
 
                 if (calculo.PagoInsuficiente)
                     return await FallarAsync(tx, $"El monto recibido (${calculo.Recibido:N2}) no cubre el total (${calculo.Total:N2}).");
@@ -161,15 +170,14 @@ namespace Controladora
                     movimientos.Add(mov);
                 }
 
-                // 6. Cabecera + detalles + pago (movimiento de caja), en un solo SaveChanges.
+                // 6. Cabecera + detalles + pagos (movimiento de caja), en un solo SaveChanges.
                 var ahora = DateTime.Now;
                 var venta = new Venta
                 {
                     VEN_Fecha = ahora,
                     CLI_ID = cliente.CLI_ID,
                     VEN_Cliente = cliente,
-                    MP_ID = metodoPago.MP_ID,
-                    VEN_MetodoPago = metodoPago,
+                    MP_ID = pagos.Count == 1 ? pagos[0].Metodo.MP_ID : null,
                     VEN_Subtotal = calculo.Subtotal,
                     VEN_PorcentajeDescuento = calculo.PorcentajeDescuento,
                     VEN_Descuento = calculo.Descuento,
@@ -193,16 +201,18 @@ namespace Controladora
                     });
                 }
 
-                venta.VEN_Pagos.Add(new PagoVenta
-                {
-                    PAG_Venta = venta,
-                    MP_ID = metodoPago.MP_ID,
-                    PAG_MetodoPago = metodoPago,
-                    PAG_Monto = calculo.Total,
-                    PAG_Recibido = calculo.Recibido,
-                    PAG_Vuelto = calculo.Vuelto,
-                    PAG_Fecha = ahora,
-                });
+                foreach (var pago in calculo.Pagos)
+                    venta.VEN_Pagos.Add(new PagoVenta
+                    {
+                        PAG_Venta = venta,
+                        MP_ID = pago.Metodo.MP_ID,
+                        PAG_MetodoPago = pago.Metodo,
+                        PAG_Monto = pago.Importe,
+                        PAG_Ajuste = pago.Ajuste,
+                        PAG_Recibido = pago.Recibido,
+                        PAG_Vuelto = pago.Vuelto,
+                        PAG_Fecha = ahora,
+                    });
 
                 db.Ventas.Add(venta);
                 await db.SaveChangesAsync(ct);
@@ -232,10 +242,24 @@ namespace Controladora
                 return "El carrito está vacío.";
             if (s.Items.Any(i => i.Cantidad <= 0))
                 return "Todas las cantidades deben ser mayores a cero.";
-            if (s.MetodoPagoId <= 0)
-                return "Seleccione un medio de pago.";
+            if (ValidarPagos(s.Pagos) is string errorPagos)
+                return errorPagos;
             if (s.PorcentajeDescuento < 0 || s.PorcentajeDescuento > ConfiguracionVentas.DescuentoMaximoPorcentaje)
                 return $"El descuento debe estar entre 0 % y {ConfiguracionVentas.DescuentoMaximoPorcentaje:0.##} %.";
+            return null;
+        }
+
+        /// <summary>Un pago por el total, o dos con medios distintos: el importe del primero y el segundo por lo que falta.</summary>
+        private static string? ValidarPagos(IReadOnlyList<PagoSolicitud> pagos)
+        {
+            if (pagos.Count == 0 || pagos.Any(p => p.MetodoPagoId <= 0))
+                return "Seleccione un medio de pago.";
+            if (pagos.Count > 2)
+                return "Una venta admite hasta dos medios de pago.";
+            if (pagos.Count == 2 && pagos[0].MetodoPagoId == pagos[1].MetodoPagoId)
+                return "Los dos medios de pago tienen que ser distintos.";
+            if (pagos[^1].Importe != null || (pagos.Count == 2 && pagos[0].Importe is not > 0m))
+                return "Indique cuánto se paga con el primer medio.";
             return null;
         }
 
@@ -271,23 +295,32 @@ namespace Controladora
                     v.VEN_Anulada,
                     v.CAJ_ID,
                     TieneDevoluciones = v.VEN_Devoluciones.Any(d => !d.DEV_Anulada),
-                    Efectivo = v.VEN_Pagos.Where(p => p.PAG_MetodoPago.MP_Tipo == TipoMedioPago.Efectivo).Sum(p => p.PAG_Monto),
+                    Pagos = v.VEN_Pagos.OrderBy(p => p.PAG_ID)
+                        .Select(p => new { p.PAG_Monto, p.PAG_MetodoPago.MP_Nombre, p.PAG_MetodoPago.MP_Tipo }).ToList(),
                 })
                 .FirstOrDefaultAsync(ct);
             if (venta == null) return Impedir("La venta no existe.");
             if (venta.VEN_Anulada) return Impedir("La venta ya estaba anulada.");
             if (venta.TieneDevoluciones)
                 return Impedir("La venta tiene devoluciones. Devolvé lo que queda en lugar de anularla.");
-            if (venta.Efectivo <= 0) return new VistaPreviaAnulacion(0m, null, null);
+
+            decimal efectivo = venta.Pagos.Where(p => p.MP_Tipo == TipoMedioPago.Efectivo).Sum(p => p.PAG_Monto);
+            var otros = venta.Pagos.Where(p => p.MP_Tipo != TipoMedioPago.Efectivo).ToList();
+            VistaPreviaAnulacion Permitir(decimal reintegro, int? cajaId) => new(reintegro, cajaId, null)
+            {
+                PorOtrosMedios = otros.Sum(p => p.PAG_Monto),
+                OtrosMedios = string.Join(" + ", otros.Select(p => p.MP_Nombre)),
+            };
+            if (efectivo <= 0) return Permitir(0m, null);
 
             if (abierta == null)
                 return Impedir("Para devolver el efectivo de esta venta hace falta una caja abierta.");
-            if (await Controladora.CajaService.EfectivoDisponibleAsync(db, abierta, ct) < venta.Efectivo)
-                return Impedir($"La caja abierta no tiene efectivo suficiente para reintegrar {venta.Efectivo:C2}.");
+            if (await Controladora.CajaService.EfectivoDisponibleAsync(db, abierta, ct) < efectivo)
+                return Impedir($"La caja abierta no tiene efectivo suficiente para reintegrar {efectivo:C2}.");
 
             return venta.CAJ_ID == abierta.CAJ_ID
-                ? new VistaPreviaAnulacion(0m, null, null)
-                : new VistaPreviaAnulacion(venta.Efectivo, abierta.CAJ_ID, null);
+                ? Permitir(0m, null)
+                : Permitir(efectivo, abierta.CAJ_ID);
         }
 
         /// <summary>
@@ -355,7 +388,7 @@ namespace Controladora
 
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
-                return ResultadoVenta.Anulada(ventaId, evaluacion.EfectivoAReintegrar, evaluacion.CajaId);
+                return ResultadoVenta.Anulada(ventaId, evaluacion);
             }
             catch
             {

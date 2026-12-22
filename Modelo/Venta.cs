@@ -28,7 +28,7 @@ namespace Modelo
         [Column(TypeName = "decimal(18,2)")]
         public decimal VEN_Descuento { get; set; }
 
-        /// <summary>Recargo (positivo) o descuento (negativo) que aplica el medio de pago.</summary>
+        /// <summary>Suma de los recargos (positivos) y descuentos (negativos) de los medios de pago.</summary>
         [Column(TypeName = "decimal(18,2)")]
         public decimal VEN_AjusteMedioPago { get; set; }
 
@@ -39,8 +39,9 @@ namespace Modelo
         [Column(TypeName = "decimal(18,2)")]
         public decimal VEN_Total { get; set; }
 
-        public int MP_ID { get; set; }
-        public MetodoPago VEN_MetodoPago { get; set; }
+        /// <summary>Medio de pago si se cobró con uno solo; null si el pago fue combinado. El detalle está siempre en <see cref="VEN_Pagos"/>.</summary>
+        public int? MP_ID { get; set; }
+        public MetodoPago? VEN_MetodoPago { get; set; }
 
         /// <summary>Usuario que registró la venta.</summary>
         [StringLength(100)]
@@ -81,7 +82,9 @@ namespace Modelo
         public string Comprobante => Venta.FormatearComprobante(VENDTO_ID);
         public DateTime Fecha { get; set; }
         public string Cliente { get; set; }
-        public string MetodoPago { get; set; }
+        /// <summary>Uno, o dos si el pago fue combinado, en el orden en que se cargaron.</summary>
+        public List<string> Medios { get; set; } = new();
+        public string MetodoPago => string.Join(" + ", Medios);
         public decimal TotalVenta { get; set; }
         public string Estado => Anulada ? "Anulada"
             : DevueltaCompleta ? "Devuelta"

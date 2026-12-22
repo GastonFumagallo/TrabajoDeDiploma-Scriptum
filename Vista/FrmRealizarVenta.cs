@@ -73,6 +73,9 @@ namespace Vista
         private bool montoRecibidoEditado;   // si el cajero tipeó el monto, no se lo pisa al recalcular
         private bool actualizandoMonto;
         private bool procesando;
+        private List<MetodoPago> medios = new();
+        private bool dividido;               // el pago se reparte entre cbMetodoPago (numImporte) y cbResto (lo que falta)
+        private bool actualizandoResto;
         private int? ultimaVentaId;
 
         private readonly System.Windows.Forms.Timer timerBusqueda = new() { Interval = 150 };
@@ -168,7 +171,8 @@ namespace Vista
         private async Task CargarMetodosPagoAsync()
         {
             var metodos = await FacadeVentas.Instancia.ObtenerMediosPagoAsync(cts.Token);
-            int? anterior = (cbMetodoPago.SelectedItem as MetodoPago)?.MP_ID;
+            int? anterior = MetodoSeleccionado?.MP_ID, resto = MetodoResto?.MP_ID;
+            medios = metodos;
 
             cbMetodoPago.DataSource = metodos;
             cbMetodoPago.DisplayMember = nameof(MetodoPago.MP_Nombre);
@@ -179,6 +183,11 @@ namespace Vista
                              ?? metodos.FirstOrDefault(FacadeVentas.Instancia.EsEfectivo)
                              ?? metodos.FirstOrDefault();
             cbMetodoPago.SelectedItem = porDefecto;
+
+            // Si uno de los dos medios ya no está, la división no se puede sostener.
+            if (dividido && (MetodoSeleccionado?.MP_ID != anterior || medios.All(m => m.MP_ID != resto)))
+                Dividir(false);
+            CargarResto(resto);
             Recalcular();
         }
 
@@ -627,8 +636,26 @@ namespace Vista
             cbMetodoPago.SelectedIndexChanged += (_, _) =>
             {
                 montoRecibidoEditado = false;  // al cambiar de medio, se vuelve a proponer el total
+                CargarResto(MetodoResto?.MP_ID);
                 Recalcular();
             };
+            cbResto.SelectedIndexChanged += (_, _) =>
+            {
+                if (actualizandoResto) return;
+                montoRecibidoEditado = false;
+                Recalcular();
+            };
+            btnDividir.Click += (_, _) => AlternarDivision();
+            numImporte.ValueChanged += (_, _) => Recalcular();
+            numImporte.Enter += (_, _) => numImporte.Select(0, numImporte.Text.Length);
+            numImporte.KeyDown += (_, e) =>
+            {
+                if (e.KeyCode != Keys.Enter) return;
+                e.SuppressKeyPress = true;
+                Recalcular();
+                if (numMontoRecibido.Enabled) numMontoRecibido.Focus(); else btnRegistrar.Focus();
+            };
+            toolTip.SetToolTip(numImporte, "Lo que se cobra con este medio, con su recargo o descuento incluido.");
             numMontoRecibido.ValueChanged += (_, _) =>
             {
                 if (actualizandoMonto) return;
@@ -658,22 +685,69 @@ namespace Vista
 
         private MetodoPago? MetodoSeleccionado => cbMetodoPago.SelectedItem as MetodoPago;
 
-        private bool EsEfectivo => FacadeVentas.Instancia.EsEfectivo(MetodoSeleccionado);
+        private MetodoPago? MetodoResto => cbResto.SelectedItem as MetodoPago;
+
+        /// <summary>Los pagos cargados: uno, o dos si se dividió. Con ellos se calcula y se registra.</summary>
+        private List<PagoPropuesto> Pagos => MetodoSeleccionado is not { } primero ? []
+            : dividido && MetodoResto is { } resto ? [new(primero, numImporte.Value), new(resto)]
+            : [new(primero)];
+
+        private bool EsEfectivo => Pagos.Any(p => FacadeVentas.Instancia.EsEfectivo(p.Metodo));
+
+        /// <summary>Lo que hay que cobrar en efectivo: todo, o sólo esa parte si el pago está dividido.</summary>
+        private static decimal ParteEfectivo(CalculoVenta c) =>
+            c.Pagos.Where(p => FacadeVentas.Instancia.EsEfectivo(p.Metodo)).Sum(p => p.Importe);
+
+        /// <summary>El segundo medio puede ser cualquiera menos el primero. Conserva el pedido si sigue disponible.</summary>
+        private void CargarResto(int? preferido)
+        {
+            var primero = MetodoSeleccionado;
+            var opciones = medios.Where(m => m.MP_ID != primero?.MP_ID).ToList();
+            actualizandoResto = true;
+            cbResto.BeginUpdate();
+            cbResto.Items.Clear();
+            cbResto.DisplayMember = nameof(MetodoPago.MP_Nombre);
+            cbResto.Items.AddRange(opciones.ToArray<object>());
+            // Lo habitual es combinar efectivo con otro medio.
+            cbResto.SelectedItem = opciones.FirstOrDefault(m => m.MP_ID == preferido)
+                ?? opciones.FirstOrDefault(m => FacadeVentas.Instancia.EsEfectivo(m) != FacadeVentas.Instancia.EsEfectivo(primero))
+                ?? opciones.FirstOrDefault();
+            cbResto.EndUpdate();
+            actualizandoResto = false;
+        }
+
+        private void AlternarDivision()
+        {
+            if (!btnDividir.Enabled) return;
+            Dividir(!dividido);
+            Recalcular();
+            if (dividido) numImporte.Focus(); else cbMetodoPago.Focus();
+        }
+
+        private void Dividir(bool valor)
+        {
+            dividido = valor;
+            montoRecibidoEditado = false;
+            numImporte.Value = 0;
+            numImporte.Visible = cbResto.Visible = lblResto.Visible = valor;
+            cbMetodoPago.Width = valor ? cbResto.Width : btnMediosPago.Left - cbMetodoPago.Left - (cbMetodoPago.Left / 2);
+            btnDividir.Text = valor ? "Quitar división (F7)" : "Dividir pago (F7)";
+        }
 
         private decimal SubtotalCarrito => carrito.Sum(l => l.Subtotal);
 
         /// <summary>Recalcula y muestra todos los importes. Es la única fuente de los totales en pantalla.</summary>
         private void Recalcular()
         {
-            var metodo = MetodoSeleccionado;
+            var pagos = Pagos;
             bool efectivo = EsEfectivo;
 
             // Primero sin monto recibido para conocer el total y proponerlo como "pago exacto".
-            var previo = FacadeVentas.Instancia.CalcularVenta(SubtotalCarrito, numDescuento.Value, metodo, null);
+            var previo = FacadeVentas.Instancia.CalcularVenta(SubtotalCarrito, numDescuento.Value, pagos, null);
             if (!efectivo || !montoRecibidoEditado)
-                FijarMontoRecibido(previo.Total);
+                FijarMontoRecibido(efectivo ? ParteEfectivo(previo) : previo.Total);
 
-            calculo = FacadeVentas.Instancia.CalcularVenta(SubtotalCarrito, numDescuento.Value, metodo, numMontoRecibido.Value);
+            calculo = FacadeVentas.Instancia.CalcularVenta(SubtotalCarrito, numDescuento.Value, pagos, numMontoRecibido.Value);
 
             lblSubtotal.Text = Moneda(calculo.Subtotal);
             lblDescuento.Text = calculo.Descuento == 0 ? Moneda(0) : "-" + Moneda(calculo.Descuento);
@@ -687,8 +761,11 @@ namespace Vista
             lblIVA.Text = Moneda(calculo.IVA);
             lblTotal.Text = Moneda(calculo.Total);
 
+            MostrarResto();
+            btnDividir.Enabled = !procesando && (dividido || (carrito.Count > 0 && medios.Count > 1));
+
             numMontoRecibido.Enabled = efectivo && !procesando;
-            lblRecibidoTitulo.Text = efectivo ? "Monto recibido (F6)" : "Monto a cobrar";
+            lblRecibidoTitulo.Text = !efectivo ? "Monto a cobrar" : dividido ? "Recibido en efectivo (F6)" : "Monto recibido (F6)";
             if (calculo.PagoInsuficiente && carrito.Count > 0)
             {
                 lblVueltoTitulo.Text = "Falta";
@@ -703,6 +780,24 @@ namespace Vista
             }
 
             btnRegistrar.Enabled = !procesando && carrito.Count > 0;
+        }
+
+        /// <summary>Cuánto toca al segundo medio, o por qué no se puede dividir así.</summary>
+        private void MostrarResto()
+        {
+            if (!dividido) return;
+            bool hayError = calculo.ErrorPagos != null;
+            if (!hayError && calculo.Pagos.LastOrDefault() is { } resto)
+            {
+                decimal ajuste = resto.Metodo.MP_PorcentajeAjuste;
+                lblResto.Text = Moneda(resto.Importe) + (ajuste == 0 ? "" : $" ({ajuste:+0.##;-0.##} %)");
+            }
+            else if (numImporte.Value == 0)
+                lblResto.Text = "Cargá el importe del primer medio";
+            else
+                lblResto.Text = "Tiene que ser menor a " +
+                    Moneda(FacadeVentas.Instancia.CalcularVenta(SubtotalCarrito, numDescuento.Value, MetodoSeleccionado, null).Total);
+            lblResto.ForeColor = hayError && numImporte.Value != 0 ? ScriptumTheme.Error : ScriptumTheme.Texto;
         }
 
         private void FijarMontoRecibido(decimal valor)
@@ -751,8 +846,11 @@ namespace Vista
                 return Avisar($"La cantidad de '{excedida.Producto}' supera el stock disponible ({excedida.StockMaximo}).", dgvCarrito);
 
             Recalcular();
+            if (calculo.ErrorPagos != null)
+                return Avisar(calculo.ErrorPagos, numImporte);
             if (calculo.PagoInsuficiente)
-                return Avisar($"El monto recibido ({Moneda(calculo.Recibido)}) no cubre el total ({Moneda(calculo.Total)}).", numMontoRecibido);
+                return Avisar($"El monto recibido ({Moneda(numMontoRecibido.Value)}) no cubre {(dividido ? "la parte en efectivo" : "el total")} " +
+                              $"({Moneda(ParteEfectivo(calculo))}).", numMontoRecibido);
 
             return true;
 
@@ -770,15 +868,16 @@ namespace Vista
             if (procesando || !ValidarAntesDeRegistrar()) return;
 
             var cliente = clienteActual!;
-            var metodo = MetodoSeleccionado!;
+            var pagos = Pagos;
             var resumen = calculo;
 
             var confirmacion = MessageBox.Show(
                 $"Cliente: {cliente}\n" +
-                $"Medio de pago: {metodo.MP_Nombre}\n" +
+                (dividido ? string.Concat(resumen.Pagos.Select(p => $"{p.Metodo.MP_Nombre}: {Moneda(p.Importe)}\n"))
+                    : $"Medio de pago: {pagos[0].Metodo.MP_Nombre}\n") +
                 $"Artículos: {carrito.Sum(l => l.Cantidad)}\n\n" +
                 $"TOTAL: {Moneda(resumen.Total)}" +
-                (EsEfectivo ? $"\nRecibido: {Moneda(resumen.Recibido)}\nVuelto: {Moneda(resumen.Vuelto)}" : "") +
+                (EsEfectivo ? $"\n{(dividido ? "Recibido en efectivo" : "Recibido")}: {Moneda(numMontoRecibido.Value)}\nVuelto: {Moneda(resumen.Vuelto)}" : "") +
                 "\n\n¿Registrar la venta?",
                 "Confirmar venta", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (confirmacion != DialogResult.Yes) return;
@@ -786,7 +885,7 @@ namespace Vista
             var solicitud = new SolicitudVenta
             {
                 ClienteId = cliente.EsConsumidorFinal ? null : cliente.Cliente.CLIDTO_ID,
-                MetodoPagoId = metodo.MP_ID,
+                Pagos = pagos.Select(p => new PagoSolicitud(p.Metodo.MP_ID, p.Importe)).ToList(),
                 PorcentajeDescuento = numDescuento.Value,
                 MontoRecibido = EsEfectivo ? numMontoRecibido.Value : null,
                 Items = carrito.Select(l => new ItemVentaSolicitud(l.LibroId, l.Cantidad)).ToList(),
@@ -799,7 +898,7 @@ namespace Vista
 
                 if (!resultado.Exito)
                 {
-                    await ActualizarTrasRechazoAsync(resultado.Mensaje, metodo);
+                    await ActualizarTrasRechazoAsync(resultado.Mensaje, pagos.Select(p => p.Metodo).ToList());
                     return;
                 }
 
@@ -836,9 +935,10 @@ namespace Vista
 
         /// <summary>
         /// La venta fue rechazada: trae precios, stock, medios y caja actuales, los aplica al carrito y recién entonces
-        /// avisa, con la lista de lo que cambió. El monto recibido que escribió el cajero se conserva.
+        /// avisa, con la lista de lo que cambió. Se conservan los importes que escribió el cajero; la división del pago, sólo
+        /// si los dos medios siguen disponibles.
         /// </summary>
-        private async Task ActualizarTrasRechazoAsync(string mensaje, MetodoPago medioAnterior)
+        private async Task ActualizarTrasRechazoAsync(string mensaje, IReadOnlyList<MetodoPago> mediosAnteriores)
         {
             var preciosAnteriores = carrito.Select(l => new PrecioCarrito(l.LibroId, l.Titulo, l.PrecioUnitario)).ToList();
             decimal? recibido = montoRecibidoEditado ? numMontoRecibido.Value : null;
@@ -850,8 +950,9 @@ namespace Vista
                 await CargarCajaAsync();   // por si la rechazó porque otro puesto cerró la caja
 
                 cambios.AddRange(CambiosVenta.DeLibros(preciosAnteriores, catalogo));
-                if (CambiosVenta.DelMedio(medioAnterior, cbMetodoPago.Items.Cast<MetodoPago>()) is string cambioMedio)
-                    cambios.Add(cambioMedio);
+                cambios.AddRange(mediosAnteriores.Select(m => CambiosVenta.DelMedio(m, medios)).OfType<string>());
+                if (mediosAnteriores.Count > 1 && !dividido)
+                    cambios.Add("Se quitó la división del pago: elegí de nuevo cómo se paga");
 
                 // Un libro dado de baja conserva su precio; quedó con StockMaximo 0 y la validación no deja cobrarlo.
                 var precios = catalogo.ToDictionary(l => l.Id, l => l.Precio);
@@ -859,7 +960,7 @@ namespace Vista
                     linea.PrecioUnitario = precios.GetValueOrDefault(linea.LibroId, linea.PrecioUnitario);
                 carrito.ResetBindings();
 
-                if (recibido is decimal monto && MetodoSeleccionado?.MP_ID == medioAnterior.MP_ID)
+                if (recibido is decimal monto && Pagos.Select(p => p.Metodo.MP_ID).SequenceEqual(mediosAnteriores.Select(m => m.MP_ID)))
                 {
                     FijarMontoRecibido(monto);
                     montoRecibidoEditado = true;
@@ -921,7 +1022,7 @@ namespace Vista
             txtBuscar.Clear();
             numCantidad.Value = 1;
             numDescuento.Value = 0;
-            montoRecibidoEditado = false;
+            Dividir(false);
             EstablecerCliente(consumidorFinal);
             OcultarSugerencias();
             ActualizarEncabezado();
@@ -938,7 +1039,8 @@ namespace Vista
             panelCarga.Enabled = !valor;
             dgvCarrito.Enabled = !valor;
             numDescuento.Enabled = !valor && PermisoService.Instancia.TienePermiso("AplicarDescuento");
-            cbMetodoPago.Enabled = !valor;
+            cbMetodoPago.Enabled = numImporte.Enabled = cbResto.Enabled = !valor;
+            btnDividir.Enabled = !valor && (dividido || (carrito.Count > 0 && medios.Count > 1));
             btnMediosPago.Enabled = !valor;
             btnCancelar.Enabled = !valor;
             btnImprimir.Enabled = !valor && ultimaVentaId != null;
@@ -977,13 +1079,16 @@ namespace Vista
                 case Keys.F6:
                     if (numMontoRecibido.Enabled) numMontoRecibido.Focus();
                     return true;
+                case Keys.F7:
+                    AlternarDivision();
+                    return true;
                 case Keys.F8:
                     btnImprimir.PerformClick();
                     return true;
                 case Keys.Escape:
                     // Esc cierra primero lo "pequeño": sugerencias, edición de celda, combo abierto.
                     if (lstSugerencias.Visible) { OcultarSugerencias(); txtBuscar.Focus(); return true; }
-                    if (dgvCarrito.IsCurrentCellInEditMode || cbMetodoPago.DroppedDown || cbCliente.DroppedDown)
+                    if (dgvCarrito.IsCurrentCellInEditMode || cbMetodoPago.DroppedDown || cbResto.DroppedDown || cbCliente.DroppedDown)
                         return base.ProcessCmdKey(ref msg, keyData);
                     CancelarVenta();
                     return true;

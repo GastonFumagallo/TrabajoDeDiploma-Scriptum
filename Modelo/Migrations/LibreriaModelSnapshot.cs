@@ -751,6 +751,9 @@ namespace Modelo.Migrations
                     b.Property<int>("MP_ID")
                         .HasColumnType("int");
 
+                    b.Property<decimal>("PAG_Ajuste")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<DateTime>("PAG_Fecha")
                         .HasColumnType("datetime2");
 
@@ -1183,7 +1186,7 @@ namespace Modelo.Migrations
                     b.Property<int>("CLI_ID")
                         .HasColumnType("int");
 
-                    b.Property<int>("MP_ID")
+                    b.Property<int?>("MP_ID")
                         .HasColumnType("int");
 
                     b.Property<decimal>("VEN_AjusteMedioPago")
@@ -1608,8 +1611,7 @@ namespace Modelo.Migrations
                     b.HasOne("Modelo.MetodoPago", "VEN_MetodoPago")
                         .WithMany()
                         .HasForeignKey("MP_ID")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("VEN_Caja");
 

@@ -12,6 +12,9 @@ namespace Controladora.MetodoPagoStrategy
         /// <summary>Total a cobrar con el ajuste del medio de pago aplicado sobre el subtotal recibido.</summary>
         decimal CalcularTotal(decimal subtotal);
 
+        /// <summary>Inversa de <see cref="CalcularTotal"/>: qué parte de la compra se cancela cobrando ese importe.</summary>
+        decimal CalcularBase(decimal importe);
+
         /// <summary>true si el cliente puede entregar más que el total y recibir vuelto.</summary>
         bool AdmiteVuelto { get; }
     }

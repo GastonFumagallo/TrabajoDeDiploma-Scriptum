@@ -24,7 +24,11 @@ namespace Controladora
             hoja.Texto($"Venta N°: {ticket.NumeroVenta}");
             hoja.Texto($"Fecha: {ticket.Fecha:dd/MM/yyyy HH:mm}");
             hoja.Texto($"Cliente: {ticket.Cliente}");
-            hoja.Texto($"Método de Pago: {ticket.MetodoPago}");
+            if (ticket.Pagos.Count > 1)
+                foreach (var p in ticket.Pagos)
+                    hoja.Texto($"Pago con {p.Medio}: ${p.Importe:N2}");
+            else
+                hoja.Texto($"Método de Pago: {ticket.MetodoPago}");
             if (!string.IsNullOrEmpty(ticket.Usuario))
                 hoja.Texto($"Atendió: {ticket.Usuario}");
             hoja.Libros(ticket.Detalles);
@@ -51,7 +55,11 @@ namespace Controladora
             hoja.Texto($"Venta: {ticket.ComprobanteVenta}");
             hoja.Texto($"Fecha: {ticket.Fecha:dd/MM/yyyy HH:mm}");
             hoja.Texto($"Cliente: {ticket.Cliente}");
-            hoja.Texto($"Se devuelve por: {ticket.MedioPago}");
+            if (ticket.Reintegros.Count > 1)
+                foreach (var r in ticket.Reintegros)
+                    hoja.Texto($"Se devuelve por {r.Medio}: ${r.Importe:N2}");
+            else
+                hoja.Texto($"Se devuelve por: {ticket.Reintegros.FirstOrDefault()?.Medio ?? ticket.MedioPago}");
             hoja.Texto($"Atendió: {ticket.Usuario}");
             hoja.Texto($"Motivo: {ticket.Motivo}");
             hoja.Libros(ticket.Detalles);
@@ -219,7 +227,7 @@ namespace Controladora
         private static IEnumerable<string> Pago(TicketVentaDTO t)
         {
             if (t.Vuelto <= 0) yield break;
-            yield return $"Recibido: ${t.Recibido:N2}";
+            yield return $"{(t.Pagos.Count > 1 ? "Recibido en efectivo" : "Recibido")}: ${t.Recibido:N2}";
             yield return $"Vuelto: ${t.Vuelto:N2}";
         }
     }

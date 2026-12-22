@@ -29,14 +29,24 @@ namespace Controladora
     ///   Subtotal  = Σ precio × cantidad
     ///   Descuento = Subtotal × % descuento manual
     ///   Base      = Subtotal − Descuento
-    ///   Total     = estrategia del medio de pago aplicada sobre Base   (recargo crédito, descuento débito, etc.)
+    ///   Total     = Σ importes de los pagos                             (uno, o dos si el pago se divide)
     ///   Ajuste    = Total − Base
     ///   IVA       = Total − Total / (1 + tasa)                          (contenido, informativo)
-    ///   Vuelto    = Recibido − Total                                    (sólo efectivo)
+    ///   Vuelto    = Recibido − Importe                                  (sólo la parte en efectivo)
+    ///
+    /// Cada pago lleva el recargo o descuento de su medio, y sólo sobre la parte de la base que cubre. El último cubre
+    /// siempre lo que falta; en los anteriores el cajero carga el importe a cobrar y se deduce cuánto cubre:
+    ///
+    ///   Cubre     = Importe / (1 + % ajuste del medio)
     /// </summary>
     public static class CalculadoraVenta
     {
+        /// <summary>Venta con un único medio de pago (o ninguno elegido todavía).</summary>
         public static CalculoVenta Calcular(decimal subtotal, decimal porcentajeDescuento, MetodoPago? metodoPago,
+            decimal? montoRecibido, decimal tasaIva) =>
+            Calcular(subtotal, porcentajeDescuento, metodoPago == null ? [] : [new PagoPropuesto(metodoPago)], montoRecibido, tasaIva);
+
+        public static CalculoVenta Calcular(decimal subtotal, decimal porcentajeDescuento, IReadOnlyList<PagoPropuesto> pagos,
             decimal? montoRecibido, decimal tasaIva)
         {
             subtotal = Redondear(subtotal);
@@ -45,18 +55,56 @@ namespace Controladora
             decimal descuento = Redondear(subtotal * porcentajeDescuento / 100m);
             decimal baseImponible = subtotal - descuento;
 
-            var estrategia = metodoPago == null ? null : MetodoPagoStrategyFactory.Obtener(metodoPago);
-            decimal total = estrategia == null ? baseImponible : Redondear(estrategia.CalcularTotal(baseImponible));
-
-            decimal ajuste = total - baseImponible;
+            var (calculados, error) = CalcularPagos(baseImponible, pagos, Redondear(montoRecibido ?? 0m));
+            decimal total = pagos.Count == 0 ? baseImponible : calculados.Sum(p => p.Importe);
             decimal iva = tasaIva > 0 ? Redondear(total - total / (1 + tasaIva)) : 0m;
 
-            // Sólo en efectivo el cliente entrega un monto distinto del total; en el resto se cobra exacto.
-            bool admiteVuelto = estrategia is { AdmiteVuelto: true };
-            decimal recibido = admiteVuelto ? Redondear(montoRecibido ?? 0m) : total;
-            decimal vuelto = admiteVuelto ? Math.Max(0m, recibido - total) : 0m;
+            return new CalculoVenta(subtotal, porcentajeDescuento, descuento, total - baseImponible, total, iva,
+                pagos.Count == 0 ? total : calculados.Sum(p => p.Recibido), calculados.Sum(p => p.Vuelto))
+            {
+                Pagos = calculados,
+                ErrorPagos = error,
+            };
+        }
 
-            return new CalculoVenta(subtotal, porcentajeDescuento, descuento, ajuste, total, iva, recibido, vuelto);
+        private static (List<PagoCalculado> Pagos, string? Error) CalcularPagos(decimal baseImponible,
+            IReadOnlyList<PagoPropuesto> pagos, decimal recibido)
+        {
+            var calculados = new List<PagoCalculado>();
+            string? error = null;
+            decimal falta = baseImponible;
+            int ultimoEfectivo = pagos.ToList().FindLastIndex(p => MetodoPagoStrategyFactory.Obtener(p.Metodo).AdmiteVuelto);
+
+            for (int i = 0; i < pagos.Count; i++)
+            {
+                var estrategia = MetodoPagoStrategyFactory.Obtener(pagos[i].Metodo);
+                decimal cubre, importe;
+                if (i == pagos.Count - 1)
+                {
+                    cubre = Math.Max(0m, falta);
+                    importe = Redondear(estrategia.CalcularTotal(cubre));
+                }
+                else
+                {
+                    importe = Redondear(pagos[i].Importe ?? 0m);
+                    cubre = Redondear(estrategia.CalcularBase(importe));
+                    if (cubre <= 0 || cubre >= falta)
+                        error ??= $"El importe con {pagos[i].Metodo.MP_Nombre} tiene que ser mayor a $0 y menor a " +
+                                  $"${Redondear(estrategia.CalcularTotal(falta)):N2}.";
+                }
+                falta -= cubre;
+
+                // Sólo en efectivo el cliente entrega un monto distinto del importe; en el resto se cobra exacto. Si hubiera
+                // dos medios en efectivo, lo que sobre o falte queda en el último.
+                decimal entregado = importe;
+                if (estrategia.AdmiteVuelto)
+                {
+                    entregado = i == ultimoEfectivo ? recibido : Math.Min(recibido, importe);
+                    recibido -= entregado;
+                }
+                calculados.Add(new PagoCalculado(pagos[i].Metodo, cubre, importe, entregado, Math.Max(0m, entregado - importe)));
+            }
+            return (calculados, error);
         }
 
         private static decimal Redondear(decimal valor) => Math.Round(valor, 2, MidpointRounding.AwayFromZero);
