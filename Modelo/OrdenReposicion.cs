@@ -15,7 +15,9 @@ namespace Modelo
         public const string Pendiente = "PENDIENTE";
         /// <summary>Pedida al proveedor (por email u otro medio). Ya no se editan los ítems.</summary>
         public const string Solicitada = "SOLICITADA";
-        /// <summary>Mercadería recibida: el stock ya se actualizó.</summary>
+        /// <summary>Llegó una parte y se espera el resto.</summary>
+        public const string RecibidaParcial = "RECIBIDA_PARCIAL";
+        /// <summary>Terminada: llegó todo, o se cerró con faltante.</summary>
         public const string Recibida = "RECIBIDA";
         public const string Cancelada = "CANCELADA";
 
@@ -52,6 +54,7 @@ namespace Modelo
 
         public DateTime? OR_FechaSolicitud { get; set; }
 
+        /// <summary>Última entrega, o cierre con faltante.</summary>
         public DateTime? OR_FechaRecepcion { get; set; }
 
         [StringLength(100)]
@@ -65,6 +68,10 @@ namespace Modelo
         [StringLength(250)]
         public string? OR_MotivoCancelacion { get; set; }
 
+        /// <summary>Por qué se cerró sin que llegara todo (null = llegó todo, o sigue abierta).</summary>
+        [StringLength(250)]
+        public string? OR_MotivoCierre { get; set; }
+
         /// <summary>Cuándo salió el correo al proveedor (null = no se envió por correo).</summary>
         public DateTime? OR_FechaEnvioCorreo { get; set; }
 
@@ -73,6 +80,9 @@ namespace Modelo
         public int OR_Version { get; set; }
 
         public ICollection<DetalleOrdenReposicion> OR_Detalles { get; set; } = new List<DetalleOrdenReposicion>();
+
+        /// <summary>Entregas del proveedor.</summary>
+        public ICollection<RecepcionOrden> OR_Recepciones { get; set; } = new List<RecepcionOrden>();
 
         public static string FormatearNumero(int ordenId) => $"OC-{ordenId:D6}";
 
@@ -91,7 +101,7 @@ namespace Modelo
         #endregion
     }
 
-    /// <summary>Ítem de la orden: qué libro, cuánto se pidió y a qué costo, y qué llegó realmente.</summary>
+    /// <summary>Ítem de la orden: qué libro, cuánto se pidió y a qué costo. Lo que llegó está en sus recepciones.</summary>
     public class DetalleOrdenReposicion
     {
         [Key]
@@ -110,11 +120,9 @@ namespace Modelo
         [Column(TypeName = "decimal(18,2)")]
         public decimal DOR_CostoUnitario { get; set; }
 
-        /// <summary>Cantidad efectivamente recibida (null hasta la recepción). Puede diferir de la pedida.</summary>
-        public int? DOR_CantidadRecibida { get; set; }
+        public ICollection<DetalleRecepcion> DOR_Recepciones { get; set; } = new List<DetalleRecepcion>();
 
-        /// <summary>Costo unitario real facturado en la recepción.</summary>
-        [Column(TypeName = "decimal(18,2)")]
-        public decimal? DOR_CostoRecibido { get; set; }
+        /// <summary>Unidades que faltan llegar. Si llegó de más, no falta nada (nunca es negativo).</summary>
+        public static int Pendiente(int pedida, int recibida) => Math.Max(0, pedida - recibida);
     }
 }

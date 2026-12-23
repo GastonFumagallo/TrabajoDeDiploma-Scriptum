@@ -9,7 +9,7 @@ namespace Modelo.EstadosOrden
     {
         public static IReadOnlyList<EstadoOrdenBase> Todos { get; } = new EstadoOrdenBase[]
         {
-            new EstadoPendiente(), new EstadoSolicitada(), new EstadoRecibida(), new EstadoCancelada(),
+            new EstadoPendiente(), new EstadoSolicitada(), new EstadoRecibidaParcial(), new EstadoRecibida(), new EstadoCancelada(),
         };
 
         public static EstadoOrdenBase Obtener(string codigo) =>

@@ -100,7 +100,7 @@ namespace Vista
                 Enabled = false;
 
                 var proveedoresTask = OrdenReposicionService.Instancia.ObtenerProveedoresAsync(incluirInactivos: true, cts.Token);
-                var catalogoTask = InventarioService.Instancia.ObtenerInventarioAsync(new FiltroInventario(), cts.Token);
+                var catalogoTask = InventarioService.Instancia.ObtenerInventarioAsync(new FiltroInventario(), ordenIdInicial, cts.Token);
                 await Task.WhenAll(proveedoresTask, catalogoTask);
                 proveedores = proveedoresTask.Result;
                 catalogo = catalogoTask.Result;
@@ -298,7 +298,7 @@ namespace Vista
             if (modoRecepcion || estado == EstadoOrden.Recibida)
             {
                 lblTotalTitulo.Text = "Total recibido";
-                lblTotal.Text = $"${items.Sum(i => (i.CantidadRecibida ?? 0) * (i.CostoRecibido ?? i.CostoUnitario)):N2}";
+                lblTotal.Text = $"${items.Sum(i => (i.CantidadARecibir ?? 0) * (i.CostoARecibir ?? i.CostoUnitario)):N2}";
             }
             else
             {
@@ -354,7 +354,7 @@ namespace Vista
                 bool editableCelda = !columna.ReadOnly && columna != colQuitar && !dgvItems.ReadOnly;
                 if (editableCelda)
                     e.CellStyle.BackColor = Color.FromArgb(255, 252, 225);
-                if (columna == colRecibido && item.CantidadRecibida is int recibido && recibido != item.CantidadPedida)
+                if (columna == colRecibido && item.CantidadARecibir is int recibido && recibido != item.CantidadPedida)
                     e.CellStyle.ForeColor = Color.Firebrick;
             };
         }
@@ -669,8 +669,8 @@ namespace Vista
                 // Por defecto se asume que llegó exactamente lo pedido, al costo pactado.
                 foreach (var item in items)
                 {
-                    item.CantidadRecibida ??= item.CantidadPedida;
-                    item.CostoRecibido ??= item.CostoUnitario;
+                    item.CantidadARecibir ??= item.CantidadPedida;
+                    item.CostoARecibir ??= item.CostoUnitario;
                 }
                 items.ResetBindings();
                 modoRecepcion = true;
@@ -683,10 +683,10 @@ namespace Vista
             if (dgvItems.IsCurrentCellInEditMode && !dgvItems.EndEdit()) return;
             if (OrdenId is not int ordenId) return;
 
-            int recibidas = items.Sum(i => i.CantidadRecibida ?? 0);
+            int recibidas = items.Sum(i => i.CantidadARecibir ?? 0);
             int pedidas = items.Sum(i => i.CantidadPedida);
-            var diferencias = items.Where(i => (i.CantidadRecibida ?? 0) != i.CantidadPedida).ToList();
-            var cambiosCosto = items.Where(i => i.CostoRecibido is decimal c && c != i.CostoUnitario).ToList();
+            var diferencias = items.Where(i => (i.CantidadARecibir ?? 0) != i.CantidadPedida).ToList();
+            var cambiosCosto = items.Where(i => i.CostoARecibir is decimal c && c != i.CostoUnitario).ToList();
 
             string resumen =
                 $"Se ingresarán {recibidas} unidad(es) al stock (pedidas: {pedidas}).\n" +
@@ -706,7 +706,7 @@ namespace Vista
                 Version = version,
                 ActualizarCostos = chkActualizarCostos.Checked,
                 Lineas = items.Where(i => i.DetalleId != null)
-                              .Select(i => (i.DetalleId!.Value, i.CantidadRecibida ?? 0, i.CostoRecibido ?? i.CostoUnitario))
+                              .Select(i => (i.DetalleId!.Value, i.CantidadARecibir ?? 0, i.CostoARecibir ?? i.CostoUnitario))
                               .ToList(),
             };
 

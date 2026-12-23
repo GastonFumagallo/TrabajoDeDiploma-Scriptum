@@ -23,7 +23,7 @@ namespace Modelo.EstadosOrden
         }
 
         public override string? Recibir(OrdenReposicion orden, DateTime ahora, string usuario, bool quedaPendiente) =>
-            PasarARecibida(orden, ahora, usuario);
+            RegistrarEntrega(orden, ahora, usuario, quedaPendiente);
 
         public override string? Cancelar(OrdenReposicion orden, DateTime ahora, string usuario, string motivo) =>
             PasarACancelada(orden, ahora, usuario, motivo);

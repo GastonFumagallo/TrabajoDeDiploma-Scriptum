@@ -361,7 +361,7 @@ namespace Vista
             //
             // colRecibido
             //
-            colRecibido.DataPropertyName = "CantidadRecibida";
+            colRecibido.DataPropertyName = "CantidadARecibir";
             colRecibido.FillWeight = 65F;
             colRecibido.HeaderText = "Recibido";
             colRecibido.MinimumWidth = 6;
@@ -370,7 +370,7 @@ namespace Vista
             //
             // colCostoRecibido
             //
-            colCostoRecibido.DataPropertyName = "CostoRecibido";
+            colCostoRecibido.DataPropertyName = "CostoARecibir";
             colCostoRecibido.FillWeight = 75F;
             colCostoRecibido.HeaderText = "Costo real";
             colCostoRecibido.MinimumWidth = 6;

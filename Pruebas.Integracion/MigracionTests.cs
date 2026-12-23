@@ -257,6 +257,83 @@ namespace Pruebas.Integracion
             }
         }
 
+        [Fact(DisplayName = "Entregas parciales: las órdenes recibidas se convierten sin cambiar unidades, montos ni stock, y se puede volver")]
+        public async Task OrdenesEntregasParciales_Conversion()
+        {
+            string anterior;
+            await using var db = await BaseVaciaAsync();
+            try
+            {
+                var migrador = db.GetService<IMigrator>();
+                anterior = db.Database.GetMigrations().Single(m => m.EndsWith("_OrdenesControles"));
+                await migrador.MigrateAsync(anterior);
+                await db.Database.ExecuteSqlRawAsync(@"
+                    INSERT INTO Generos (GEN_Nombre, GEN_Descripcion) VALUES (N'Novela', N'');
+                    DECLARE @genero int = SCOPE_IDENTITY();
+                    INSERT INTO Libros (LIB_Titulo, LIB_Autor, LIB_Descripcion, LIB_Editorial, LIB_Stock, LIB_AñoPublicacion, GEN_ID, LIB_PrecioVenta,
+                                        LIB_StockMinimo, LIB_PuntoReposicion, LIB_StockOptimo, LIB_PrecioCosto, LIB_Activo, LIB_Version)
+                    VALUES (N'Rayuela', N'', N'', N'', 18, 1963, @genero, 200, 2, 5, 10, 100, 1, 0);
+                    DECLARE @libro int = SCOPE_IDENTITY();
+                    INSERT INTO Personas (PER_Nombre, PER_Mail, PER_Telefono, PER_DNI) VALUES (N'x', N'', N'', 0);
+                    INSERT INTO Proveedores (PER_ID, PROV_Empresa, PROV_Activo, PROV_Version) VALUES (SCOPE_IDENTITY(), N'Sur', 1, 0);
+                    DECLARE @proveedor int = SCOPE_IDENTITY();
+                    SET IDENTITY_INSERT OrdenesReposicion ON;
+                    INSERT INTO OrdenesReposicion (OR_ID, OR_PROV_ID, OR_Fecha, OR_Estado, OR_FechaRecepcion, OR_UsuarioRecepcion) VALUES
+                        (1, @proveedor, '20261201', N'RECIBIDA', '20261205', N'ana'), (2, @proveedor, '20261202', N'RECIBIDA', '20261206', N'beto'),
+                        (3, @proveedor, '20261203', N'SOLICITADA', NULL, NULL), (4, @proveedor, '20261204', N'RECIBIDA', NULL, NULL);
+                    SET IDENTITY_INSERT OrdenesReposicion OFF;
+                    INSERT INTO DetallesOrdenReposicion (OR_ID, LIB_ID, DOR_CantidadPedida, DOR_CostoUnitario, DOR_CantidadRecibida, DOR_CostoRecibido) VALUES
+                        (1, @libro, 10, 100, 10, 110), (2, @libro, 10, 100, 8, NULL), (3, @libro, 10, 100, NULL, NULL), (4, @libro, 10, 100, 0, 100);");
+
+                await migrador.MigrateAsync();
+
+                var recepciones = await db.RecepcionesOrden.AsNoTracking().OrderBy(r => r.OR_ID)
+                    .Select(r => new { r.OR_ID, r.REC_Fecha, r.REC_Usuario, Linea = r.REC_Detalles.Select(d => new { d.DRE_Cantidad, d.DRE_Costo }).Single() }).ToListAsync();
+                Assert.Equal(new[]
+                {
+                    new { OR_ID = 1, REC_Fecha = new DateTime(2026, 12, 5), REC_Usuario = (string?)"ana", Linea = new { DRE_Cantidad = 10, DRE_Costo = 110m } },
+                    new { OR_ID = 2, REC_Fecha = new DateTime(2026, 12, 6), REC_Usuario = (string?)"beto", Linea = new { DRE_Cantidad = 8, DRE_Costo = 100m } },
+                }, recepciones);
+                const string faltante = "Cerrada con faltante (versión anterior)";
+                Assert.Equal(new[] { null, faltante, null, faltante },
+                    await db.OrdenesReposicion.AsNoTracking().OrderBy(o => o.OR_ID).Select(o => o.OR_MotivoCierre).ToListAsync());
+                Assert.Equal((18, 0), (await db.Libros.Select(l => l.LIB_Stock).SingleAsync(), await db.MovimientosStock.CountAsync()));
+
+                // La 3 recibe dos entregas a distinto costo; al volver atrás queda el total con el costo promedio.
+                await db.Database.ExecuteSqlRawAsync(@"
+                    DECLARE @item int = (SELECT DOR_ID FROM DetallesOrdenReposicion WHERE OR_ID = 3);
+                    UPDATE OrdenesReposicion SET OR_Estado = N'RECIBIDA_PARCIAL' WHERE OR_ID = 3;
+                    INSERT INTO RecepcionesOrden (OR_ID, REC_Fecha) VALUES (3, '20261210');
+                    INSERT INTO DetallesRecepcion (REC_ID, DOR_ID, DRE_Cantidad, DRE_Costo) VALUES (SCOPE_IDENTITY(), @item, 2, 100);
+                    INSERT INTO RecepcionesOrden (OR_ID, REC_Fecha) VALUES (3, '20261211');
+                    INSERT INTO DetallesRecepcion (REC_ID, DOR_ID, DRE_Cantidad, DRE_Costo) VALUES (SCOPE_IDENTITY(), @item, 2, 120);");
+                const string consultaAnterior = @"SELECT CONCAT(o.OR_ID, '|', o.OR_Estado, '|', d.DOR_CantidadRecibida, '|', d.DOR_CostoRecibido) AS Value
+                    FROM OrdenesReposicion o JOIN DetallesOrdenReposicion d ON d.OR_ID = o.OR_ID";
+                await migrador.MigrateAsync(anterior);
+
+                Assert.Equal(new[] { "1|RECIBIDA|10|110.00", "2|RECIBIDA|8|100.00", "3|SOLICITADA|4|110.00", "4|RECIBIDA||" },
+                    await db.Database.SqlQueryRaw<string>(consultaAnterior).OrderBy(v => v).ToListAsync());
+
+                // Volver a aplicarla recupera la entrega parcial.
+                await migrador.MigrateAsync();
+                Assert.Equal(new[] { "RECIBIDA", "RECIBIDA", "RECIBIDA_PARCIAL", "RECIBIDA" },
+                    await db.OrdenesReposicion.AsNoTracking().OrderBy(o => o.OR_ID).Select(o => o.OR_Estado).ToListAsync());
+                Assert.Equal(22, await db.DetallesRecepcion.SumAsync(d => d.DRE_Cantidad));
+
+                // Si lo copiado no coincide con lo original, no cambia nada.
+                await migrador.MigrateAsync(anterior);
+                await db.Database.ExecuteSqlRawAsync("UPDATE DetallesOrdenReposicion SET DOR_CantidadRecibida = -1 WHERE OR_ID = 4");
+                var error = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => migrador.MigrateAsync());
+                Assert.Contains("no coinciden", error.Message);
+                Assert.Equal(new[] { "1|RECIBIDA|10|110.00", "2|RECIBIDA|8|100.00", "3|SOLICITADA|4|110.00", "4|RECIBIDA|-1|" },
+                    await db.Database.SqlQueryRaw<string>(consultaAnterior).OrderBy(v => v).ToListAsync());
+            }
+            finally
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+
         [Fact(DisplayName = "La migración conserva los ajustes que cobraba cada medio de pago")]
         public async Task ConservaLosAjustesActuales()
         {

@@ -47,9 +47,9 @@ namespace Modelo.EstadosOrden
 
         #region Transiciones que comparten varios estados
 
-        protected static string? PasarARecibida(OrdenReposicion orden, DateTime ahora, string usuario)
+        protected static string? RegistrarEntrega(OrdenReposicion orden, DateTime ahora, string usuario, bool quedaPendiente)
         {
-            orden.OR_Estado = EstadoOrden.Recibida;
+            orden.OR_Estado = quedaPendiente ? EstadoOrden.RecibidaParcial : EstadoOrden.Recibida;
             orden.OR_FechaRecepcion = ahora;
             orden.OR_UsuarioRecepcion = usuario;
             return null;

@@ -283,7 +283,7 @@ namespace Vista
             try
             {
                 UseWaitCursor = true;
-                var productosTask = InventarioService.Instancia.ObtenerInventarioAsync(ConstruirFiltro(), token);
+                var productosTask = InventarioService.Instancia.ObtenerInventarioAsync(ConstruirFiltro(), ct: token);
                 var resumenTask = InventarioService.Instancia.ObtenerResumenAsync(token);
                 await Task.WhenAll(productosTask, resumenTask);
                 if (token.IsCancellationRequested) return;
@@ -515,7 +515,7 @@ namespace Vista
                 try
                 {
                     faltantes = (await InventarioService.Instancia.ObtenerInventarioAsync(
-                            new FiltroInventario { Estado = FiltroEstadoStock.RequierenReposicion }, ctsFormulario.Token))
+                            new FiltroInventario { Estado = FiltroEstadoStock.RequierenReposicion }, ct: ctsFormulario.Token))
                         .Where(p => p.CantidadSugerida > 0).ToList();
                 }
                 catch (Exception ex)

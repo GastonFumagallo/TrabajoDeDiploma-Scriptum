@@ -836,7 +836,7 @@ namespace Controladora
 
         private static async Task<ResultadoReporte> ComprasPorProveedorAsync(Libreria db, ParametrosReporte p, CancellationToken ct)
         {
-            // Dos agregaciones en SQL (cabeceras y detalles) que se combinan por proveedor.
+            // Tres agregaciones en SQL (órdenes, ítems y entregas) que se combinan por proveedor.
             var porOrden = await Ordenes(db, p)
                 .GroupBy(o => new { o.OR_PROV_ID, Nombre = o.OR_Proveedor.PROV_Empresa != "" ? o.OR_Proveedor.PROV_Empresa : o.OR_Proveedor.PER_Proveedor.PER_Nombre })
                 .Select(g => new ComprasProveedorDTO
@@ -858,10 +858,21 @@ namespace Controladora
                 {
                     ProveedorId = g.Key,
                     Pedidas = g.Sum(d => d.DOR_CantidadPedida),
-                    Recibidas = g.Sum(d => d.DOR_CantidadRecibida ?? 0),
                     PedidasDeRecibidas = g.Where(d => d.DOR_Orden.OR_Estado == EstadoOrden.Recibida).Sum(d => d.DOR_CantidadPedida),
                     Estimado = g.Sum(d => d.DOR_CantidadPedida * d.DOR_CostoUnitario),
-                    Recibido = g.Sum(d => (d.DOR_CantidadRecibida ?? 0) * (d.DOR_CostoRecibido ?? d.DOR_CostoUnitario)),
+                })
+                .ToDictionaryAsync(x => x.ProveedorId, ct);
+
+            // Lo recibido sale de cada entrega, a su costo.
+            var porEntrega = await db.DetallesRecepcion.AsNoTracking()
+                .Where(d => ordenesIds.Contains(d.DRE_Recepcion.OR_ID))
+                .GroupBy(d => d.DRE_Recepcion.REC_Orden.OR_PROV_ID)
+                .Select(g => new
+                {
+                    ProveedorId = g.Key,
+                    Unidades = g.Sum(d => d.DRE_Cantidad),
+                    UnidadesDeRecibidas = g.Where(d => d.DRE_Recepcion.REC_Orden.OR_Estado == EstadoOrden.Recibida).Sum(d => d.DRE_Cantidad),
+                    Monto = g.Sum(d => d.DRE_Cantidad * d.DRE_Costo),
                 })
                 .ToDictionaryAsync(x => x.ProveedorId, ct);
 
@@ -869,10 +880,12 @@ namespace Controladora
             {
                 if (!porDetalle.TryGetValue(f.ProveedorId, out var d)) continue;
                 f.UnidadesPedidas = d.Pedidas;
-                f.UnidadesRecibidas = d.Recibidas;
                 f.MontoEstimado = d.Estimado;
-                f.MontoRecibido = d.Recibido;
-                f.Cumplimiento = d.PedidasDeRecibidas == 0 ? 0 : (decimal)d.Recibidas / d.PedidasDeRecibidas;
+                if (!porEntrega.TryGetValue(f.ProveedorId, out var e)) continue;
+                f.UnidadesRecibidas = e.Unidades;
+                f.MontoRecibido = e.Monto;
+                // Sólo órdenes ya cerradas: a una recibida en parte todavía le puede llegar el resto.
+                f.Cumplimiento = d.PedidasDeRecibidas == 0 ? 0 : (decimal)e.UnidadesDeRecibidas / d.PedidasDeRecibidas;
             }
             var filas = porOrden.OrderByDescending(f => f.MontoRecibido).ThenByDescending(f => f.MontoEstimado).ToList();
 
@@ -940,9 +953,9 @@ namespace Controladora
                     EstadoCodigo = o.OR_Estado,
                     Items = o.OR_Detalles.Count(),
                     UnidadesPedidas = o.OR_Detalles.Sum(d => (int?)d.DOR_CantidadPedida) ?? 0,
-                    UnidadesRecibidas = o.OR_Detalles.Sum(d => d.DOR_CantidadRecibida) ?? 0,
+                    UnidadesRecibidas = o.OR_Recepciones.SelectMany(r => r.REC_Detalles).Sum(d => (int?)d.DRE_Cantidad) ?? 0,
                     MontoEstimado = o.OR_Detalles.Sum(d => (decimal?)(d.DOR_CantidadPedida * d.DOR_CostoUnitario)) ?? 0m,
-                    MontoRecibido = o.OR_Detalles.Sum(d => (decimal?)((d.DOR_CantidadRecibida ?? 0) * (d.DOR_CostoRecibido ?? d.DOR_CostoUnitario))) ?? 0m,
+                    MontoRecibido = o.OR_Recepciones.SelectMany(r => r.REC_Detalles).Sum(d => (decimal?)(d.DRE_Cantidad * d.DRE_Costo)) ?? 0m,
                     FechaRecepcion = o.OR_FechaRecepcion,
                 })
                 .ToListAsync(ct);

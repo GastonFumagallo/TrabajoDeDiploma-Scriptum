@@ -15,6 +15,7 @@ namespace Pruebas
         [Theory(DisplayName = "Cada estado acepta sólo sus operaciones, y lo que anuncia coincide con lo que hace")]
         [InlineData(EstadoOrden.Pendiente, true, true, true, true, false)]
         [InlineData(EstadoOrden.Solicitada, false, false, true, true, false)]
+        [InlineData(EstadoOrden.RecibidaParcial, false, false, true, false, true)]
         [InlineData(EstadoOrden.Recibida, false, false, false, false, false)]
         [InlineData(EstadoOrden.Cancelada, false, false, false, false, false)]
         public void TablaDeTransiciones(string estado, bool editar, bool emitir, bool recibir, bool cancelar, bool cerrar)
@@ -51,12 +52,41 @@ namespace Pruebas
         [Theory(DisplayName = "Recibir todo cierra la orden con fecha y usuario")]
         [InlineData(EstadoOrden.Pendiente)]
         [InlineData(EstadoOrden.Solicitada)]
+        [InlineData(EstadoOrden.RecibidaParcial)]
         public void RecibirTodo(string estado)
         {
             var o = Orden(estado);
             Assert.Null(o.Recibir(Hoy, "ana", quedaPendiente: false));
             Assert.Equal((EstadoOrden.Recibida, (DateTime?)Hoy, "ana"), (o.OR_Estado, o.OR_FechaRecepcion, o.OR_UsuarioRecepcion));
         }
+
+        [Theory(DisplayName = "Si falta algo, la orden queda abierta")]
+        [InlineData(EstadoOrden.Pendiente)]
+        [InlineData(EstadoOrden.Solicitada)]
+        [InlineData(EstadoOrden.RecibidaParcial)]
+        public void RecibirUnaParte(string estado)
+        {
+            var o = Orden(estado);
+            Assert.Null(o.Recibir(Hoy, "ana", quedaPendiente: true));
+            Assert.Equal((EstadoOrden.RecibidaParcial, (DateTime?)Hoy, "ana"), (o.OR_Estado, o.OR_FechaRecepcion, o.OR_UsuarioRecepcion));
+        }
+
+        [Fact(DisplayName = "Cerrar con faltante termina la orden y guarda el motivo, que es obligatorio")]
+        public void CerrarConFaltante()
+        {
+            var o = Orden(EstadoOrden.RecibidaParcial);
+            Assert.NotNull(o.CerrarConFaltante(Hoy, "ana", "abc"));
+            Assert.Equal(EstadoOrden.RecibidaParcial, o.OR_Estado);
+            Assert.Null(o.CerrarConFaltante(Hoy, "ana", " Agotado "));
+            Assert.Equal((EstadoOrden.Recibida, "Agotado", "ana"), (o.OR_Estado, o.OR_MotivoCierre, o.OR_UsuarioRecepcion));
+        }
+
+        [Theory(DisplayName = "Pendiente = pedido - recibido, nunca negativo")]
+        [InlineData(10, 6, 4)]
+        [InlineData(5, 5, 0)]
+        [InlineData(5, 7, 0)]
+        public void Pendiente(int pedida, int recibida, int esperado) =>
+            Assert.Equal(esperado, DetalleOrdenReposicion.Pendiente(pedida, recibida));
 
         [Fact(DisplayName = "Cancelar guarda fecha, usuario y motivo recortado a 250")]
         public void CancelarGuardaElMotivo()
@@ -92,6 +122,6 @@ namespace Pruebas
 
         [Fact(DisplayName = "Estados activos")]
         public void Activos() =>
-            Assert.Equal(new[] { EstadoOrden.Pendiente, EstadoOrden.Solicitada }, EstadoOrden.Activos);
+            Assert.Equal(new[] { EstadoOrden.Pendiente, EstadoOrden.Solicitada, EstadoOrden.RecibidaParcial }, EstadoOrden.Activos);
     }
 }
