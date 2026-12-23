@@ -49,7 +49,7 @@ namespace Vista
             bool primera = orden.FechaPrometida == null;
             using var dlg = Ventana($"{(primera ? "Cargar" : "Cambiar")} fecha de {orden.Numero}", primera ? 160 : 296);
             // La primera puede ser pasada: así una orden vieja figura con el atraso que ya tiene.
-            var minima = primera ? orden.Fecha.Date : DateTime.Today;
+            var minima = primera ? orden.FechaPedido.Date : DateTime.Today;
             var fecha = Fecha(minima, orden.FechaPrometida is DateTime actual && actual > DateTime.Today ? actual : DateTime.Today, 44);
             var aceptar = Boton("Aceptar", DialogResult.OK, 110);
             dlg.Controls.Add(Texto(primera ? "¿Para cuándo prometió la entrega el proveedor?"

@@ -141,7 +141,9 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | E10 | 12 | Error técnico. | *"No se pudo registrar la recepción. No se modificó el stock."* |
 | E11 | A8 | De algún libro ya no hay stock suficiente. | Informa cada libro, lo que hay y lo que hace falta. No se anula nada. |
 | E12 | A8 | Otro puesto ya la anuló. | Se rechaza por versión (E6). El stock se descuenta una sola vez. |
-| E13 | 5, A10 | La fecha ya pasó. | *"La fecha prometida no puede ser anterior a hoy."* No se emite ni se cambia. |
+| E13 | 5, A10 | Al emitir o reprogramar, la fecha ya pasó. | *"La fecha prometida no puede ser anterior a hoy."* No se emite ni se cambia. |
+| E14 | A10 | Al cargar la primera fecha, es anterior al pedido. | *"La fecha prometida no puede ser anterior al pedido."* No se guarda. |
+| E15 | 6 | El correo no sale y otro puesto cambió la orden mientras se enviaba. | Lo avisa. La orden no vuelve a borrador y se cargan los datos actuales. |
 
 ---
 
@@ -165,7 +167,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | RN-14 | Al emitir se propone *hoy + plazo de entrega del proveedor*, en días corridos (de 1 a 365). Si no tiene plazo cargado, no se propone ninguna. |
 | RN-15 | Una orden está atrasada si espera mercadería y su fecha prometida ya pasó. El mismo día todavía no lo está. Es un cálculo, no un estado. |
 | RN-16 | Cambiar una fecha exige un motivo de 5 caracteres o más. Se conservan la primera fecha y el último motivo. |
-| RN-17 | *A tiempo* (reporte de compras por proveedor) = órdenes completas hasta la **primera** fecha prometida ÷ órdenes recibidas que tenían fecha. La cerrada con faltante cuenta como incumplida. Sin órdenes con fecha se muestra "—". |
+| RN-17 | *A tiempo* (reporte de compras por proveedor) = órdenes completas hasta la **primera** fecha prometida ÷ órdenes recibidas que tenían fecha. La cerrada con faltante cuenta como incumplida. Se mide con la fecha en que se **registró** la última entrega: si se anula y se carga otro día, vale ese día. Sin órdenes con fecha se muestra "—". |
 
 ---
 

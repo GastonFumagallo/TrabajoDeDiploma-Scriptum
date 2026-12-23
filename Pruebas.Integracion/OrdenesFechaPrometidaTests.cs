@@ -73,6 +73,28 @@ namespace Pruebas.Integracion
             Assert.False((await Servicio.EmitirAsync(orden, (await LeerAsync(orden)).Version, enviarEmail: true, Hoy.AddDays(7))).Exito);
             var fila = await FilaAsync(orden);
             Assert.Equal((EstadoOrden.Pendiente, null, null), (fila.OR_Estado, fila.OR_FechaPrometida, fila.OR_FechaPrometidaOriginal));
+
+            // Se marca igual como solicitada, con la misma fecha: es lo que hace la pantalla.
+            Assert.True((await Servicio.EmitirAsync(orden, (await LeerAsync(orden)).Version, enviarEmail: false, Hoy.AddDays(7))).Exito);
+            fila = await FilaAsync(orden);
+            Assert.Equal((EstadoOrden.Solicitada, Hoy.AddDays(7), Hoy.AddDays(7)), (fila.OR_Estado, fila.OR_FechaPrometida, fila.OR_FechaPrometidaOriginal));
+        }
+
+        [Fact(DisplayName = "Si el correo falla y mientras tanto otro cambió la fecha, avisa que la orden no volvió a borrador")]
+        public async Task FallaElCorreo_ConLaFechaCambiada()
+        {
+            int orden = await CrearOrdenAsync();
+            Servicio.EnviarCorreo = async (_, _) =>
+            {
+                Assert.True((await CambiarAsync(orden, Hoy.AddDays(9), "Sin transporte")).Exito);
+                return "Sin conexión";
+            };
+            var r = await Servicio.EmitirAsync(orden, (await LeerAsync(orden)).Version, enviarEmail: true, Hoy.AddDays(7));
+            Assert.False(r.Exito);
+            Assert.Contains("Sin conexión", r.Mensaje);
+            Assert.Contains("otro usuario cambió la orden", r.Mensaje);
+            var fila = await FilaAsync(orden);
+            Assert.Equal((EstadoOrden.Solicitada, Hoy.AddDays(9)), (fila.OR_Estado, fila.OR_FechaPrometida));
         }
 
         [Fact(DisplayName = "Reprogramar una atrasada: deja de estarlo y conserva la fecha original, el motivo y el usuario")]
@@ -93,6 +115,9 @@ namespace Pruebas.Integracion
             int orden = await EmitidaAsync(null);
             await using (var db = new Libreria())
                 await db.OrdenesReposicion.ExecuteUpdateAsync(s => s.SetProperty(o => o.OR_FechaSolicitud, Hoy.AddDays(-10)));
+            // El calendario arranca en el día del pedido, que es lo que acepta el servicio.
+            Assert.Equal(Hoy.AddDays(-10), (await LeerAsync(orden)).FechaPedido.Date);
+            Assert.Equal("La fecha prometida no puede ser anterior al pedido.", (await CambiarAsync(orden, Hoy.AddDays(-11), null)).Mensaje);
             Assert.True((await CambiarAsync(orden, Hoy.AddDays(-2), null)).Exito);
             Assert.Equal(2, Assert.Single(await AtrasadasAsync()).DiasAtraso);
         }

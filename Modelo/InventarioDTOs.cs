@@ -238,6 +238,8 @@ namespace Modelo
         public decimal MontoRecibido { get; set; }
         /// <summary>null si se pidió por otro medio (o todavía no se pidió).</summary>
         public DateTime? FechaEnvioCorreo { get; set; }
+        /// <summary>Cuándo se emitió; si todavía no se emitió, cuándo se creó.</summary>
+        public DateTime FechaPedido { get; set; }
         public DateTime? FechaPrometida { get; set; }
         /// <summary>La primera que prometió; difiere de <see cref="FechaPrometida"/> si se reprogramó.</summary>
         public DateTime? FechaPrometidaOriginal { get; set; }

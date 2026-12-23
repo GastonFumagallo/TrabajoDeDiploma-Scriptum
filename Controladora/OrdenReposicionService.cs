@@ -106,6 +106,7 @@ namespace Controladora
                     MontoRecibido = o.OR_Recepciones.Where(r => !r.REC_Anulada).SelectMany(r => r.REC_Detalles).Sum(d => (decimal?)(d.DRE_Cantidad * d.DRE_Costo)) ?? 0m,
                     FechaEnvioCorreo = o.OR_FechaEnvioCorreo,
                     TieneRecepciones = o.OR_Recepciones.Any(),
+                    FechaPedido = o.OR_FechaSolicitud ?? o.OR_Fecha,
                     FechaPrometida = o.OR_FechaPrometida,
                     FechaPrometidaOriginal = o.OR_FechaPrometidaOriginal,
                     MotivoCambioFecha = o.OR_MotivoCambioFecha,
@@ -406,8 +407,10 @@ namespace Controladora
             }
             if (error != null)
             {
-                bool revertida = await IntentarAsync(() => RevertirEmisionAsync(ordenId, version + 1));
-                return ResultadoOperacion.Error(revertida ? error :
+                bool revertida = false;
+                bool respondio = await IntentarAsync(async () => revertida = await RevertirEmisionAsync(ordenId, version + 1));
+                return ResultadoOperacion.Error(revertida ? error : respondio ?
+                    $"{error}\n\nEl correo no salió y otro usuario cambió la orden mientras se enviaba, así que no volvió a borrador. Revise cómo quedó." :
                     $"{error}\n\nEl correo no salió, pero la orden quedó como solicitada: no se pudo volver a borrador.");
             }
 
@@ -465,15 +468,16 @@ namespace Controladora
             };
         }
 
-        /// <summary>Vuelve a borrador una emisión cuyo correo no salió, sólo si nadie cambió la orden mientras tanto.</summary>
-        private static async Task RevertirEmisionAsync(int ordenId, int version)
+        /// <summary>Vuelve a borrador una emisión cuyo correo no salió, sólo si nadie cambió la orden mientras tanto. Devuelve si volvió.</summary>
+        private static async Task<bool> RevertirEmisionAsync(int ordenId, int version)
         {
             await using var db = new Libreria();
             await using var tx = await db.Database.BeginTransactionAsync();
             var (orden, _) = await BloquearAsync(db, ordenId, version, CancellationToken.None);
-            if (orden == null || orden.RevertirEmision() != null) return;
+            if (orden == null || orden.RevertirEmision() != null) return false;
             await db.SaveChangesAsync();
             await tx.CommitAsync();
+            return true;
         }
 
         /// <summary>
