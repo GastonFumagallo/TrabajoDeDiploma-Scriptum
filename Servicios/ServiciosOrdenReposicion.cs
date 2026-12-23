@@ -96,7 +96,7 @@ namespace Servicios
             string encabezado = reclamo ? "Reclamo de entrega" : "Solicitud de reposición";
             string introduccion = reclamo
                 ? $"Todavía no recibimos los siguientes libros. La entrega estaba prometida para el {s.FechaPrometida:dd/MM/yyyy}: lleva {s.DiasAtraso} {(s.DiasAtraso == 1 ? "día" : "días")} de atraso."
-                : conRecibido ? "Les reenviamos el pedido. Ya recibimos una parte: sólo esperamos lo que figura como «Falta»."
+                : conRecibido ? $"Les {(s.EsReenvio ? "reenviamos" : "enviamos")} el pedido. Ya recibimos una parte: sólo esperamos lo que figura como «Falta»."
                 : s.EsReenvio ? "Les reenviamos el pedido de los siguientes libros:"
                 : "Necesitamos reponer stock de los siguientes libros:";
             string fecha = !reclamo && s.FechaPrometida is DateTime prometida ? $"<p><b>Entrega prometida:</b> {prometida:dd/MM/yyyy}</p>" : string.Empty;

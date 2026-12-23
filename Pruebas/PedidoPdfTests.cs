@@ -10,9 +10,9 @@ namespace Pruebas
     public class PedidoPdfTests
     {
         private static DatosPedidoPdf Datos(string estado = EstadoOrden.Solicitada, DateTime? prometida = null,
-            string? observaciones = null, params (string, string?, int)[] items) => new("OC-000123", new DateTime(2026, 12, 13), estado,
+            string? observaciones = null, params (string, string?, int, int)[] items) => new("OC-000123", new DateTime(2026, 12, 13), estado,
                 "Distribuidora Sur", "30712345612", observaciones, prometida,
-                items.Length > 0 ? items : [("Rayuela", "9789500401234", 10), ("Dvořák, una biografía", null, 4)]);
+                items.Length > 0 ? items : [("Rayuela", "9789500401234", 10, 0), ("Dvořák, una biografía", null, 4, 0)]);
 
         private static List<string> Paginas(DatosPedidoPdf datos)
         {
@@ -41,6 +41,16 @@ namespace Pruebas
             Assert.DoesNotContain("Observaciones", t);
         }
 
+        [Fact(DisplayName = "Si ya llegó una parte dice lo recibido y lo que falta, para que no manden todo de nuevo")]
+        public void RecibidaEnParte()
+        {
+            string t = Texto(Datos(EstadoOrden.RecibidaParcial, items: [("Rayuela", "9789500401234", 10, 6), ("Ficciones", null, 4, 5)]));
+            foreach (string esperado in new[] { "Recibido", "Falta", "Rayuela 9789500401234 10 6 4", "Ficciones — 4 5 0", "Falta entregar: 4 unidades" })
+                Assert.Contains(esperado, t);
+            Assert.DoesNotContain("Total:", t);
+            Assert.DoesNotContain("Falta", Texto(Datos()));
+        }
+
         [Theory(DisplayName = "Un borrador y una cancelada lo dicen; un pedido en curso no lleva marca")]
         [InlineData(EstadoOrden.Pendiente, "BORRADOR")]
         [InlineData(EstadoOrden.Cancelada, "CANCELADA")]
@@ -57,7 +67,7 @@ namespace Pruebas
         [Fact(DisplayName = "Con muchos libros usa varias páginas, repite el encabezado y no pierde ninguno")]
         public void VariasPaginas()
         {
-            var paginas = Paginas(Datos(EstadoOrden.Pendiente, items: Enumerable.Range(1, 200).Select(i => ($"Libro-{i:D3}", (string?)null, 1)).ToArray()));
+            var paginas = Paginas(Datos(EstadoOrden.Pendiente, items: Enumerable.Range(1, 200).Select(i => ($"Libro-{i:D3}", (string?)null, 1, 0)).ToArray()));
             Assert.True(paginas.Count > 1);
             Assert.All(paginas, p => { Assert.Contains("ISBN", p); Assert.Contains("BORRADOR", p); });
             string todo = string.Join("\n", paginas);

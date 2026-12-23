@@ -11,7 +11,7 @@ namespace Controladora
 {
     /// <summary>Lo que va en el pedido impreso. No incluye costos: son datos internos, no los que factura el proveedor.</summary>
     public sealed record DatosPedidoPdf(string Numero, DateTime Fecha, string Estado, string Proveedor, string? Cuit, string? Observaciones,
-        DateTime? FechaPrometida, IReadOnlyList<(string Titulo, string? Codigo, int Cantidad)> Items);
+        DateTime? FechaPrometida, IReadOnlyList<(string Titulo, string? Codigo, int Cantidad, int Recibido)> Items);
 
     /// <summary>Pedido al proveedor en PDF, para imprimir, guardar o adjuntar al correo.</summary>
     public static class PedidoPdf
@@ -40,20 +40,26 @@ namespace Controladora
             if (datos.FechaPrometida is DateTime prometida)
                 doc.Add(new Paragraph($"Entrega prometida: {prometida:dd/MM/yyyy}", new Font(negrita, 10)));
 
-            var tabla = new PdfPTable(3) { WidthPercentage = 100, HeaderRows = 1, SpacingBefore = 14, SpacingAfter = 8 };
-            tabla.SetWidths(new[] { 62f, 23f, 15f });
-            foreach (var (titulo, alineacion) in new[] { ("Libro", Element.ALIGN_LEFT), ("ISBN", Element.ALIGN_LEFT), ("Cantidad", Element.ALIGN_RIGHT) })
-                tabla.AddCell(new PdfPCell(new Phrase(titulo, encabezado)) { BackgroundColor = Azul, Padding = 6, HorizontalAlignment = alineacion });
-            foreach (var (titulo, codigo, cantidad) in datos.Items)
+            // Si ya llegó una parte hay que decirlo: con las cantidades del pedido solas, el proveedor mandaría todo de nuevo.
+            bool parcial = datos.Estado == EstadoOrden.RecibidaParcial;
+            var tabla = new PdfPTable(parcial ? 5 : 3) { WidthPercentage = 100, HeaderRows = 1, SpacingBefore = 14, SpacingAfter = 8 };
+            tabla.SetWidths(parcial ? [43f, 21f, 12f, 12f, 12f] : new[] { 62f, 23f, 15f });
+            foreach (string titulo in parcial ? ["Libro", "ISBN", "Cantidad", "Recibido", "Falta"] : new[] { "Libro", "ISBN", "Cantidad" })
+                tabla.AddCell(new PdfPCell(new Phrase(titulo, encabezado))
+                {
+                    BackgroundColor = Azul, Padding = 6, HorizontalAlignment = titulo is "Libro" or "ISBN" ? Element.ALIGN_LEFT : Element.ALIGN_RIGHT,
+                });
+            foreach (var (titulo, codigo, cantidad, recibido) in datos.Items)
             {
                 tabla.AddCell(new PdfPCell(new Phrase(titulo, texto)) { Padding = 5 });
                 tabla.AddCell(new PdfPCell(new Phrase(codigo ?? "—", texto)) { Padding = 5 });
-                tabla.AddCell(new PdfPCell(new Phrase(cantidad.ToString(), texto)) { Padding = 5, HorizontalAlignment = Element.ALIGN_RIGHT });
+                foreach (int numero in parcial ? [cantidad, recibido, DetalleOrdenReposicion.Pendiente(cantidad, recibido)] : new[] { cantidad })
+                    tabla.AddCell(new PdfPCell(new Phrase(numero.ToString(), texto)) { Padding = 5, HorizontalAlignment = Element.ALIGN_RIGHT });
             }
             doc.Add(tabla);
 
-            int total = datos.Items.Sum(i => i.Cantidad);
-            doc.Add(new Paragraph($"Total: {total} {(total == 1 ? "unidad" : "unidades")}", new Font(negrita, 11)) { Alignment = Element.ALIGN_RIGHT });
+            int total = datos.Items.Sum(i => parcial ? DetalleOrdenReposicion.Pendiente(i.Cantidad, i.Recibido) : i.Cantidad);
+            doc.Add(new Paragraph($"{(parcial ? "Falta entregar" : "Total")}: {total} {(total == 1 ? "unidad" : "unidades")}", new Font(negrita, 11)) { Alignment = Element.ALIGN_RIGHT });
             if (!string.IsNullOrWhiteSpace(datos.Observaciones))
             {
                 doc.Add(new Paragraph("Observaciones", new Font(negrita, 10)) { SpacingBefore = 12 });

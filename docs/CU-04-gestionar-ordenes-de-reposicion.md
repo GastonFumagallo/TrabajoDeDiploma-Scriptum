@@ -189,8 +189,8 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | RN-15 | Una orden está atrasada si espera mercadería y su fecha prometida ya pasó. El mismo día todavía no lo está. Es un cálculo, no un estado. |
 | RN-16 | Cambiar una fecha exige un motivo de 5 caracteres o más. Se conservan la primera fecha y el último motivo. |
 | RN-17 | *A tiempo* (reporte de compras por proveedor) = órdenes completas hasta la **primera** fecha prometida ÷ órdenes recibidas que tenían fecha. La cerrada con faltante cuenta como incumplida. Se mide con la fecha en que se **registró** la última entrega: si se anula y se carga otro día, vale ese día. Sin órdenes con fecha se muestra "—". |
-| RN-18 | El pedido por correo lista lo pedido y la fecha prometida. Si ya llegó una parte, agrega lo recibido y lo que falta, para que el proveedor no mande todo de nuevo. |
-| RN-19 | El reclamo lista sólo lo que falta, con la fecha prometida y los días de atraso. Va sin PDF, porque éste tiene las cantidades originales. |
+| RN-18 | El pedido, en el correo y en el PDF, lista lo pedido y la fecha prometida. Si ya llegó una parte, agrega lo recibido y lo que falta, para que el proveedor no mande todo de nuevo. |
+| RN-19 | El reclamo lista sólo lo que falta, con la fecha prometida y los días de atraso. Va sin PDF, porque éste lista el pedido completo. |
 | RN-20 | Ni el PDF ni los correos muestran costos. |
 | RN-21 | El PDF de un borrador dice "BORRADOR" y el de una cancelada, "CANCELADA". |
 | RN-22 | Reenviar y reclamar son siempre manuales. No cambian el estado ni la versión de la orden. |

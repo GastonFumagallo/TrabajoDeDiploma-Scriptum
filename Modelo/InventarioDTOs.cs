@@ -218,7 +218,7 @@ namespace Modelo
         public decimal? CostoARecibir { get; set; }
     }
 
-    /// <summary>Orden completa (cabecera + ítems) para abrirla en el formulario.</summary>
+    /// <summary>Un correo que salió hacia el proveedor.</summary>
     public sealed class EnvioOrdenDTO
     {
         public DateTime Fecha { get; set; }
@@ -229,6 +229,7 @@ namespace Modelo
         public string? Nota { get; set; }
     }
 
+    /// <summary>Orden completa (cabecera + ítems) para abrirla en el formulario.</summary>
     public sealed class OrdenReposicionDetalleDTO
     {
         public int OrdenId { get; set; }
@@ -248,6 +249,8 @@ namespace Modelo
         public decimal MontoRecibido { get; set; }
         /// <summary>null si nunca se le mandó un correo por esta orden.</summary>
         public EnvioOrdenDTO? UltimoEnvio { get; set; }
+        /// <summary>El pedido ya salió por correo (un reclamo no cuenta).</summary>
+        public bool PedidoEnviado { get; set; }
         /// <summary>Cuándo se emitió; si todavía no se emitió, cuándo se creó.</summary>
         public DateTime FechaPedido { get; set; }
         public DateTime? FechaPrometida { get; set; }

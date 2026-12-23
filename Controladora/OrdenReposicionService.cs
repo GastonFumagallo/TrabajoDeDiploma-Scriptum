@@ -109,6 +109,7 @@ namespace Controladora
                     {
                         Fecha = e.ENV_Fecha, Tipo = e.ENV_Tipo, Usuario = e.ENV_Usuario, Email = e.ENV_Email, Nota = e.ENV_Nota,
                     }).FirstOrDefault(),
+                    PedidoEnviado = o.OR_Envios.Any(e => e.ENV_Tipo == TipoEnvioOrden.Pedido),
                     TieneRecepciones = o.OR_Recepciones.Any(),
                     FechaPedido = o.OR_FechaSolicitud ?? o.OR_Fecha,
                     FechaPrometida = o.OR_FechaPrometida,
@@ -213,8 +214,7 @@ namespace Controladora
         }
 
         private static (string NombreArchivo, byte[] Contenido) ArmarPdf(PedidoGuardado p) =>
-            ($"{p.Numero}.pdf", PedidoPdf.Crear(new DatosPedidoPdf(p.Numero, p.Fecha, p.Estado, p.Proveedor, p.Cuit, p.Observaciones, p.FechaPrometida,
-                p.Items.Select(i => (i.Titulo, i.Codigo, i.Cantidad)).ToList())));
+            ($"{p.Numero}.pdf", PedidoPdf.Crear(new DatosPedidoPdf(p.Numero, p.Fecha, p.Estado, p.Proveedor, p.Cuit, p.Observaciones, p.FechaPrometida, p.Items)));
 
         public async Task<List<ProveedorContactoDTO>> ObtenerProveedoresAsync(bool incluirInactivos, CancellationToken ct = default)
         {
@@ -547,7 +547,7 @@ namespace Controladora
         internal Func<SolicitudReposicionEmail, CancellationToken, Task<string?>> EnviarCorreo { get; set; } =
             ServiciosOrdenReposicion.EnviarSolicitudReposicionAsync;
 
-        /// <summary>El pedido va con el PDF. El reclamo lleva sólo lo que falta y sin PDF, que tiene las cantidades originales.</summary>
+        /// <summary>El pedido va con el PDF. El reclamo lleva sólo lo que falta y sin PDF, que lista el pedido completo.</summary>
         private static SolicitudReposicionEmail ArmarCorreo(PedidoGuardado p, string tipo, string? nota)
         {
             bool reclamo = tipo == TipoEnvioOrden.Reclamo;

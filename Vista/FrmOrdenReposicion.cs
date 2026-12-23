@@ -331,7 +331,7 @@ namespace Vista
             btnPdf.Visible = !modoRecepcion && (OrdenId != null || editable);
             btnCorreo.Visible = !modoRecepcion && PuedeGenerar && EstadoOrden.EnEspera.Contains(estado);
             btnEnvios.Visible = !modoRecepcion && guardada?.UltimoEnvio != null;
-            miReenviar.Text = guardada?.UltimoEnvio == null ? "Enviar el pedido" : "Reenviar el pedido";
+            miReenviar.Text = guardada?.PedidoEnviado == true ? "Reenviar el pedido" : "Enviar el pedido";
             miReclamar.Enabled = guardada?.DiasAtraso > 0;
             miReclamar.Text = miReclamar.Enabled ? "Reclamar lo pendiente" : "Reclamar lo pendiente (no está atrasada)";
 

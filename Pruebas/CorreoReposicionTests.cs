@@ -32,6 +32,13 @@ namespace Pruebas
                 Assert.Contains(esperado, conParte);
         }
 
+        [Fact(DisplayName = "Sólo dice que reenvía si ya se había mandado, aunque haya llegado una parte")]
+        public void DiceReenviarSoloSiCorresponde()
+        {
+            Assert.DoesNotContain("reenviamos", ServiciosOrdenReposicion.ArmarCuerpo(Correo(recibido: 6)));
+            Assert.Contains("reenviamos", ServiciosOrdenReposicion.ArmarCuerpo(Correo(reenvio: true, recibido: 6)));
+        }
+
         [Fact(DisplayName = "El reclamo muestra sólo lo que falta, la fecha prometida y el atraso")]
         public void Reclamo()
         {

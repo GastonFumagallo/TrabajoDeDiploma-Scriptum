@@ -112,7 +112,8 @@ que se puede hacer con la orden. Se calcula comparando la fecha prometida con la
 La actual dice cuándo reclamar. La original mide al proveedor: si se midiera con la actual, alcanzaría con reprogramar para cumplir siempre.
 
 **13. ¿Por qué el reclamo no lleva el PDF?**
-Porque el PDF es el pedido, con las cantidades originales. Si llegaron 6 de 10, podría hacer que manden 10 de nuevo.
+Porque el PDF es el pedido completo y el reclamo pide una sola cosa: lo que falta. Al reenviar un pedido recibido en parte sí va, y muestra
+lo recibido y lo que falta para que no manden todo de nuevo.
 
 **14. ¿Por qué un historial y no la fecha del último correo?**
 Porque la fecha se pisaba: después de reclamar ya no se sabía cuándo se pidió ni cuántas veces se insistió.

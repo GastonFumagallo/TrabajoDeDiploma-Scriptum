@@ -115,6 +115,18 @@ namespace Pruebas.Integracion
             Assert.Equal(Reclamo, Assert.Single(await Servicio.ObtenerEnviosAsync(orden)).Tipo);
         }
 
+        [Fact(DisplayName = "Reenviar una orden recibida en parte: el PDF adjunto también dice lo que falta")]
+        public async Task ReenviarRecibidaEnParte()
+        {
+            int orden = await SolicitadaAsync(atraso: 1);
+            Assert.True((await RecibirAsync(orden, 6)).Exito);
+            Assert.True((await EnviarAsync(orden, Reclamo)).Exito);
+            Assert.False((await LeerAsync(orden)).PedidoEnviado);   // un reclamo no es el pedido
+            Assert.True((await EnviarAsync(orden, Pedido)).Exito);
+            Assert.True((await LeerAsync(orden)).PedidoEnviado);
+            Assert.Contains("Falta entregar: 4 unidades", TextoPdf(enviados[1].Adjunto!.Value.Contenido));
+        }
+
         [Fact(DisplayName = "Lo de una recepción anulada vuelve a faltar")]
         public async Task ReclamarConRecepcionAnulada()
         {

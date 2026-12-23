@@ -17,8 +17,8 @@ del sistema y no le queda constancia.
 2. **Reenviar** se puede en *Solicitada* y *Recibida parcialmente*. **Reclamar**, sólo si además la orden está atrasada.
 3. Los dos exigen `GenerarOrdenReposicion`, un proveedor con email y la versión actual de la orden.
 4. **Pedido:** lista los libros con lo pedido, la fecha prometida si la hay y las observaciones, y adjunta el PDF. Si ya llegó una parte,
-   suma las columnas "Recibido" y "Falta", para que el proveedor no mande todo de nuevo. El reenvío lo dice en el asunto.
-5. **Reclamo:** lista sólo lo que falta, con la fecha prometida y los días de atraso. No adjunta el PDF, que tiene las cantidades originales.
+   el correo y el PDF suman las columnas "Recibido" y "Falta", para que el proveedor no mande todo de nuevo. El reenvío lo dice en el asunto.
+5. **Reclamo:** lista sólo lo que falta, con la fecha prometida y los días de atraso. No adjunta el PDF, que lista el pedido completo.
 6. Se puede agregar una **nota** de hasta 500 caracteres, que va en el correo y queda en el historial.
 7. Ni el PDF ni el correo muestran costos.
 8. Sólo se guardan los envíos que salieron. Reenviar o reclamar no cambia el estado ni la versión de la orden. Si falla, se informa el motivo.

@@ -172,7 +172,7 @@ namespace Vista
             lblContacto.AutoEllipsis = true;
             lblContacto.Location = new Point(560, 72);
             lblContacto.Name = "lblContacto";
-            lblContacto.Size = new Size(628, 34);
+            lblContacto.Size = new Size(628, 40);
             lblContacto.TabIndex = 6;
             lblContacto.Tag = "BLANCO";
             //
@@ -193,9 +193,9 @@ namespace Vista
             panelEnvios.Controls.Add(btnCorreo);
             panelEnvios.Controls.Add(btnPdf);
             panelEnvios.FlowDirection = FlowDirection.RightToLeft;
-            panelEnvios.Location = new Point(780, 107);
+            panelEnvios.Location = new Point(780, 112);
             panelEnvios.Name = "panelEnvios";
-            panelEnvios.Size = new Size(412, 34);
+            panelEnvios.Size = new Size(412, 29);
             panelEnvios.TabIndex = 8;
             panelEnvios.WrapContents = false;
             //
@@ -203,7 +203,7 @@ namespace Vista
             //
             btnEnvios.Margin = new Padding(4, 0, 4, 0);
             btnEnvios.Name = "btnEnvios";
-            btnEnvios.Size = new Size(110, 32);
+            btnEnvios.Size = new Size(110, 28);
             btnEnvios.TabIndex = 2;
             btnEnvios.Text = "Ver envíos";
             //
@@ -211,7 +211,7 @@ namespace Vista
             //
             btnCorreo.Margin = new Padding(4, 0, 4, 0);
             btnCorreo.Name = "btnCorreo";
-            btnCorreo.Size = new Size(140, 32);
+            btnCorreo.Size = new Size(140, 28);
             btnCorreo.TabIndex = 1;
             btnCorreo.Text = "Enviar correo ▾";
             //
@@ -219,7 +219,7 @@ namespace Vista
             //
             btnPdf.Margin = new Padding(4, 0, 4, 0);
             btnPdf.Name = "btnPdf";
-            btnPdf.Size = new Size(120, 32);
+            btnPdf.Size = new Size(120, 28);
             btnPdf.TabIndex = 0;
             btnPdf.Tag = "Neutro";
             btnPdf.Text = "Guardar PDF";
