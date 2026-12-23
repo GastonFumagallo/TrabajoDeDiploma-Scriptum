@@ -230,18 +230,18 @@ BEGIN TRY
        --------------------------------------------------------------------------------------- */
     SET IDENTITY_INSERT Proveedores ON;
     INSERT INTO Proveedores (PROV_ID, PER_ID, PROV_Empresa, PROV_CUIT, PROV_CondicionFiscal, PROV_Direccion,
-                             PROV_Observaciones, PROV_Activo, PROV_Version)
-    SELECT v.id, p.PER_ID, v.emp, v.cuit, v.cf, v.dir, v.obs, 1, 0
+                             PROV_Observaciones, PROV_Activo, PROV_Version, PROV_PlazoEntregaDias)
+    SELECT v.id, p.PER_ID, v.emp, v.cuit, v.cf, v.dir, v.obs, 1, 0, v.plazo
     FROM (VALUES
             (1, 'P1', N'Distribuidora del Litoral S.A.',      N'30712345612', N'Responsable Inscripto', N'Av. Pellegrini 1450, Rosario',
-                N'Entrega en 48 h. Pedido mínimo $150.000.'),
+                N'Entrega en 48 h. Pedido mínimo $150.000.', 2),
             (2, 'P2', N'Librería Mayorista Santa Fe S.R.L.',  N'30709876526', N'Responsable Inscripto', N'Bv. Gálvez 2105, Santa Fe',
-                N'Despacho por expreso los martes y viernes.'),
+                N'Despacho por expreso los martes y viernes.', 7),
             (3, 'P3', N'Distribuidora Rosario Libros S.A.',   N'30715552236', N'Responsable Inscripto', N'Córdoba 1650, Rosario',
-                N'Especialista en infantil y juvenil.'),
+                N'Especialista en infantil y juvenil.', 4),
             (4, 'P4', N'Ediciones del Paraná',                N'33698765432', N'Monotributo',           N'San Martín 2310, Rosario',
-                N'Editorial y distribuidora local de historieta y ensayo.')
-         ) v(id, k, emp, cuit, cf, dir, obs)
+                N'Editorial y distribuidora local de historieta y ensayo.', NULL)
+         ) v(id, k, emp, cuit, cf, dir, obs, plazo)
     JOIN @perId p ON p.k = v.k;
     SET IDENTITY_INSERT Proveedores OFF;
 
@@ -389,21 +389,22 @@ BEGIN TRY
     /* ---------------------------------------------------------------------------------------
        11. Órdenes de reposición
            OC-000001 Recibida (hace 2 semanas) · OC-000002 Solicitada (ayer, libros críticos)
-           OC-000003 Pendiente (borrador) · OC-000004 Recibida parcialmente (faltan 4 de 10 de un libro)
+           OC-000003 Pendiente (borrador) · OC-000004 Recibida parcialmente (faltan 4 de 10 de un libro, 2 días de atraso)
            Cantidad sugerida = stock óptimo − stock actual.
        --------------------------------------------------------------------------------------- */
     SET IDENTITY_INSERT OrdenesReposicion ON;
     INSERT INTO OrdenesReposicion (OR_ID, OR_PROV_ID, OR_Fecha, OR_Estado, OR_Usuario, OR_Observaciones,
-                                   OR_FechaSolicitud, OR_FechaRecepcion, OR_UsuarioRecepcion) VALUES
+                                   OR_FechaSolicitud, OR_FechaRecepcion, OR_UsuarioRecepcion, OR_FechaPrometida) VALUES
         (1, 1, DATEADD(MINUTE, 600, DATEADD(DAY, -14, @hoy)), N'RECIBIDA', @nA, N'Reposición quincenal de clásicos.',
-               DATEADD(MINUTE, 630, DATEADD(DAY, -14, @hoy)), DATEADD(MINUTE, 660, DATEADD(DAY, -12, @hoy)), @nA),
+               DATEADD(MINUTE, 630, DATEADD(DAY, -14, @hoy)), DATEADD(MINUTE, 660, DATEADD(DAY, -12, @hoy)), @nA, DATEADD(DAY, -12, @hoy)),
         (2, 2, DATEADD(MINUTE, 600, @b2), N'SOLICITADA', @nB, N'Urgente: títulos en stock crítico.',
-               DATEADD(MINUTE, 615, @b2), NULL, NULL),
+               DATEADD(MINUTE, 615, @b2), NULL, NULL, DATEADD(DAY, 6, @hoy)),
         (3, 4, DATEADD(MINUTE, 630, @b2), N'PENDIENTE', @nB, N'Confirmar disponibilidad de la nueva edición antes de emitir.',
-               NULL, NULL, NULL),
+               NULL, NULL, NULL, NULL),
         (4, 3, DATEADD(MINUTE, 600, DATEADD(DAY, -6, @hoy)), N'RECIBIDA_PARCIAL', @nA, N'Infantil y juvenil para las vacaciones.',
-               DATEADD(MINUTE, 620, DATEADD(DAY, -6, @hoy)), DATEADD(MINUTE, 690, DATEADD(DAY, -4, @hoy)), @nB);
+               DATEADD(MINUTE, 620, DATEADD(DAY, -6, @hoy)), DATEADD(MINUTE, 690, DATEADD(DAY, -4, @hoy)), @nB, DATEADD(DAY, -2, @hoy));
     SET IDENTITY_INSERT OrdenesReposicion OFF;
+    UPDATE OrdenesReposicion SET OR_FechaPrometidaOriginal = OR_FechaPrometida;
 
     INSERT INTO DetallesOrdenReposicion (OR_ID, LIB_ID, DOR_CantidadPedida, DOR_CostoUnitario)
     SELECT o.OrdenId, o.Lib,

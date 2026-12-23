@@ -45,14 +45,20 @@ namespace Controladora
 
             if (filtro.Estado == "ACTIVAS")
                 query = query.Where(o => EstadoOrden.Activos.Contains(o.OR_Estado));
+            else if (filtro.Estado == "ATRASADAS")
+                query = query.Where(OrdenReposicion.EstaAtrasada(DateTime.Today));
             else if (!string.IsNullOrEmpty(filtro.Estado))
                 query = query.Where(o => o.OR_Estado == filtro.Estado);
 
             if (filtro.ProveedorId is int proveedorId)
                 query = query.Where(o => o.OR_PROV_ID == proveedorId);
 
+            // Las atrasadas, de la más vieja a la más nueva: son las que hay que reclamar primero.
+            query = filtro.Estado == "ATRASADAS"
+                ? query.OrderBy(o => o.OR_FechaPrometida).ThenBy(o => o.OR_ID)
+                : query.OrderByDescending(o => o.OR_Fecha);
+
             return await query
-                .OrderByDescending(o => o.OR_Fecha)
                 .Select(o => new OrdenReposicionDTO
                 {
                     OrdenId = o.OR_ID,
@@ -66,8 +72,15 @@ namespace Controladora
                     TotalEstimado = o.OR_Detalles.Sum(d => (decimal?)(d.DOR_CantidadPedida * d.DOR_CostoUnitario)) ?? 0m,
                     Usuario = o.OR_Usuario,
                     FechaRecepcion = o.OR_FechaRecepcion,
+                    FechaPrometida = o.OR_FechaPrometida,
                 })
                 .ToListAsync(ct);
+        }
+
+        public async Task<int> ContarAtrasadasAsync(CancellationToken ct = default)
+        {
+            await using var db = new Libreria();
+            return await db.OrdenesReposicion.CountAsync(OrdenReposicion.EstaAtrasada(DateTime.Today), ct);
         }
 
         public async Task<OrdenReposicionDetalleDTO?> ObtenerOrdenAsync(int ordenId, CancellationToken ct = default)
@@ -91,6 +104,10 @@ namespace Controladora
                     MontoRecibido = o.OR_Recepciones.Where(r => !r.REC_Anulada).SelectMany(r => r.REC_Detalles).Sum(d => (decimal?)(d.DRE_Cantidad * d.DRE_Costo)) ?? 0m,
                     FechaEnvioCorreo = o.OR_FechaEnvioCorreo,
                     TieneRecepciones = o.OR_Recepciones.Any(),
+                    FechaPrometida = o.OR_FechaPrometida,
+                    FechaPrometidaOriginal = o.OR_FechaPrometidaOriginal,
+                    MotivoCambioFecha = o.OR_MotivoCambioFecha,
+                    UsuarioCambioFecha = o.OR_UsuarioCambioFecha,
                     Items = o.OR_Detalles.Select(d => new ItemOrdenDTO
                     {
                         DetalleId = d.DOR_ID,
@@ -151,6 +168,7 @@ namespace Controladora
                     Telefono = p.PER_Proveedor.PER_Telefono,
                     Email = p.PER_Proveedor.PER_Mail,
                     Activo = p.PROV_Activo,
+                    PlazoEntregaDias = p.PROV_PlazoEntregaDias,
                 })
                 .ToListAsync(ct);
         }
@@ -349,7 +367,9 @@ namespace Controladora
         /// recibe un pedido que otro usuario acaba de cancelar. Si el correo no sale, la orden vuelve a borrador y se
         /// devuelve el motivo (la pantalla ofrece marcarla igual).
         /// </summary>
-        public async Task<ResultadoOperacion> EmitirAsync(int ordenId, int version, bool enviarEmail, CancellationToken ct = default)
+        /// <param name="fechaPrometida">Cuándo dijo el proveedor que entrega, o null si no se sabe.</param>
+        public async Task<ResultadoOperacion> EmitirAsync(int ordenId, int version, bool enviarEmail, DateTime? fechaPrometida = null,
+            CancellationToken ct = default)
         {
             PermisoService.Instancia.Exigir(PermisoGenerar);
             SolicitudReposicionEmail? correo = null;
@@ -359,7 +379,7 @@ namespace Controladora
             {
                 var (orden, rechazo) = await BloquearAsync(db, ordenId, version, ct);
                 if (orden == null) return rechazo!;
-                if (orden.Emitir(DateTime.Now, null) is string motivo) return ResultadoOperacion.Error(motivo);
+                if (orden.Emitir(DateTime.Now, fechaPrometida) is string motivo) return ResultadoOperacion.Error(motivo);
                 if (enviarEmail)
                 {
                     correo = await ArmarCorreoAsync(db, ordenId, ct);
@@ -620,17 +640,24 @@ namespace Controladora
         }
 
         public Task<ResultadoOperacion> CancelarAsync(int ordenId, int version, string motivo, CancellationToken ct = default) =>
-            TerminarAsync(ordenId, version, (orden, usuario) => orden.Cancelar(DateTime.Now, usuario, motivo), "Orden cancelada.", ct);
+            AplicarAsync(PermisoCancelar, ordenId, version, (orden, usuario) => orden.Cancelar(DateTime.Now, usuario, motivo), "Orden cancelada.", ct);
 
         /// <summary>Da por terminada una orden recibida en parte: lo que falta ya no va a llegar. No mueve stock.</summary>
         public Task<ResultadoOperacion> CerrarConFaltanteAsync(int ordenId, int version, string motivo, CancellationToken ct = default) =>
-            TerminarAsync(ordenId, version, (orden, usuario) => orden.CerrarConFaltante(DateTime.Now, usuario, motivo),
+            AplicarAsync(PermisoCancelar, ordenId, version, (orden, usuario) => orden.CerrarConFaltante(DateTime.Now, usuario, motivo),
                 "Orden cerrada con faltante.", ct);
 
-        private static async Task<ResultadoOperacion> TerminarAsync(int ordenId, int version,
+        /// <summary>Reprograma la entrega (con motivo) o carga la fecha por primera vez.</summary>
+        public Task<ResultadoOperacion> CambiarFechaPrometidaAsync(int ordenId, int version, DateTime fecha, string? motivo,
+            CancellationToken ct = default) =>
+            AplicarAsync(PermisoGenerar, ordenId, version, (orden, usuario) => orden.CambiarFechaPrometida(fecha, DateTime.Now, usuario, motivo),
+                $"Entrega prometida para el {fecha:dd/MM/yyyy}.", ct);
+
+        /// <summary>Cambio que sólo toca la cabecera de la orden: no mueve stock ni manda correos.</summary>
+        private static async Task<ResultadoOperacion> AplicarAsync(string permiso, int ordenId, int version,
             Func<OrdenReposicion, string, string?> transicion, string mensaje, CancellationToken ct)
         {
-            PermisoService.Instancia.Exigir(PermisoCancelar);
+            PermisoService.Instancia.Exigir(permiso);
             string usuario = UsuarioDeSesion();
 
             await using var db = new Libreria();

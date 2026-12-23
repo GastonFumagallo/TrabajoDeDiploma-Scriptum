@@ -152,7 +152,7 @@ namespace Modelo
 
     public sealed class FiltroOrdenes
     {
-        /// <summary>null = todas; "ACTIVAS" = las que todavía esperan mercadería; o un estado puntual.</summary>
+        /// <summary>null = todas; "ACTIVAS" = las que todavía esperan mercadería; "ATRASADAS" = ya pasó su fecha prometida; o un estado puntual.</summary>
         public string? Estado { get; set; } = "ACTIVAS";
         public int? ProveedorId { get; set; }
     }
@@ -173,6 +173,8 @@ namespace Modelo
         public decimal TotalEstimado { get; set; }
         public string? Usuario { get; set; }
         public DateTime? FechaRecepcion { get; set; }
+        public DateTime? FechaPrometida { get; set; }
+        public int DiasAtraso => OrdenReposicion.DiasDeAtraso(EstadoCodigo, FechaPrometida, DateTime.Today);
     }
 
     public sealed class ProveedorContactoDTO
@@ -183,6 +185,7 @@ namespace Modelo
         public string? Telefono { get; set; }
         public string? Email { get; set; }
         public bool Activo { get; set; } = true;
+        public int? PlazoEntregaDias { get; set; }
 
         public override string ToString() =>
             (string.IsNullOrWhiteSpace(Empresa) ? Contacto : $"{Empresa} ({Contacto})") + (Activo ? "" : " — INACTIVO");
@@ -235,6 +238,12 @@ namespace Modelo
         public decimal MontoRecibido { get; set; }
         /// <summary>null si se pidió por otro medio (o todavía no se pidió).</summary>
         public DateTime? FechaEnvioCorreo { get; set; }
+        public DateTime? FechaPrometida { get; set; }
+        /// <summary>La primera que prometió; difiere de <see cref="FechaPrometida"/> si se reprogramó.</summary>
+        public DateTime? FechaPrometidaOriginal { get; set; }
+        public string? MotivoCambioFecha { get; set; }
+        public string? UsuarioCambioFecha { get; set; }
+        public int DiasAtraso => OrdenReposicion.DiasDeAtraso(EstadoCodigo, FechaPrometida, DateTime.Today);
         /// <summary>true si hubo alguna entrega, aunque estén todas anuladas.</summary>
         public bool TieneRecepciones { get; set; }
         public List<ItemOrdenDTO> Items { get; set; } = new();

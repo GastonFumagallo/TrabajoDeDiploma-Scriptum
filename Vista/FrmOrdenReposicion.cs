@@ -662,14 +662,14 @@ namespace Vista
 
             await EjecutarAsync(async () =>
             {
-                var r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail, cts.Token);
+                var r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail, ct: cts.Token);
                 if (!await RecargarAsync(ordenId, r.Mensaje)) return;   // también trae la versión nueva, por si se marca igual
 
                 if (!r.Exito && !r.Desactualizada && enviarEmail && Editable &&
                     MessageBox.Show($"{r.Mensaje}\n\nLa orden sigue pendiente. ¿Marcarla como solicitada igual?",
                         "No se pudo enviar el email", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                 {
-                    r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail: false, cts.Token);
+                    r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail: false, ct: cts.Token);
                     if (!await RecargarAsync(ordenId, r.Mensaje)) return;
                 }
                 else if (!r.Exito && (r.Desactualizada || !enviarEmail || !Editable))

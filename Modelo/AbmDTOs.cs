@@ -128,6 +128,8 @@ namespace Modelo
         public string? Direccion { get; set; }
         public string? CondicionFiscal { get; set; }
         public string? Observaciones { get; set; }
+        /// <summary>Días corridos que suele tardar en entregar; null = no se sabe.</summary>
+        public int? PlazoEntregaDias { get; set; }
         public bool Activo { get; set; } = true;
         public int Version { get; set; }
     }

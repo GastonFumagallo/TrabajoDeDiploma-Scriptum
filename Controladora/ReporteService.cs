@@ -847,6 +847,10 @@ namespace Controladora
                     Recibidas = g.Count(o => o.OR_Estado == EstadoOrden.Recibida),
                     Canceladas = g.Count(o => o.OR_Estado == EstadoOrden.Cancelada),
                     Activas = g.Count(o => EstadoOrden.Activos.Contains(o.OR_Estado)),
+                    RecibidasConFecha = g.Count(o => o.OR_Estado == EstadoOrden.Recibida && o.OR_FechaPrometidaOriginal != null),
+                    // Cerrada con faltante no es cumplir, aunque se haya cerrado antes de la fecha.
+                    RecibidasEnFecha = g.Count(o => o.OR_Estado == EstadoOrden.Recibida && o.OR_MotivoCierre == null
+                        && o.OR_FechaRecepcion!.Value.Date <= o.OR_FechaPrometidaOriginal),
                 })
                 .ToListAsync(ct);
 
@@ -913,6 +917,7 @@ namespace Controladora
                     new(nameof(ComprasProveedorDTO.MontoEstimado), "Monto estimado", FormatoValor.Moneda),
                     new(nameof(ComprasProveedorDTO.MontoRecibido), "Monto recibido", FormatoValor.Moneda),
                     new(nameof(ComprasProveedorDTO.Cumplimiento), "Cumplimiento", FormatoValor.Porcentaje, 70),
+                    new(nameof(ComprasProveedorDTO.ATiempo), "A tiempo", FormatoValor.Porcentaje, 60),
                 },
                 Filas = filas,
                 TipoFila = typeof(ComprasProveedorDTO),

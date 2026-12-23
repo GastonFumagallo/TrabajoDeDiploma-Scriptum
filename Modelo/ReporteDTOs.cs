@@ -220,6 +220,11 @@ namespace Modelo
         public decimal MontoRecibido { get; set; }
         /// <summary>Unidades recibidas / pedidas (sólo órdenes recibidas).</summary>
         public decimal Cumplimiento { get; set; }
+        /// <summary>Órdenes recibidas que tenían fecha prometida, y cuántas llegaron completas hasta la fecha original.</summary>
+        public int RecibidasConFecha { get; set; }
+        public int RecibidasEnFecha { get; set; }
+        /// <summary>null si ninguna recibida tenía fecha: no se sabe, que no es lo mismo que 0 %.</summary>
+        public decimal? ATiempo => RecibidasConFecha == 0 ? null : (decimal)RecibidasEnFecha / RecibidasConFecha;
     }
 
     public sealed class OrdenReporteDTO
