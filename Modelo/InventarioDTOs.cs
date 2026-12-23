@@ -117,6 +117,53 @@ namespace Modelo
         public int StockOptimo { get; init; }
     }
 
+    /// <summary>Mínimo, punto de reposición y óptimo de un libro.</summary>
+    public sealed record ParametrosStock(int Minimo, int Punto, int Optimo)
+    {
+        public bool EsValido => 0 <= Minimo && Minimo <= Punto && Punto <= Optimo && Optimo > 0;
+    }
+
+    /// <summary>Los tres números con los que se sugieren los parámetros de stock. No se guardan.</summary>
+    /// <param name="PeriodoDias">Últimos días completos de ventas que se miran.</param>
+    /// <param name="MargenDias">Días de venta que se guardan por si el proveedor se demora.</param>
+    /// <param name="CoberturaDias">Para cuántos días de venta se compra.</param>
+    public sealed record CriterioReposicion(int PeriodoDias = 90, int MargenDias = 7, int CoberturaDias = 30)
+    {
+        public const int PeriodoMinimo = 30, PeriodoMaximo = 365, MargenMaximo = 60, CoberturaMinima = 7, CoberturaMaxima = 180;
+
+        /// <summary>Qué número está fuera de sus límites, o null si están bien.</summary>
+        public string? Error =>
+            PeriodoDias is < PeriodoMinimo or > PeriodoMaximo ? $"El período de ventas debe estar entre {PeriodoMinimo} y {PeriodoMaximo} días."
+            : MargenDias is < 0 or > MargenMaximo ? $"El margen debe estar entre 0 y {MargenMaximo} días."
+            : CoberturaDias is < CoberturaMinima or > CoberturaMaxima ? $"La cobertura debe estar entre {CoberturaMinima} y {CoberturaMaxima} días."
+            : null;
+    }
+
+    /// <summary>Lo que se vende de un libro y los parámetros que convendrían, para comparar con los actuales.</summary>
+    public sealed class SugerenciaParametrosDTO
+    {
+        public int LibroId { get; init; }
+        public string Titulo { get; init; } = string.Empty;
+        public string? Proveedor { get; init; }
+        public int? PlazoEntregaDias { get; init; }
+        /// <summary>Unidades vendidas en el período menos las devueltas de esas ventas.</summary>
+        public int Vendidas { get; init; }
+        public ParametrosStock Actual { get; init; } = new(0, 0, 0);
+        /// <summary>null si no hay datos suficientes: <see cref="Aviso"/> dice por qué.</summary>
+        public ParametrosStock? Sugerido { get; init; }
+        public string? Aviso { get; init; }
+
+        public bool HayCambios => Sugerido != null && Sugerido != Actual;
+        public string Minimo => Comparar(Actual.Minimo, Sugerido?.Minimo);
+        public string Punto => Comparar(Actual.Punto, Sugerido?.Punto);
+        public string Optimo => Comparar(Actual.Optimo, Sugerido?.Optimo);
+
+        private static string Comparar(int actual, int? sugerido) => sugerido is int s && s != actual ? $"{actual} → {s}" : actual.ToString();
+    }
+
+    /// <summary>Cambio elegido en la lista. <see cref="Actual"/> es lo que se vio: si ya no coincide, ese libro no se toca.</summary>
+    public sealed record CambioParametros(int LibroId, string Titulo, ParametrosStock Actual, ParametrosStock Nuevo);
+
     public sealed class MovimientoStockDTO
     {
         public DateTime Fecha { get; set; }

@@ -246,6 +246,7 @@ namespace Vista
             btnSalir.Click += (_, _) => Salir();
             btnAjustarStock.Click += async (_, _) => await AjustarStockAsync();
             btnParametros.Click += async (_, _) => await EditarParametrosAsync();
+            btnSugerirParametros.Click += async (_, _) => await SugerirParametrosAsync();
             btnHistorial.Click += async (_, _) => await VerHistorialAsync();
             btnVerProveedores.Click += async (_, _) => await VerProveedoresAsync();
             btnOrdenReposicion.Click += async (_, _) => await GenerarOrdenAsync();
@@ -257,8 +258,13 @@ namespace Vista
             btnRegistrarRecepcion.Click += async (_, _) => await AbrirOrdenAsync(iniciarRecepcion: true);
             btnCancelarOrden.Click += async (_, _) => await CancelarOrdenAsync();
             btnCerrarFaltante.Click += async (_, _) => await CerrarConFaltanteAsync();
+            FilasAdaptables.Activar(this, panelAcciones, AcomodarExistencias);
             FilasAdaptables.Activar(this, panelAccionesOrdenes, AcomodarOrdenes);
         }
+
+        /// <summary>Botones de la pestaña Existencias, con el mismo criterio que los de Órdenes.</summary>
+        private void AcomodarExistencias() => panelAcciones.Height = FilasAdaptables.Px(this, 8) + FilasAdaptables.Ubicar(panelAcciones, FilasAdaptables.Px(this, 8), 6,
+            [btnAjustarStock], [btnParametros], [btnSugerirParametros], [btnHistorial], [btnVerProveedores], [btnOrdenReposicion], [btnExportarExcel], [btnExportarPdf]);
 
         /// <summary>Botones y filtros de la pestaña Órdenes: en una ventana angosta bajan de renglón en vez de cortarse.</summary>
         private void AcomodarOrdenes()
@@ -304,7 +310,7 @@ namespace Vista
             btnOrdenReposicion.Visible = btnNuevaOrden.Visible = permisos.TienePermiso(OrdenReposicionService.PermisoGenerar);
             btnRegistrarRecepcion.Visible = permisos.TienePermiso(OrdenReposicionService.PermisoRecibir);
             btnCancelarOrden.Visible = btnCerrarFaltante.Visible = permisos.TienePermiso(OrdenReposicionService.PermisoCancelar);
-            btnAjustarStock.Visible = btnParametros.Visible = permisos.TienePermiso("AjustarStock");
+            btnAjustarStock.Visible = btnParametros.Visible = btnSugerirParametros.Visible = permisos.TienePermiso(InventarioService.PermisoAjustar);
             btnExportarExcel.Visible = btnExportarPdf.Visible = permisos.TienePermiso("ExportarInventario");
         }
 
@@ -456,7 +462,7 @@ namespace Vista
         {
             bool hayLibro = LibroActual != null && !ocupado;
             btnAjustarStock.Enabled = btnParametros.Enabled = btnHistorial.Enabled = btnVerProveedores.Enabled = hayLibro;
-            btnOrdenReposicion.Enabled = btnExportarExcel.Enabled = btnExportarPdf.Enabled = !ocupado;
+            btnSugerirParametros.Enabled = btnOrdenReposicion.Enabled = btnExportarExcel.Enabled = btnExportarPdf.Enabled = !ocupado;
             btnOrdenReposicion.Text = LibrosSeleccionados.Count > 1
                 ? $"Generar orden ({LibrosSeleccionados.Count} libros)"
                 : "Generar orden de reposición";
@@ -507,6 +513,14 @@ namespace Vista
                 if (!r.Exito) MostrarResultado(r, "Parámetros de reposición");
                 else await CargarInventarioAsync(new[] { libro.LibroId });
             }, "No se pudieron guardar los parámetros.");
+        }
+
+        /// <summary>Abre la lista de sugerencias según las ventas. La ventana guarda lo elegido; acá sólo se vuelve a leer el inventario.</summary>
+        private async Task SugerirParametrosAsync()
+        {
+            using var dlg = new DlgSugerirParametros();
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            await CargarInventarioAsync();
         }
 
         private async Task VerHistorialAsync()

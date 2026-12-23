@@ -56,6 +56,7 @@ namespace Vista
             panelAcciones = new Panel();
             btnAjustarStock = new Button();
             btnParametros = new Button();
+            btnSugerirParametros = new Button();
             btnHistorial = new Button();
             btnVerProveedores = new Button();
             btnOrdenReposicion = new Button();
@@ -352,6 +353,7 @@ namespace Vista
             //
             panelAcciones.Controls.Add(btnAjustarStock);
             panelAcciones.Controls.Add(btnParametros);
+            panelAcciones.Controls.Add(btnSugerirParametros);
             panelAcciones.Controls.Add(btnHistorial);
             panelAcciones.Controls.Add(btnVerProveedores);
             panelAcciones.Controls.Add(btnOrdenReposicion);
@@ -381,48 +383,57 @@ namespace Vista
             btnParametros.Text = "Mínimo / óptimo";
             btnParametros.UseVisualStyleBackColor = true;
             //
+            // btnSugerirParametros
+            //
+            btnSugerirParametros.Location = new Point(304, 8);
+            btnSugerirParametros.Name = "btnSugerirParametros";
+            btnSugerirParametros.Size = new Size(140, 56);
+            btnSugerirParametros.TabIndex = 2;
+            btnSugerirParametros.Text = "Sugerir parámetros";
+            btnSugerirParametros.UseVisualStyleBackColor = true;
+            //
             // btnHistorial
             //
-            btnHistorial.Location = new Point(304, 8);
+            btnHistorial.Location = new Point(450, 8);
             btnHistorial.Name = "btnHistorial";
             btnHistorial.Size = new Size(140, 56);
-            btnHistorial.TabIndex = 2;
+            btnHistorial.TabIndex = 3;
             btnHistorial.Text = "Ver movimientos";
             btnHistorial.UseVisualStyleBackColor = true;
             //
             // btnVerProveedores
             //
-            btnVerProveedores.Location = new Point(450, 8);
+            btnVerProveedores.Location = new Point(596, 8);
             btnVerProveedores.Name = "btnVerProveedores";
             btnVerProveedores.Size = new Size(140, 56);
-            btnVerProveedores.TabIndex = 3;
+            btnVerProveedores.TabIndex = 4;
             btnVerProveedores.Text = "Ver proveedores";
             btnVerProveedores.UseVisualStyleBackColor = true;
             //
             // btnOrdenReposicion
             //
-            btnOrdenReposicion.Location = new Point(596, 8);
+            btnOrdenReposicion.Location = new Point(742, 8);
             btnOrdenReposicion.Name = "btnOrdenReposicion";
             btnOrdenReposicion.Size = new Size(200, 56);
-            btnOrdenReposicion.TabIndex = 4;
+            btnOrdenReposicion.TabIndex = 5;
             btnOrdenReposicion.Text = "Generar orden de reposición";
             btnOrdenReposicion.UseVisualStyleBackColor = true;
             //
             // btnExportarExcel
             //
-            btnExportarExcel.Location = new Point(802, 8);
+            btnExportarExcel.Location = new Point(948, 8);
             btnExportarExcel.Name = "btnExportarExcel";
             btnExportarExcel.Size = new Size(140, 56);
-            btnExportarExcel.TabIndex = 5;
+            btnExportarExcel.TabIndex = 6;
             btnExportarExcel.Text = "Exportar Excel";
             btnExportarExcel.UseVisualStyleBackColor = true;
             //
             // btnExportarPdf
             //
-            btnExportarPdf.Location = new Point(948, 8);
+            btnExportarPdf.Location = new Point(1094, 8);
             btnExportarPdf.Name = "btnExportarPdf";
             btnExportarPdf.Size = new Size(140, 56);
-            btnExportarPdf.TabIndex = 6;
+            btnExportarPdf.TabIndex = 7;
             btnExportarPdf.Text = "Exportar PDF";
             btnExportarPdf.UseVisualStyleBackColor = true;
             //
@@ -608,6 +619,7 @@ namespace Vista
         private Panel panelAcciones;
         private Button btnAjustarStock;
         private Button btnParametros;
+        private Button btnSugerirParametros;
         private Button btnHistorial;
         private Button btnVerProveedores;
         private Button btnOrdenReposicion;

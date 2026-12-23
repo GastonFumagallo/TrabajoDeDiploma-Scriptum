@@ -11,6 +11,7 @@ Guía para explicar qué se profesionalizó y por qué. El detalle funcional est
 | Los permisos se controlaban sólo en la pantalla y el usuario lo informaba ella. | Otro camino al servicio los salteaba. |
 | Nada avisaba que otro puesto había cambiado la orden. | El último en guardar pisaba al anterior. |
 | No se sabía para cuándo prometía entregar cada proveedor. | Nadie reclamaba un pedido demorado hasta que faltaba el libro. |
+| El mínimo, el punto y el óptimo se cargaban a ojo. | Se pedía de más de lo que no se vende y de menos de lo que sí. |
 | El correo se enviaba antes de guardar el cambio. | Podía salir un pedido de una orden recién cancelada. |
 
 ## 2. Solución
@@ -24,6 +25,7 @@ Guía para explicar qué se profesionalizó y por qué. El detalle funcional est
 - **Anular una entrega mal cargada:** no se borra. Queda marcada con usuario y motivo, su stock sale y la orden puede reabrirse.
 - **Fecha prometida:** se propone según el plazo del proveedor y se confirma al emitir. La lista muestra las atrasadas y el reporte, quién cumple.
 - **Borradores todo o nada:** se crean todos en un solo guardado, o ninguno.
+- **Parámetros según las ventas:** el sistema sugiere mínimo, punto y óptimo con lo vendido y el plazo del proveedor. El encargado elige cuáles aplicar.
 
 ## 3. Patrones de diseño del sistema
 
