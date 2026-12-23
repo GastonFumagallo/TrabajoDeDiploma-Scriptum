@@ -2,7 +2,7 @@
 
 Especificación detallada del pedido de libros a un proveedor y de su recepción en **Scriptum** (Sistema de Gestión de Librería).
 Redactada a partir del código real: `Vista/FrmGestionarInventario.cs`, `Vista/FrmOrdenReposicion.cs`,
-`Vista/FrmRecepcionesOrden.cs`, `Controladora/OrdenReposicionService.cs` y `Modelo/EstadosOrden`.
+`Vista/FrmRecepcionesOrden.cs`, `Vista/DlgFechaOrden.cs`, `Controladora/OrdenReposicionService.cs` y `Modelo/EstadosOrden`.
 
 ---
 
@@ -22,7 +22,7 @@ Redactada a partir del código real: `Vista/FrmGestionarInventario.cs`, `Vista/F
 | Permiso | Tipo | Efecto |
 |---|---|---|
 | `FrmGestionarInventario` | Formulario | Habilita la sección *Inventario* del menú. |
-| `GenerarOrdenReposicion` | Acción | Crear, editar, generar borradores y emitir. |
+| `GenerarOrdenReposicion` | Acción | Crear, editar, generar borradores, emitir y cambiar la fecha prometida. |
 | `RegistrarRecepcionOrden` | Acción | Registrar las entregas del proveedor. |
 | `CancelarOrden` | Acción | Cancelar una orden o cerrarla con faltante. |
 | `AnularRecepcionOrden` | Acción | Anular una entrega mal cargada. De entrada sólo lo tiene Administrador. |
@@ -68,9 +68,9 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | 1 | En *Inventario*, marca los libros con stock bajo y pide generar las órdenes. | |
 | 2 | | Agrupa los libros por proveedor (el de menor precio pactado), sugiere cantidades y crea un borrador por cada uno. |
 | 3 | Abre un borrador, ajusta cantidades y costos y presiona **"Emitir al proveedor"**. | |
-| 4 | | Guarda los cambios y pregunta si se envía por correo. |
-| 5 | Responde **Sí**. | |
-| 6 | | Marca la orden como *Solicitada*, envía el correo y guarda la fecha de envío. |
+| 4 | | Guarda los cambios, propone la fecha de entrega (RN-14) y pregunta si se envía por correo. |
+| 5 | Confirma o corrige la fecha prometida y presiona **"Enviar por correo"**. | |
+| 6 | | Marca la orden como *Solicitada* con esa fecha, envía el correo y guarda la fecha de envío. |
 | 7 | Cuando llega la mercadería, presiona **"Registrar recepción"**. | |
 | 8 | | Muestra lo pedido, lo recibido y lo pendiente, y propone que llegó todo lo que faltaba, al costo de la última entrega (o al pactado, si es la primera). |
 | 9 | Corrige lo que llegó y su costo, escribe el remito y presiona **"Confirmar recepción"**. | |
@@ -95,7 +95,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 1. El actor presiona "Nueva orden", elige el proveedor y agrega los libros. Sigue en el paso 3.
 
 **A4 — Emitir sin correo** (paso 5)
-1. El actor responde **No** porque el pedido se hizo por otro medio. La orden queda *Solicitada* y sin fecha de envío.
+1. El actor presiona "Marcar como solicitada" porque el pedido se hizo por otro medio. La orden queda *Solicitada* y sin fecha de envío.
 
 **A5 — Recibir un borrador** (paso 7)
 1. Se pidió sin emitirla. La orden se recibe igual desde *Pendiente*, aunque el actor no pueda editarla.
@@ -111,6 +111,17 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 2. El sistema muestra cuánto stock sale de cada libro, si se reabre una orden cerrada con faltante y que los costos no se revierten.
 3. El actor confirma y escribe el motivo.
 4. El sistema descuenta el stock, marca la entrega y recalcula el estado (RN-12). Para corregirla, se carga de nuevo (paso 7).
+
+**A9 — Emitir sin fecha** (paso 5)
+1. El actor destilda la fecha porque el proveedor no la informó. La orden queda sin fecha y no figura atrasada.
+
+**A10 — Cambiar la fecha prometida** (orden *Solicitada* o *Recibida parcialmente*)
+1. El actor presiona "Cambiar fecha", elige la nueva y escribe el motivo.
+2. El sistema la guarda con el motivo y el usuario, y conserva la fecha original.
+3. Si la orden no tenía fecha, el botón dice "Cargar fecha", no pide motivo y admite una fecha pasada, desde el día del pedido.
+
+**A11 — Revisar las atrasadas**
+1. La pestaña muestra cuántas órdenes están atrasadas. El actor elige el estado "Atrasadas" y las ve desde la más vieja.
 
 ---
 
@@ -130,6 +141,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | E10 | 12 | Error técnico. | *"No se pudo registrar la recepción. No se modificó el stock."* |
 | E11 | A8 | De algún libro ya no hay stock suficiente. | Informa cada libro, lo que hay y lo que hace falta. No se anula nada. |
 | E12 | A8 | Otro puesto ya la anuló. | Se rechaza por versión (E6). El stock se descuenta una sola vez. |
+| E13 | 5, A10 | La fecha ya pasó. | *"La fecha prometida no puede ser anterior a hoy."* No se emite ni se cambia. |
 
 ---
 
@@ -150,18 +162,22 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | RN-11 | Una entrega anulada no se borra ni se recupera. No cuenta en lo recibido, el monto, lo pendiente, el costo propuesto ni los reportes. |
 | RN-12 | Al anular, la orden queda *Solicitada* si no quedan entregas, *Recibida parcialmente* si falta algo, o *Recibida* si no falta nada. El cierre con faltante queda sin efecto. |
 | RN-13 | Anular no revierte los costos del libro ni del proveedor, porque pudieron cambiar después. |
+| RN-14 | Al emitir se propone *hoy + plazo de entrega del proveedor*, en días corridos (de 1 a 365). Si no tiene plazo cargado, no se propone ninguna. |
+| RN-15 | Una orden está atrasada si espera mercadería y su fecha prometida ya pasó. El mismo día todavía no lo está. Es un cálculo, no un estado. |
+| RN-16 | Cambiar una fecha exige un motivo de 5 caracteres o más. Se conservan la primera fecha y el último motivo. |
+| RN-17 | *A tiempo* (reporte de compras por proveedor) = órdenes completas hasta la **primera** fecha prometida ÷ órdenes recibidas que tenían fecha. La cerrada con faltante cuenta como incumplida. Sin órdenes con fecha se muestra "—". |
 
 ---
 
 ## 8. Estados de la orden
 
-| Estado | Editar | Emitir | Recibir | Cancelar | Cerrar con faltante | Anular una entrega |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Pendiente (borrador) | Sí | Sí | Sí | Sí | — | — |
-| Solicitada | — | — | Sí | Sí | — | — |
-| Recibida parcialmente | — | — | Sí | — | Sí | Sí |
-| Recibida | — | — | — | — | — | Sí |
-| Cancelada | — | — | — | — | — | — |
+| Estado | Editar | Emitir | Recibir | Cancelar | Cerrar con faltante | Anular una entrega | Cambiar la fecha |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| Pendiente (borrador) | Sí | Sí | Sí | Sí | — | — | — |
+| Solicitada | — | — | Sí | Sí | — | — | Sí |
+| Recibida parcialmente | — | — | Sí | — | Sí | Sí | Sí |
+| Recibida | — | — | — | — | — | Sí | — |
+| Cancelada | — | — | — | — | — | — | — |
 
 Diagramas: `docs/diagrama-estados-orden.puml` y `docs/diagrama-patron-state.puml`.
 
@@ -177,7 +193,7 @@ Diagramas: `docs/diagrama-estados-orden.puml` y `docs/diagrama-patron-state.puml
 
 ## 10. Casos de prueba
 
-Cada uno tiene su prueba automática en `Pruebas` o `Pruebas.Integracion`. Los de pantalla (CP-12, CP-13 y CP-17) se recorrieron con el
+Cada uno tiene su prueba automática en `Pruebas` o `Pruebas.Integracion`. Los de pantalla (CP-12, CP-13, CP-17 y CP-18) se recorrieron con el
 programa contra una base de prueba.
 
 | ID | Caso | Datos | Resultado esperado |
@@ -199,3 +215,8 @@ programa contra una base de prueba.
 | CP-15 | Anular sin stock suficiente | Llegaron 5 de cada libro, de uno quedan 2 | Lo informa. No cambia ningún stock ni la orden. |
 | CP-16 | La misma anulación desde dos puestos | Dos anulaciones simultáneas de 3 | Stock −3 una sola vez. |
 | CP-17 | Anular en una orden cerrada con faltante | Una entrega de 6, cerrada | Avisa que se reabre. Queda *Solicitada*, sin motivo de cierre. |
+| CP-18 | Fecha propuesta al emitir | Proveedor con plazo de 7 días; otro sin plazo | Propone hoy + 7; el otro, sin fecha. |
+| CP-19 | Emitir con una fecha pasada | Ayer | Se rechaza y no sale el correo. |
+| CP-20 | Reprogramar una atrasada | Prometida hace 3 días, nueva en 4, con motivo | Deja de estar atrasada y conserva la fecha original. |
+| CP-21 | Filtro *Atrasadas* | Prometidas ayer, hace 8 días, hoy, mañana y sin fecha | Sólo las dos primeras, la más vieja antes. |
+| CP-22 | *A tiempo* en el reporte | Cuatro recibidas: en fecha, tarde, reprogramada y cerrada con faltante | 25 %. |

@@ -10,6 +10,7 @@ Guía para explicar qué se profesionalizó y por qué. El detalle funcional est
 | Las reglas de cada estado estaban repartidas en comparaciones de texto. | Agregar un estado obligaba a revisar el servicio y dos pantallas. |
 | Los permisos se controlaban sólo en la pantalla y el usuario lo informaba ella. | Otro camino al servicio los salteaba. |
 | Nada avisaba que otro puesto había cambiado la orden. | El último en guardar pisaba al anterior. |
+| No se sabía para cuándo prometía entregar cada proveedor. | Nadie reclamaba un pedido demorado hasta que faltaba el libro. |
 | El correo se enviaba antes de guardar el cambio. | Podía salir un pedido de una orden recién cancelada. |
 
 ## 2. Solución
@@ -20,6 +21,7 @@ Guía para explicar qué se profesionalizó y por qué. El detalle funcional est
 - **Versión y bloqueo:** si otro cambió la orden, no se guarda nada y se cargan los datos actuales.
 - **Correo:** primero se confirma el cambio, después se envía. Si no sale, la orden vuelve a borrador.
 - **Anular una entrega mal cargada:** no se borra. Queda marcada con usuario y motivo, su stock sale y la orden puede reabrirse.
+- **Fecha prometida:** se propone según el plazo del proveedor y se confirma al emitir. La lista muestra las atrasadas y el reporte, quién cumple.
 - **Borradores todo o nada:** se crean todos en un solo guardado, o ninguno.
 
 ## 3. Patrones de diseño del sistema
@@ -63,7 +65,7 @@ fechas y usuario, o decide el destino según lo que falte. Esa lógica igual ter
 
 El bloqueo resuelve el choque **en el mismo instante**; la versión, el choque **con minutos de diferencia**. Hacen falta los dos.
 
-## 5. Diez preguntas
+## 5. Doce preguntas
 
 **1. ¿Por qué State y no un `switch`?**
 Porque el `switch` se repetía en cada operación y en cada pantalla. Ahora las reglas de un estado están en una sola clase.
@@ -100,3 +102,10 @@ La pantalla los usa por comodidad, para no mostrar lo que no corresponde. El ser
 **10. ¿Cómo se probó?**
 Pruebas unitarias de todas las combinaciones de estado y operación. Pruebas de integración contra SQL Server para permisos, versión,
 correo (reemplazado, sin enviar), entregas, reportes y migración, con varias que corren operaciones a la vez.
+
+**11. ¿Por qué *Atrasada* no es un estado?**
+Porque nadie la pasa a ese estado: el paso del tiempo sí. Haría falta un proceso diario que la actualice, y sólo cambiaría un color, no lo
+que se puede hacer con la orden. Se calcula comparando la fecha prometida con la de hoy.
+
+**12. ¿Por qué se guardan dos fechas prometidas?**
+La actual dice cuándo reclamar. La original mide al proveedor: si se midiera con la actual, alcanzaría con reprogramar para cumplir siempre.

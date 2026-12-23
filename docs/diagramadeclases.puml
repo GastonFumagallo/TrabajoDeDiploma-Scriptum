@@ -71,6 +71,7 @@ class Proveedor {
     +PROV_Direccion: string
     +PROV_CondicionFiscal: string
     +PROV_Observaciones: string
+    +PROV_PlazoEntregaDias: int
     +PROV_Activo: bool
     +PROV_Version: int
     +PROV_Libros: List<ProveedorLibro>
@@ -439,6 +440,10 @@ class OrdenReposicion {
     +OR_MotivoCancelacion: string
     +OR_MotivoCierre: string
     +OR_FechaEnvioCorreo: DateTime
+    +OR_FechaPrometida: DateTime
+    +OR_FechaPrometidaOriginal: DateTime
+    +OR_MotivoCambioFecha: string
+    +OR_UsuarioCambioFecha: string
     +OR_Version: int
     +/Estado: EstadoOrdenBase
     +OR_Detalles: List<DetalleOrdenReposicion>
@@ -447,7 +452,9 @@ class OrdenReposicion {
     +Guardar(s: GuardarOrdenSolicitud): ResultadoOperacion
     +GenerarBorradores(libroIds: List<int>): ResultadoBorradores
     +SugerirItems(libroIds: List<int>, proveedorId: int): List<ItemOrdenDTO>
-    +Emitir(ordenId: int, version: int, enviarEmail: bool): ResultadoOperacion
+    +Emitir(ordenId: int, version: int, enviarEmail: bool, fechaPrometida: DateTime): ResultadoOperacion
+    +CambiarFechaPrometida(ordenId: int, version: int, fecha: DateTime, motivo: string): ResultadoOperacion
+    +ContarAtrasadas(): int
     +Recibir(s: RecepcionOrdenSolicitud): ResultadoOperacion
     +Cancelar(ordenId: int, version: int, motivo: string): ResultadoOperacion
     +CerrarConFaltante(ordenId: int, version: int, motivo: string): ResultadoOperacion
