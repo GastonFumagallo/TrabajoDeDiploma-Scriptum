@@ -47,6 +47,7 @@ namespace Vista
         private static readonly OpcionEstadoOrden[] OpcionesEstadoOrden =
         [
             new("Activas", "ACTIVAS"),
+            new("Atrasadas", "ATRASADAS"),
             new("Todas", null),
             new("Pendientes (borrador)", EstadoOrden.Pendiente),
             new("Solicitadas", EstadoOrden.Solicitada),
@@ -168,6 +169,8 @@ namespace Vista
                 Columna(dgvOrdenes, "TotalEstimado", "Estimado", numero: true, formato: "N2", ancho: 112);
                 Columna(dgvOrdenes, "Usuario", "Solicitante", ancho: 118);
                 Columna(dgvOrdenes, "FechaRecepcion", "Recepción", formato: "dd/MM/yy", ancho: 110);
+                Columna(dgvOrdenes, "FechaPrometida", "Prometida", formato: "dd/MM/yy", ancho: 112);
+                Columna(dgvOrdenes, "DiasAtraso", "Atraso", numero: true, ancho: 90);
             };
             dgvOrdenes.CellFormatting += (_, e) =>
             {
@@ -180,6 +183,15 @@ namespace Vista
                     EstadoOrden.RecibidaParcial => FrmOrdenReposicion.ColorParcial,
                     _ => System.Drawing.Color.Black,
                 };
+
+                string columna = dgvOrdenes.Columns[e.ColumnIndex].DataPropertyName;
+                if (columna == nameof(OrdenReposicionDTO.DiasAtraso) && o.DiasAtraso == 0)
+                {
+                    e.Value = string.Empty;   // una columna de ceros taparía las que sí están atrasadas
+                    e.FormattingApplied = true;
+                }
+                else if (o.DiasAtraso > 0 && columna is nameof(OrdenReposicionDTO.DiasAtraso) or nameof(OrdenReposicionDTO.FechaPrometida))
+                    e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = System.Drawing.Color.Firebrick;
             };
             dgvOrdenes.SelectionChanged += (_, _) => ActualizarAcciones();
             dgvOrdenes.CellDoubleClick += async (_, e) => { if (e.RowIndex >= 0) await AbrirOrdenAsync(iniciarRecepcion: false); };
@@ -400,8 +412,11 @@ namespace Vista
             try
             {
                 var ordenes = await OrdenReposicionService.Instancia.ObtenerOrdenesAsync(filtro, ctsFormulario.Token);
+                // Se cuentan todas, aunque la grilla esté filtrada: es lo que hay que reclamar.
+                int atrasadas = await OrdenReposicionService.Instancia.ContarAtrasadasAsync(ctsFormulario.Token);
                 bsOrdenes.DataSource = ordenes;
-                tabOrdenes.Text = $"Órdenes de reposición ({ordenes.Count(o => EstadoOrden.EsActiva(o.EstadoCodigo))} activas)";
+                tabOrdenes.Text = $"Órdenes de reposición ({ordenes.Count(o => EstadoOrden.EsActiva(o.EstadoCodigo))} activas" +
+                    (atrasadas == 0 ? ")" : $" · {atrasadas} atrasada{(atrasadas == 1 ? "" : "s")})");
 
                 if (seleccionarOrdenId is int id)
                     foreach (DataGridViewRow fila in dgvOrdenes.Rows)

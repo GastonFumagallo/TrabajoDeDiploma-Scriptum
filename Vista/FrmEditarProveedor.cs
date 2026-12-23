@@ -47,6 +47,7 @@ namespace Vista
                 .Mapear(nameof(ProveedorEdicionDTO.Telefono), txtTelefono)
                 .Mapear(nameof(ProveedorEdicionDTO.Email), txtEmail)
                 .Mapear(nameof(ProveedorEdicionDTO.Direccion), txtDireccion)
+                .Mapear(nameof(ProveedorEdicionDTO.PlazoEntregaDias), txtPlazo)
                 .Mapear(nameof(ProveedorEdicionDTO.Observaciones), txtObservaciones);
 
             edicion = new EdicionAbm<ProveedorEdicionDTO>(this, new()
@@ -67,7 +68,7 @@ namespace Vista
                 PrimerControl = txtCuit,
             });
 
-            edicion.Vigilar(txtCuit, txtRazonSocial, cbCondicion, txtContacto, txtTelefono, txtEmail, txtDireccion, txtObservaciones);
+            edicion.Vigilar(txtCuit, txtRazonSocial, cbCondicion, txtContacto, txtTelefono, txtEmail, txtDireccion, txtPlazo, txtObservaciones);
             txtCuit.Leave += async (_, _) => await ValidarCuitAsync();
             txtEmail.Leave += (_, _) => ValidarEmailAlSalir();
         }
@@ -87,6 +88,7 @@ namespace Vista
             txtTelefono.Text = p.Telefono;
             txtEmail.Text = p.Email;
             txtDireccion.Text = p.Direccion;
+            txtPlazo.Text = p.PlazoEntregaDias?.ToString();
             txtObservaciones.Text = p.Observaciones;
             lblCuitInfo.Text = "11 dígitos (se aceptan guiones).";
         }
@@ -102,6 +104,7 @@ namespace Vista
             Telefono = txtTelefono.Text,
             Email = txtEmail.Text,
             Direccion = txtDireccion.Text,
+            PlazoEntregaDias = int.TryParse(txtPlazo.Text, out int plazo) ? plazo : null,
             Observaciones = txtObservaciones.Text,
         };
 
@@ -123,6 +126,9 @@ namespace Vista
                 "El teléfono no es válido (sólo números, espacios, guiones, paréntesis y +).");
             validador.Regla(txtEmail, !string.IsNullOrWhiteSpace(txtEmail.Text) && !Identificadores.EsEmailValido(txtEmail.Text),
                 "El email no tiene un formato válido.");
+            validador.Regla(txtPlazo, !string.IsNullOrWhiteSpace(txtPlazo.Text) &&
+                !(int.TryParse(txtPlazo.Text, out int plazo) && plazo is >= 1 and <= Proveedor.MaximoPlazoEntrega),
+                $"El plazo de entrega debe estar entre 1 y {Proveedor.MaximoPlazoEntrega} días.");
 
             validador.EnfocarPrimero();
             return validador.EsValido;

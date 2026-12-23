@@ -36,6 +36,7 @@ namespace Vista
             lblProveedorTitulo = new Label();
             cbProveedor = new ComboBox();
             lblContacto = new Label();
+            lnkEntrega = new LinkLabel();
             panelCarga = new Panel();
             lblBuscarTitulo = new Label();
             txtBuscar = new TextBox();
@@ -93,10 +94,11 @@ namespace Vista
             panelCabecera.Controls.Add(lblProveedorTitulo);
             panelCabecera.Controls.Add(cbProveedor);
             panelCabecera.Controls.Add(lblContacto);
+            panelCabecera.Controls.Add(lnkEntrega);
             panelCabecera.Dock = DockStyle.Top;
             panelCabecera.Location = new Point(0, 0);
             panelCabecera.Name = "panelCabecera";
-            panelCabecera.Size = new Size(1200, 116);
+            panelCabecera.Size = new Size(1200, 142);
             panelCabecera.TabIndex = 0;
             //
             // lblNumero
@@ -169,6 +171,16 @@ namespace Vista
             lblContacto.TabIndex = 6;
             lblContacto.Tag = "BLANCO";
             //
+            // lnkEntrega
+            //
+            lnkEntrega.AutoSize = true;
+            lnkEntrega.LinkArea = new LinkArea(0, 0);
+            lnkEntrega.Location = new Point(14, 112);
+            lnkEntrega.Name = "lnkEntrega";
+            lnkEntrega.Size = new Size(0, 20);
+            lnkEntrega.TabIndex = 7;
+            lnkEntrega.Visible = false;
+            //
             // panelCarga
             //
             panelCarga.Controls.Add(lblBuscarTitulo);
@@ -181,7 +193,7 @@ namespace Vista
             panelCarga.Controls.Add(chkSoloProveedor);
             panelCarga.Controls.Add(lblSeleccion);
             panelCarga.Dock = DockStyle.Top;
-            panelCarga.Location = new Point(0, 116);
+            panelCarga.Location = new Point(0, 142);
             panelCarga.Name = "panelCarga";
             panelCarga.Size = new Size(1200, 96);
             panelCarga.TabIndex = 1;
@@ -623,6 +635,7 @@ namespace Vista
         private Label lblProveedorTitulo;
         private ComboBox cbProveedor;
         private Label lblContacto;
+        private LinkLabel lnkEntrega;
         private Panel panelCarga;
         private Label lblBuscarTitulo;
         private TextBox txtBuscar;
