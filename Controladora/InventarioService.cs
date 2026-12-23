@@ -75,9 +75,12 @@ namespace Controladora
                     Titulo = l.LIB_Titulo,
                     Autor = l.LIB_Autor,
                     Categoria = l.LIB_Genero.GEN_Nombre,
-                    // Proveedor habitual: el asociado con menor precio de compra (subconsulta, no N+1).
-                    ProveedorHabitualId = l.LIB_Proveedores.Where(pl => pl.PL_Proveedor.PROV_Activo).OrderBy(pl => pl.PL_PrecioCompra).Select(pl => (int?)pl.PROV_ID).FirstOrDefault(),
-                    ProveedorHabitual = l.LIB_Proveedores.Where(pl => pl.PL_Proveedor.PROV_Activo).OrderBy(pl => pl.PL_PrecioCompra)
+                    // Proveedor habitual: el marcado o, si no hay, el más barato (subconsulta, no N+1).
+                    ProveedorHabitualId = l.LIB_Proveedores.Where(pl => pl.PL_Proveedor.PROV_Activo)
+                        .OrderByDescending(pl => pl.PL_Habitual).ThenBy(pl => pl.PL_PrecioCompra).ThenBy(pl => pl.PROV_ID)
+                        .Select(pl => (int?)pl.PROV_ID).FirstOrDefault(),
+                    ProveedorHabitual = l.LIB_Proveedores.Where(pl => pl.PL_Proveedor.PROV_Activo)
+                        .OrderByDescending(pl => pl.PL_Habitual).ThenBy(pl => pl.PL_PrecioCompra).ThenBy(pl => pl.PROV_ID)
                         .Select(pl => pl.PL_Proveedor.PROV_Empresa != "" ? pl.PL_Proveedor.PROV_Empresa : pl.PL_Proveedor.PER_Proveedor.PER_Nombre)
                         .FirstOrDefault(),
                     Stock = l.LIB_Stock,
@@ -121,13 +124,14 @@ namespace Controladora
                 .ToListAsync(ct);
         }
 
-        /// <summary>Proveedores asociados a un libro, del más barato al más caro (el primero es el habitual).</summary>
+        /// <summary>Proveedores asociados a un libro: primero el habitual, después del más barato al más caro.</summary>
         public async Task<List<ProveedorDeLibroDTO>> ObtenerProveedoresDeLibroAsync(int libroId, CancellationToken ct = default)
         {
             await using var db = new Libreria();
-            return await db.ProveedoresLibros.AsNoTracking()
+            var proveedores = await db.ProveedoresLibros.AsNoTracking()
                 .Where(pl => pl.LIB_ID == libroId)
-                .OrderBy(pl => pl.PL_PrecioCompra)
+                .OrderByDescending(pl => pl.PL_Proveedor.PROV_Activo).ThenByDescending(pl => pl.PL_Habitual)
+                .ThenBy(pl => pl.PL_PrecioCompra).ThenBy(pl => pl.PROV_ID)
                 .Select(pl => new ProveedorDeLibroDTO
                 {
                     Empresa = pl.PL_Proveedor.PROV_Empresa,
@@ -135,8 +139,31 @@ namespace Controladora
                     Telefono = pl.PL_Proveedor.PER_Proveedor.PER_Telefono,
                     Email = pl.PL_Proveedor.PER_Proveedor.PER_Mail,
                     PrecioCompra = pl.PL_PrecioCompra,
+                    Habitual = !pl.PL_Proveedor.PROV_Activo ? "Inactivo" : pl.PL_Habitual ? "Elegido" : "",
                 })
                 .ToListAsync(ct);
+            if (proveedores.Count > 0 && proveedores[0].Habitual == "") proveedores[0].Habitual = "Por precio";
+            return proveedores;
+        }
+
+        /// <summary>
+        /// Libros con un proveedor marcado para los que otro proveedor activo es al menos 5 % más barato, con el mejor precio.
+        /// Es sólo un aviso: menos que eso no justifica revisar el pedido.
+        /// </summary>
+        public async Task<List<MejorPrecioDTO>> ObtenerMasBaratosAsync(IEnumerable<int> libroIds, CancellationToken ct = default)
+        {
+            var ids = libroIds.Distinct().ToList();
+            await using var db = new Libreria();
+            return await (
+                from h in db.ProveedoresLibros.AsNoTracking()
+                where h.PL_Habitual && h.PL_Proveedor.PROV_Activo && ids.Contains(h.LIB_ID)
+                from m in db.ProveedoresLibros
+                    .Where(m => m.LIB_ID == h.LIB_ID && m.PL_Proveedor.PROV_Activo && m.PL_PrecioCompra <= h.PL_PrecioCompra * 0.95m)
+                    .OrderBy(m => m.PL_PrecioCompra).ThenBy(m => m.PROV_ID).Take(1)
+                orderby h.PL_Libro.LIB_Titulo
+                select new MejorPrecioDTO(h.PL_Libro.LIB_Titulo,
+                    m.PL_Proveedor.PROV_Empresa != "" ? m.PL_Proveedor.PROV_Empresa : m.PL_Proveedor.PER_Proveedor.PER_Nombre,
+                    m.PL_PrecioCompra, h.PL_PrecioCompra)).ToListAsync(ct);
         }
 
         /// <summary>Historial de movimientos de un libro, del más reciente al más antiguo.</summary>
@@ -184,8 +211,9 @@ namespace Controladora
                 {
                     l.LIB_ID, l.LIB_Titulo, l.LIB_Stock,
                     Actual = new ParametrosStock(l.LIB_StockMinimo, l.LIB_PuntoReposicion, l.LIB_StockOptimo),
-                    // El mismo proveedor habitual que muestra el inventario: el activo con menor precio de compra.
-                    Proveedor = l.LIB_Proveedores.Where(pl => pl.PL_Proveedor.PROV_Activo).OrderBy(pl => pl.PL_PrecioCompra)
+                    // El mismo proveedor habitual que muestra el inventario.
+                    Proveedor = l.LIB_Proveedores.Where(pl => pl.PL_Proveedor.PROV_Activo)
+                        .OrderByDescending(pl => pl.PL_Habitual).ThenBy(pl => pl.PL_PrecioCompra).ThenBy(pl => pl.PROV_ID)
                         .Select(pl => new
                         {
                             Nombre = pl.PL_Proveedor.PROV_Empresa != "" ? pl.PL_Proveedor.PROV_Empresa : pl.PL_Proveedor.PER_Proveedor.PER_Nombre,

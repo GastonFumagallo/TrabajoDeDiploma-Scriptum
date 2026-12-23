@@ -554,7 +554,7 @@ namespace Vista
                     return;
                 }
                 using var dlg = new DlgGrilla($"Proveedores — {libro.Titulo}", proveedores,
-                    g => Columna(g, "PrecioCompra", "Precio de compra", numero: true, formato: "N2"), new Size(820, 300));
+                    g => Columna(g, "PrecioCompra", "Precio de compra", numero: true, formato: "N2"), new Size(940, 300));
                 dlg.ShowDialog(this);
             }, "No se pudieron cargar los proveedores.");
         }
@@ -612,8 +612,25 @@ namespace Vista
                 return;
             }
 
+            List<MejorPrecioDTO> masBaratos;
+            try
+            {
+                masBaratos = await InventarioService.Instancia.ObtenerMasBaratosAsync(grupos.SelectMany(g => g).Select(l => l.LibroId), ctsFormulario.Token);
+            }
+            catch (Exception ex)
+            {
+                MostrarError("No se pudieron comparar los precios de los proveedores.", ex);
+                return;
+            }
+            var precios = masBaratos.Count == 0 ? "" : "Más baratos en otro proveedor:\n"
+                + string.Join("\n", masBaratos.Take(8).Select(m => $"• {m.Titulo}: {m.Proveedor}, {m.Precio:C2} (hoy {m.PrecioHabitual:C2})"))
+                + (masBaratos.Count > 8 ? $"\n…y {masBaratos.Count - 8} más." : "");
+
             if (grupos.Count == 1 && sinProveedor.Count == 0)
             {
+                if (precios != "" && MessageBox.Show($"{precios}\n\nLa orden se arma con {grupos[0].First().ProveedorHabitual}, el proveedor habitual. ¿Continuar?",
+                        "Generar orden de reposición", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes)
+                    return;
                 await AbrirFormularioOrdenAsync(new FrmOrdenReposicion(proveedorId: grupos[0].Key, libroIds: grupos[0].Select(l => l.LibroId).ToList()));
                 return;
             }
@@ -622,6 +639,7 @@ namespace Vista
             var aviso = sinProveedor.Count > 0
                 ? $"\n\nSin proveedor asociado (no se incluyen): {string.Join(", ", sinProveedor.Take(5).Select(s => s.Titulo))}{(sinProveedor.Count > 5 ? "…" : "")}"
                 : "";
+            if (precios != "") aviso += "\n\n" + precios;
             if (MessageBox.Show($"Se crearán {grupos.Count} órdenes en borrador, una por proveedor habitual:\n\n{detalle}{aviso}\n\n¿Continuar?",
                     "Generar órdenes de reposición", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;

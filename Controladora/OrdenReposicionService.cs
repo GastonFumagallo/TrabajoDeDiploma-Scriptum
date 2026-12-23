@@ -388,7 +388,8 @@ namespace Controladora
                 {
                     l.LIB_ID,
                     l.LIB_Titulo,
-                    Proveedor = l.LIB_Proveedores.Where(pl => pl.PL_Proveedor.PROV_Activo).OrderBy(pl => pl.PL_PrecioCompra)
+                    Proveedor = l.LIB_Proveedores.Where(pl => pl.PL_Proveedor.PROV_Activo)
+                        .OrderByDescending(pl => pl.PL_Habitual).ThenBy(pl => pl.PL_PrecioCompra).ThenBy(pl => pl.PROV_ID)
                         .Select(pl => new
                         {
                             Id = pl.PROV_ID,

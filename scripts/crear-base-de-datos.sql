@@ -3312,3 +3312,32 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223224529_ProveedorHabitual'
+)
+BEGIN
+    ALTER TABLE [ProveedoresLibros] ADD [PL_Habitual] bit NOT NULL DEFAULT CAST(0 AS bit);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223224529_ProveedorHabitual'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_ProveedoresLibros_UnHabitual] ON [ProveedoresLibros] ([LIB_ID]) WHERE [PL_Habitual] = 1');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223224529_ProveedorHabitual'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261223224529_ProveedorHabitual', N'10.0.8');
+END;
+
+COMMIT;
+GO
+
