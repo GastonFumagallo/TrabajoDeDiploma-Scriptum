@@ -274,6 +274,7 @@ namespace Modelo
         public DateTime? FechaAnulacion { get; set; }
         public string? UsuarioAnulacion { get; set; }
         public string? MotivoAnulacion { get; set; }
+        public string Situacion => Anulada ? "Anulada" : string.Empty;
         public List<LineaRecepcionDTO> Lineas { get; set; } = new();
         public int Unidades => Lineas.Sum(l => l.Cantidad);
         public decimal Monto => Lineas.Sum(l => l.Subtotal);
