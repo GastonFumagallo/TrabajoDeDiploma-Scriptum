@@ -185,8 +185,10 @@ namespace Controladora
                 }
 
                 // 5. Descuento de stock atómico (sólo si todavía alcanza) con su movimiento de historial.
+                //    Siempre por LIB_ID, como las recepciones y devoluciones: si se cruzan, una espera a la otra en vez de
+                //    terminar en deadlock. Los renglones de la venta (paso 6) siguen en el orden del carrito.
                 var movimientos = new List<MovimientoStock>();
-                foreach (var (libroId, cantidad) in cantidades)
+                foreach (var (libroId, cantidad) in cantidades.OrderBy(c => c.Key))
                 {
                     var mov = await RegistroStock.AplicarAsync(db, libroId, -cantidad, TipoMovimientoStock.Venta,
                         usuario, motivo: "Venta", ct: ct);
@@ -404,7 +406,8 @@ namespace Controladora
                     .Select(g => new { LibroId = g.Key, Cantidad = g.Sum(d => d.DV_Cantidad) })
                     .ToListAsync(ct);
 
-                foreach (var d in detalles)
+                // Mismo orden de libros que la venta y las recepciones, para no cruzarse con otra operación.
+                foreach (var d in detalles.OrderBy(d => d.LibroId))
                 {
                     var mov = await RegistroStock.AplicarAsync(db, d.LibroId, d.Cantidad, TipoMovimientoStock.AnulacionVenta,
                         usuario, motivo: "Anulación de venta", observacion: motivo,
