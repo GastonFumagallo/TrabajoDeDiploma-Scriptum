@@ -45,6 +45,38 @@ namespace Pruebas.Integracion
             Assert.Equal(5 + 10, await StockAsync(libroB));
         }
 
+        [Fact(DisplayName = "Anular una entrega de B y A mientras se reciben A y B: se registran las dos operaciones")]
+        public async Task AnularEntregaYRecepcionCruzadas_NoSeBloquean()
+        {
+            Base.IniciarSesion([.. BaseDePruebas.PermisosOrden, "AnularRecepcionOrden"]);
+            var servicio = OrdenReposicionService.Instancia;
+            int orden = await Base.CrearOrdenAsync(await Base.CrearProveedorAsync("Sur"), (libroB, 2, 100m), (libroA, 1, 100m));
+            var datos = (await servicio.ObtenerOrdenAsync(orden))!;
+            var recibir = await servicio.RecibirAsync(new RecepcionOrdenSolicitud
+            {
+                OrdenId = orden, Version = datos.Version,
+                Lineas = [.. datos.Items.OrderBy(i => i.DetalleId).Select(i => (i.DetalleId!.Value, i.CantidadPedida, 100m))],
+            });
+            Assert.True(recibir.Exito, recibir.Mensaje);
+            int recepcion = (await servicio.ObtenerRecepcionesAsync(orden)).Single().RecepcionId, version = (await servicio.ObtenerOrdenAsync(orden))!.Version;
+
+            // La recepción guarda los renglones por libro. Se invierten para que el orden dependa sólo de la anulación.
+            await using (var db = new Libreria())
+            {
+                var renglones = await db.DetallesRecepcion.AsNoTracking().OrderBy(d => d.DRE_ID).ToListAsync();
+                var (a, b) = (renglones[0], renglones[1]);
+                await db.DetallesRecepcion.ExecuteUpdateAsync(s => s
+                    .SetProperty(d => d.DOR_ID, d => d.DRE_ID == a.DRE_ID ? b.DOR_ID : a.DOR_ID)
+                    .SetProperty(d => d.DRE_Cantidad, d => d.DRE_ID == a.DRE_ID ? b.DRE_Cantidad : a.DRE_Cantidad));
+            }
+
+            var resultado = await CruzarConRecepcionAsync(() => servicio.AnularRecepcionAsync(orden, recepcion, version, "Mal cargada"));
+
+            Assert.True(resultado.Exito, resultado.Mensaje);
+            Assert.Equal(5 + 10, await StockAsync(libroA));
+            Assert.Equal(5 + 10, await StockAsync(libroB));
+        }
+
         [Fact(DisplayName = "El ticket conserva el orden del carrito")]
         public async Task ElTicketConservaElOrdenDelCarrito()
         {
@@ -66,7 +98,7 @@ namespace Pruebas.Integracion
         /// Fuerza el cruce sin depender de los tiempos: con B retenido por una tercera transacción, arranca la operación
         /// y, cuando ya está esperando, la recepción. Recién con las dos en espera se suelta B.
         /// </summary>
-        private async Task<ResultadoVenta> CruzarConRecepcionAsync(Func<Task<ResultadoVenta>> operacion)
+        private async Task<T> CruzarConRecepcionAsync<T>(Func<Task<T>> operacion)
         {
             await using var reten = new Libreria();
             await using var tx = await reten.Database.BeginTransactionAsync();

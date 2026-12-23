@@ -3128,3 +3128,63 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223171104_AnularRecepciones'
+)
+BEGIN
+    ALTER TABLE [RecepcionesOrden] ADD [REC_Anulada] bit NOT NULL DEFAULT CAST(0 AS bit);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223171104_AnularRecepciones'
+)
+BEGIN
+    ALTER TABLE [RecepcionesOrden] ADD [REC_FechaAnulacion] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223171104_AnularRecepciones'
+)
+BEGIN
+    ALTER TABLE [RecepcionesOrden] ADD [REC_MotivoAnulacion] nvarchar(250) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223171104_AnularRecepciones'
+)
+BEGIN
+    ALTER TABLE [RecepcionesOrden] ADD [REC_UsuarioAnulacion] nvarchar(100) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223171104_AnularRecepciones'
+)
+BEGIN
+
+    DECLARE @inv int = (SELECT TOP 1 FORM_ID FROM Formularios WHERE FORM_Nombre = N'FrmGestionarInventario');
+    INSERT INTO Acciones (ACC_Nombre, FORM_ID)
+    SELECT N'AnularRecepcionOrden', @inv WHERE NOT EXISTS (SELECT 1 FROM Acciones WHERE ACC_Nombre = N'AnularRecepcionOrden');
+    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+    SELECT a.ACC_ID, g.GRU_ID FROM Acciones a CROSS JOIN Grupos g
+    WHERE a.ACC_Nombre = N'AnularRecepcionOrden' AND g.GRU_Nombre = N'Administrador'
+      AND NOT EXISTS (SELECT 1 FROM AccionGrupo ag WHERE ag.AccionesACC_ID = a.ACC_ID AND ag.GruposGRU_ID = g.GRU_ID);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223171104_AnularRecepciones'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261223171104_AnularRecepciones', N'10.0.8');
+END;
+
+COMMIT;
+GO
+

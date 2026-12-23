@@ -21,6 +21,7 @@ class OrdenReposicion <<Contexto>> {
     +Recibir(ahora: DateTime, usuario: string, quedaPendiente: bool): string
     +Cancelar(ahora: DateTime, usuario: string, motivo: string): string
     +CerrarConFaltante(ahora: DateTime, usuario: string, motivo: string): string
+    +AnularEntrega(ultimaVigente: RecepcionOrden, quedaPendiente: bool): string
 }
 
 abstract class EstadoOrdenBase <<Estado>> {
@@ -32,6 +33,7 @@ abstract class EstadoOrdenBase <<Estado>> {
     +PuedeRecibir: bool
     +PuedeCancelar: bool
     +PuedeCerrarConFaltante: bool
+    +PuedeAnularEntrega: bool
     --
     +Editar(orden): string
     +Emitir(orden, ahora): string
@@ -39,6 +41,7 @@ abstract class EstadoOrdenBase <<Estado>> {
     +Recibir(orden, ahora, usuario, quedaPendiente): string
     +Cancelar(orden, ahora, usuario, motivo): string
     +CerrarConFaltante(orden, ahora, usuario, motivo): string
+    +AnularEntrega(orden, ultimaVigente, quedaPendiente): string
 }
 
 class EstadoPendiente <<Estado concreto>> {
@@ -55,8 +58,11 @@ class EstadoSolicitada <<Estado concreto>> {
 class EstadoRecibidaParcial <<Estado concreto>> {
     +Recibir()
     +CerrarConFaltante()
+    +AnularEntrega()
 }
-class EstadoRecibida <<Estado concreto>>
+class EstadoRecibida <<Estado concreto>> {
+    +AnularEntrega()
+}
 class EstadoCancelada <<Estado concreto>>
 
 class EstadosOrdenFactory {

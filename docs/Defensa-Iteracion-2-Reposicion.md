@@ -19,6 +19,7 @@ Guía para explicar qué se profesionalizó y por qué. El detalle funcional est
 - **Permisos y usuario en el servicio:** cada operación exige su permiso y toma el usuario de la sesión.
 - **Versión y bloqueo:** si otro cambió la orden, no se guarda nada y se cargan los datos actuales.
 - **Correo:** primero se confirma el cambio, después se envía. Si no sale, la orden vuelve a borrador.
+- **Anular una entrega mal cargada:** no se borra. Queda marcada con usuario y motivo, su stock sale y la orden puede reabrirse.
 - **Borradores todo o nada:** se crean todos en un solo guardado, o ninguno.
 
 ## 3. Patrones de diseño del sistema
@@ -69,6 +70,8 @@ Porque el `switch` se repetía en cada operación y en cada pantalla. Ahora las 
 
 **2. ¿Qué hubo que tocar para agregar *Recibida parcialmente*?**
 Su clase, su lugar en la fábrica y las transiciones que llegan a ella. Las pantallas preguntan `PuedeRecibir`, no el nombre del estado.
+Para agregar una *operación* (anular una entrega) alcanzó con sumarla al estado abstracto, que la rechaza por defecto, y redefinirla
+en los dos estados que la permiten. Los otros tres no se tocaron.
 
 **3. ¿Por qué se guarda un texto y no la clase?**
 La base guarda datos, no comportamiento. La fábrica obtiene la clase a partir del texto. Como los estados no tienen datos propios,

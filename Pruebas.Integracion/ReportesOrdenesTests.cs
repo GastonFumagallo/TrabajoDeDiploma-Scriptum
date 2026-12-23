@@ -34,6 +34,19 @@ namespace Pruebas.Integracion
             Assert.Equal((20, 14, 2_000m, 1_440m, 0.8m), (f.UnidadesPedidas, f.UnidadesRecibidas, f.MontoEstimado, f.MontoRecibido, f.Cumplimiento));
         }
 
+        [Fact(DisplayName = "Una entrega anulada no cuenta en ningún reporte")]
+        public async Task NoCuentaLasAnuladas()
+        {
+            Base.IniciarSesion([.. BaseDePruebas.PermisosOrden, "AnularRecepcionOrden"]);
+            int segunda = (await Servicio.ObtenerRecepcionesAsync(parcial))[1].RecepcionId;
+            Assert.True((await Servicio.AnularRecepcionAsync(parcial, segunda, (await LeerAsync(parcial)).Version, "Mal cargada")).Exito);
+
+            var f = Assert.Single((await ReporteAsync(TipoReporte.ComprasPorProveedor)).Filas.Cast<ComprasProveedorDTO>());
+            Assert.Equal((12, 1_200m, 0.8m), (f.UnidadesRecibidas, f.MontoRecibido, f.Cumplimiento));
+            var orden = (await ReporteAsync(TipoReporte.OrdenesReposicion)).Filas.Cast<OrdenReporteDTO>().Single(x => x.OrdenId == parcial);
+            Assert.Equal((4, 400m), (orden.UnidadesRecibidas, orden.MontoRecibido));
+        }
+
         [Fact(DisplayName = "Órdenes: la parcial muestra lo recibido hasta ahora")]
         public async Task Ordenes()
         {

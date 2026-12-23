@@ -865,7 +865,7 @@ namespace Controladora
 
             // Lo recibido sale de cada entrega, a su costo.
             var porEntrega = await db.DetallesRecepcion.AsNoTracking()
-                .Where(d => ordenesIds.Contains(d.DRE_Recepcion.OR_ID))
+                .Where(d => ordenesIds.Contains(d.DRE_Recepcion.OR_ID) && !d.DRE_Recepcion.REC_Anulada)
                 .GroupBy(d => d.DRE_Recepcion.REC_Orden.OR_PROV_ID)
                 .Select(g => new
                 {
@@ -953,9 +953,9 @@ namespace Controladora
                     EstadoCodigo = o.OR_Estado,
                     Items = o.OR_Detalles.Count(),
                     UnidadesPedidas = o.OR_Detalles.Sum(d => (int?)d.DOR_CantidadPedida) ?? 0,
-                    UnidadesRecibidas = o.OR_Recepciones.SelectMany(r => r.REC_Detalles).Sum(d => (int?)d.DRE_Cantidad) ?? 0,
+                    UnidadesRecibidas = o.OR_Recepciones.Where(r => !r.REC_Anulada).SelectMany(r => r.REC_Detalles).Sum(d => (int?)d.DRE_Cantidad) ?? 0,
                     MontoEstimado = o.OR_Detalles.Sum(d => (decimal?)(d.DOR_CantidadPedida * d.DOR_CostoUnitario)) ?? 0m,
-                    MontoRecibido = o.OR_Recepciones.SelectMany(r => r.REC_Detalles).Sum(d => (decimal?)(d.DRE_Cantidad * d.DRE_Costo)) ?? 0m,
+                    MontoRecibido = o.OR_Recepciones.Where(r => !r.REC_Anulada).SelectMany(r => r.REC_Detalles).Sum(d => (decimal?)(d.DRE_Cantidad * d.DRE_Costo)) ?? 0m,
                     FechaRecepcion = o.OR_FechaRecepcion,
                 })
                 .ToListAsync(ct);

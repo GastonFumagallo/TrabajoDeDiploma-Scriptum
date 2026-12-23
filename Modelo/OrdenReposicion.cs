@@ -54,7 +54,7 @@ namespace Modelo
 
         public DateTime? OR_FechaSolicitud { get; set; }
 
-        /// <summary>Última entrega, o cierre con faltante.</summary>
+        /// <summary>Última entrega vigente, o cierre con faltante.</summary>
         public DateTime? OR_FechaRecepcion { get; set; }
 
         [StringLength(100)]
@@ -97,6 +97,7 @@ namespace Modelo
         public string? Recibir(DateTime ahora, string usuario, bool quedaPendiente) => Estado.Recibir(this, ahora, usuario, quedaPendiente);
         public string? Cancelar(DateTime ahora, string usuario, string motivo) => Estado.Cancelar(this, ahora, usuario, motivo);
         public string? CerrarConFaltante(DateTime ahora, string usuario, string motivo) => Estado.CerrarConFaltante(this, ahora, usuario, motivo);
+        public string? AnularEntrega(RecepcionOrden? ultimaVigente, bool quedaPendiente) => Estado.AnularEntrega(this, ultimaVigente, quedaPendiente);
 
         #endregion
     }

@@ -205,7 +205,7 @@ namespace Modelo
         public int YaRecibida { get; set; }
         public int Pendiente => DetalleOrdenReposicion.Pendiente(CantidadPedida, YaRecibida);
 
-        /// <summary>Costo de la última entrega de este libro en la orden, o null si todavía no llegó nada.</summary>
+        /// <summary>Costo de la última entrega vigente de este libro en la orden, o null si no hay ninguna.</summary>
         public decimal? UltimoCosto { get; set; }
         /// <summary>Costo que se propone al recibir: si una entrega anterior vino a otro precio, vale ese y no el pactado.</summary>
         public decimal CostoEsperado => UltimoCosto ?? CostoUnitario;
@@ -231,10 +231,12 @@ namespace Modelo
         public string? MotivoCancelacion { get; set; }
         /// <summary>Por qué se cerró sin que llegara todo.</summary>
         public string? MotivoCierre { get; set; }
-        /// <summary>Suma de las entregas, cada una a su costo.</summary>
+        /// <summary>Suma de las entregas vigentes, cada una a su costo.</summary>
         public decimal MontoRecibido { get; set; }
         /// <summary>null si se pidió por otro medio (o todavía no se pidió).</summary>
         public DateTime? FechaEnvioCorreo { get; set; }
+        /// <summary>true si hubo alguna entrega, aunque estén todas anuladas.</summary>
+        public bool TieneRecepciones { get; set; }
         public List<ItemOrdenDTO> Items { get; set; } = new();
     }
 
@@ -264,9 +266,15 @@ namespace Modelo
     /// <summary>Una entrega ya registrada, con su detalle.</summary>
     public sealed class RecepcionDTO
     {
+        public int RecepcionId { get; set; }
         public DateTime Fecha { get; set; }
         public string? Usuario { get; set; }
         public string? Remito { get; set; }
+        public bool Anulada { get; set; }
+        public DateTime? FechaAnulacion { get; set; }
+        public string? UsuarioAnulacion { get; set; }
+        public string? MotivoAnulacion { get; set; }
+        public string Situacion => Anulada ? "Anulada" : string.Empty;
         public List<LineaRecepcionDTO> Lineas { get; set; } = new();
         public int Unidades => Lineas.Sum(l => l.Cantidad);
         public decimal Monto => Lineas.Sum(l => l.Subtotal);
@@ -277,6 +285,7 @@ namespace Modelo
         public string Titulo { get; set; } = string.Empty;
         public int Cantidad { get; set; }
         public decimal Costo { get; set; }
+        public int StockActual { get; set; }
         public decimal Subtotal => Cantidad * Costo;
     }
 

@@ -55,7 +55,9 @@ namespace Vista
         private bool modificado;
         private bool ocupado;
         private int version;
-        private decimal montoRecibido;   // de las entregas ya registradas
+        private decimal montoRecibido;   // de las entregas vigentes
+        private bool tieneRecepciones;   // también si están todas anuladas
+        private bool cerradaConFaltante;
         private bool cargando = true;
 
         /// <summary>Id de la orden (null mientras es una orden nueva sin guardar). Lo usa el inventario para re-seleccionarla.</summary>
@@ -170,6 +172,8 @@ namespace Vista
             estado = orden.EstadoCodigo;
             version = orden.Version;
             montoRecibido = orden.MontoRecibido;
+            tieneRecepciones = orden.TieneRecepciones;
+            cerradaConFaltante = orden.MotivoCierre != null;
             modoRecepcion = false;
             cargando = true;
             cbProveedor.SelectedItem = proveedores.FirstOrDefault(p => p.ProveedorId == orden.ProveedorId);
@@ -301,7 +305,7 @@ namespace Vista
             btnEmitir.Visible = editable && Estado.PuedeEmitir;
             btnRecibir.Visible = Estado.PuedeRecibir && permisos.TienePermiso(OrdenReposicionService.PermisoRecibir);
             btnRecibir.Text = modoRecepcion ? "Confirmar recepción" : "Registrar recepción";
-            btnRecepciones.Visible = hayEntregas;
+            btnRecepciones.Visible = tieneRecepciones;
             btnCerrarFaltante.Visible = Estado.PuedeCerrarConFaltante && !modoRecepcion && permisos.TienePermiso(OrdenReposicionService.PermisoCancelar);
             btnCerrar.Text = modoRecepcion ? "Cancelar" : "Cerrar";
 
@@ -766,12 +770,26 @@ namespace Vista
         private async Task VerRecepcionesAsync()
         {
             if (OrdenId is not int ordenId) return;
+            // Mientras se carga una entrega sólo se consulta: anular otra recargaría la orden y se perdería lo cargado.
+            bool puedeAnular = !modoRecepcion && Estado.PuedeAnularEntrega &&
+                               PermisoService.Instancia.TienePermiso(OrdenReposicionService.PermisoAnularRecepcion);
+            (int RecepcionId, string Motivo)? anulacion = null;
             await EjecutarAsync(async () =>
             {
                 var recepciones = await OrdenReposicionService.Instancia.ObtenerRecepcionesAsync(ordenId, cts.Token);
-                using var frm = new FrmRecepcionesOrden(OrdenReposicion.FormatearNumero(ordenId), recepciones);
+                using var frm = new FrmRecepcionesOrden(OrdenReposicion.FormatearNumero(ordenId), recepciones, puedeAnular, cerradaConFaltante);
                 frm.ShowDialog(this);
+                anulacion = frm.Anulacion;
             }, "No se pudieron cargar las recepciones.");
+            if (anulacion is not var (recepcionId, motivo)) return;
+
+            await EjecutarAsync(async () =>
+            {
+                var r = await OrdenReposicionService.Instancia.AnularRecepcionAsync(ordenId, recepcionId, version, motivo, cts.Token);
+                MessageBox.Show(r.Mensaje, r.Exito ? "Entrega anulada" : "No se pudo anular la entrega",
+                    MessageBoxButtons.OK, r.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                await RecargarAsync(ordenId, r.Mensaje);
+            }, "No se pudo anular la entrega. No se modificó el stock.");
         }
 
         private async Task CerrarConFaltanteAsync()

@@ -259,6 +259,59 @@ namespace Pruebas.Integracion
             }
         }
 
+        [Fact(DisplayName = "Anular recepciones: el permiso es sólo de Administrador, y al volver atrás no reaparecen las anuladas")]
+        public async Task AnularRecepciones_PermisoYVuelta()
+        {
+            await using var db = await BaseVaciaAsync();
+            try
+            {
+                var migrador = db.GetService<IMigrator>();
+                string anterior = db.Database.GetMigrations().Single(m => m.EndsWith("_OrdenesEntregasParciales"));
+                await migrador.MigrateAsync(anterior);
+                await db.Database.ExecuteSqlRawAsync(@"
+                    DELETE FROM Grupos WHERE GRU_Nombre IN (N'Administrador', N'Mostrador');
+                    DECLARE @estado int = (SELECT TOP 1 EST_GRU_ID FROM Estados_Grupos WHERE EST_GRU_Nombre = N'Activo');
+                    INSERT INTO Grupos (GRU_Nombre, GRU_Descripcion, EST_GRU_ID)
+                    VALUES (N'Administrador', N'', @estado), (N'Mostrador', N'', @estado);
+                    INSERT INTO Generos (GEN_Nombre, GEN_Descripcion) VALUES (N'Novela', N'');
+                    DECLARE @genero int = SCOPE_IDENTITY();
+                    INSERT INTO Libros (LIB_Titulo, LIB_Autor, LIB_Descripcion, LIB_Editorial, LIB_Stock, LIB_AñoPublicacion, GEN_ID, LIB_PrecioVenta,
+                                        LIB_StockMinimo, LIB_PuntoReposicion, LIB_StockOptimo, LIB_PrecioCosto, LIB_Activo, LIB_Version)
+                    VALUES (N'Rayuela', N'', N'', N'', 6, 1963, @genero, 200, 2, 5, 10, 100, 1, 0);
+                    DECLARE @libro int = SCOPE_IDENTITY();
+                    INSERT INTO Personas (PER_Nombre, PER_Mail, PER_Telefono, PER_DNI) VALUES (N'x', N'', N'', 0);
+                    INSERT INTO Proveedores (PER_ID, PROV_Empresa, PROV_Activo, PROV_Version) VALUES (SCOPE_IDENTITY(), N'Sur', 1, 0);
+                    INSERT INTO OrdenesReposicion (OR_PROV_ID, OR_Fecha, OR_Estado, OR_Version)
+                    VALUES (SCOPE_IDENTITY(), '20261201', N'RECIBIDA_PARCIAL', 0);
+                    INSERT INTO DetallesOrdenReposicion (OR_ID, LIB_ID, DOR_CantidadPedida, DOR_CostoUnitario) VALUES (SCOPE_IDENTITY(), @libro, 10, 100);
+                    DECLARE @item int = SCOPE_IDENTITY(), @orden int = (SELECT OR_ID FROM OrdenesReposicion);
+                    INSERT INTO RecepcionesOrden (OR_ID, REC_Fecha) VALUES (@orden, '20261202');
+                    INSERT INTO DetallesRecepcion (REC_ID, DOR_ID, DRE_Cantidad, DRE_Costo) VALUES (SCOPE_IDENTITY(), @item, 6, 100);
+                    INSERT INTO RecepcionesOrden (OR_ID, REC_Fecha) VALUES (@orden, '20261203');
+                    INSERT INTO DetallesRecepcion (REC_ID, DOR_ID, DRE_Cantidad, DRE_Costo) VALUES (SCOPE_IDENTITY(), @item, 4, 100);");
+
+                await migrador.MigrateAsync();
+                Assert.Equal(new[] { false, false }, await db.RecepcionesOrden.Select(r => r.REC_Anulada).ToListAsync());
+                var accion = await db.Acciones.AsNoTracking().SingleAsync(a => a.ACC_Nombre == "AnularRecepcionOrden");
+                Assert.Equal(await db.Acciones.Where(a => a.ACC_Nombre == "AjustarStock").Select(a => a.FORM_ID).SingleAsync(), accion.FORM_ID);
+                Assert.Equal(new[] { "Administrador" },
+                    await db.Grupos.Where(g => g.Acciones.Any(a => a.ACC_ID == accion.ACC_ID)).Select(g => g.GRU_Nombre).ToListAsync());
+
+                await db.Database.ExecuteSqlRawAsync("UPDATE RecepcionesOrden SET REC_Anulada = 1 WHERE REC_Fecha = '20261203'");
+                await migrador.MigrateAsync(anterior);
+                Assert.Equal(new[] { 6 }, await db.DetallesRecepcion.Select(d => d.DRE_Cantidad).ToListAsync());
+
+                // Al aplicarla otra vez, el permiso no se repite.
+                await migrador.MigrateAsync();
+                Assert.False(await db.RecepcionesOrden.Select(r => r.REC_Anulada).SingleAsync());
+                Assert.Equal(1, await db.Acciones.CountAsync(a => a.ACC_Nombre == "AnularRecepcionOrden"));
+            }
+            finally
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+
         [Fact(DisplayName = "Entregas parciales: las órdenes recibidas se convierten sin cambiar unidades, montos ni stock, y se puede volver")]
         public async Task OrdenesEntregasParciales_Conversion()
         {
