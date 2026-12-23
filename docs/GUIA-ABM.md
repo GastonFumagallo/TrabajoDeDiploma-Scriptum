@@ -77,13 +77,14 @@ Reglas:
 - **Proveedores:**
   - El CUIT es obligatorio y único; se guarda solo con dígitos y se muestra como `30-12345678-9`.
   - El contacto (nombre, teléfono, email) vive en `Persona`.
-  - Los proveedores inactivos no se ofrecen en fichas de libro ni en órdenes nuevas, y no cuentan como "proveedor habitual".
+  - Los proveedores inactivos no se ofrecen en fichas de libro ni en órdenes nuevas, y no cuentan como "proveedor habitual" aunque estén marcados.
 - **Clientes:**
   - El documento puede ser DNI (7-8 dígitos) o CUIT (11 dígitos) y es único.
   - `PER_DNI` se mantiene sincronizado para las pantallas que buscan por DNI.
   - "Consumidor Final" (`CLI_ConsumidorFinal`) es de sistema: no se edita ni se da de baja, y el punto de venta lo usa por defecto.
   - Los clientes inactivos no aparecen en el punto de venta.
-- **Libros:** ISBN opcional pero único, margen positivo y el stock solo se carga en el alta.
+- **Libros:** ISBN opcional pero único, margen positivo y el stock solo se carga en el alta. A lo sumo un proveedor marcado como habitual (`PL_Habitual`); la marca
+  nueva se guarda después de sacar la anterior, por el índice único.
 
 ### Datos existentes al migrar
 

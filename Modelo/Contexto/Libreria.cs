@@ -147,6 +147,13 @@ namespace Modelo.Contexto
                 .WithMany(l => l.LIB_Proveedores)
                 .HasForeignKey(pl => pl.LIB_ID);
 
+            // Un solo proveedor habitual por libro, aunque dos puestos lo elijan a la vez.
+            modelBuilder.Entity<ProveedorLibro>().HasIndex(pl => pl.LIB_ID);
+            modelBuilder.Entity<ProveedorLibro>()
+                .HasIndex(pl => pl.LIB_ID, "UX_ProveedoresLibros_UnHabitual")
+                .IsUnique()
+                .HasFilter("[PL_Habitual] = 1");
+
             // ── Control de caja ──────────────────────────────────────────────────────────
             modelBuilder.Entity<Caja>(caja =>
             {

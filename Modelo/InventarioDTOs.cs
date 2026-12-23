@@ -185,7 +185,12 @@ namespace Modelo
         public string? Telefono { get; set; }
         public string? Email { get; set; }
         public decimal PrecioCompra { get; set; }
+        /// <summary>"Elegido", "Por precio", "Inactivo" o vacío.</summary>
+        public string Habitual { get; set; } = string.Empty;
     }
+
+    /// <summary>Otro proveedor vende el libro bastante más barato que el habitual.</summary>
+    public sealed record MejorPrecioDTO(string Titulo, string Proveedor, decimal Precio, decimal PrecioHabitual);
 
     /// <summary>Opción simple para combos (géneros, proveedores).</summary>
     public sealed record OpcionDTO(int Id, string Nombre)

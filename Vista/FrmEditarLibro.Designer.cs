@@ -67,6 +67,7 @@ namespace Vista
             numPrecioCompra = new NumericUpDown();
             btnAgregarProveedor = new Button();
             dgvProveedores = new DataGridView();
+            lblHabitual = new Label();
             btnGuardar = new Button();
             btnCancelar = new Button();
             lblEstadoLibro = new Label();
@@ -417,12 +418,21 @@ namespace Vista
             numOptimo.TabIndex = 3;
             numOptimo.TextAlign = HorizontalAlignment.Right;
             //
+            // lblHabitual
+            //
+            lblHabitual.AutoSize = true;
+            lblHabitual.Location = new Point(14, 248);
+            lblHabitual.Name = "lblHabitual";
+            lblHabitual.TabIndex = 4;
+            lblHabitual.Text = "Sin marcar ninguno, se usa el más barato.";
+            //
             // gbProveedores
             //
             gbProveedores.Controls.Add(cbProveedor);
             gbProveedores.Controls.Add(numPrecioCompra);
             gbProveedores.Controls.Add(btnAgregarProveedor);
             gbProveedores.Controls.Add(dgvProveedores);
+            gbProveedores.Controls.Add(lblHabitual);
             gbProveedores.Location = new Point(464, 294);
             gbProveedores.Name = "gbProveedores";
             gbProveedores.Size = new Size(434, 278);
@@ -470,7 +480,7 @@ namespace Vista
             dgvProveedores.Name = "dgvProveedores";
             dgvProveedores.RowHeadersVisible = false;
             dgvProveedores.RowHeadersWidth = 51;
-            dgvProveedores.Size = new Size(406, 196);
+            dgvProveedores.Size = new Size(406, 172);
             dgvProveedores.TabIndex = 3;
             //
             // btnGuardar
@@ -589,6 +599,7 @@ namespace Vista
         private NumericUpDown numPrecioCompra;
         private Button btnAgregarProveedor;
         private DataGridView dgvProveedores;
+        private Label lblHabitual;
         private Button btnGuardar;
         private Button btnCancelar;
         private Label lblEstadoLibro;

@@ -102,6 +102,7 @@ namespace Controladora.Abm
                             ProveedorId = pl.PROV_ID,
                             Proveedor = pl.PL_Proveedor.PROV_Empresa != "" ? pl.PL_Proveedor.PROV_Empresa : pl.PL_Proveedor.PER_Proveedor.PER_Nombre,
                             PrecioCompra = pl.PL_PrecioCompra,
+                            Habitual = pl.PL_Habitual,
                         }).ToList(),
                 })
                 .FirstOrDefaultAsync(ct);
@@ -213,16 +214,24 @@ namespace Controladora.Abm
                 libro.LIB_PuntoReposicion = dto.PuntoReposicion;
                 libro.LIB_StockOptimo = dto.StockOptimo;
 
-                SincronizarProveedores(db, libro, dto.Proveedores);
+                int? habitual = dto.Proveedores.FirstOrDefault(p => p.Habitual)?.ProveedorId;
+                SincronizarProveedores(db, libro, dto.Proveedores, habitual);
 
                 // Trazabilidad: un registro por campo modificado (en el alta, todos), en la misma transacción.
                 var despues = AuditoriaLibros.Instantanea(libro,
                     await AuditoriaLibros.NombreGeneroAsync(db, dto.GeneroId, ct),
-                    await AuditoriaLibros.DescribirProveedoresAsync(db, dto.Proveedores.Select(p => (p.ProveedorId, p.PrecioCompra)), ct));
+                    await AuditoriaLibros.DescribirProveedoresAsync(db, dto.Proveedores.Select(p => (p.ProveedorId, p.PrecioCompra, p.Habitual)), ct));
                 AuditoriaLibros.Registrar(db, libro, AuditoriaLibros.Comparar(antes, despues,
                     antes == null ? OperacionAuditoriaLibro.Alta : OperacionAuditoriaLibro.Modificacion, usuario, DateTime.Now));
 
                 await GuardarCambiosAsync(db, ct, campoUnico: nameof(LibroEdicionDTO.ISBN), etiquetaUnico: "ISBN");
+
+                // La marca nueva va en un segundo guardado: con la anterior todavía puesta, chocaría con el índice único.
+                if (libro.LIB_Proveedores.FirstOrDefault(pl => pl.PROV_ID == habitual) is { PL_Habitual: false } elegido)
+                {
+                    elegido.PL_Habitual = true;
+                    await db.SaveChangesAsync(ct);
+                }
                 await tx.CommitAsync(ct);
                 return libro.LIB_ID;
             }
@@ -313,6 +322,7 @@ namespace Controladora.Abm
                 "El stock óptimo debe ser mayor a 0 y no menor que el punto de reposición.");
             e.Si(dto.Proveedores.GroupBy(p => p.ProveedorId).Any(g => g.Count() > 1), nameof(dto.Proveedores), "Hay proveedores repetidos.");
             e.Si(dto.Proveedores.Any(p => p.PrecioCompra <= 0), nameof(dto.Proveedores), "El precio de compra de cada proveedor debe ser mayor a 0.");
+            e.Si(dto.Proveedores.Count(p => p.Habitual) > 1, nameof(dto.Proveedores), "Sólo un proveedor puede ser el habitual.");
 
             if (!await db.Generos.AnyAsync(g => g.GEN_ID == dto.GeneroId, ct))
                 e.Si(true, nameof(dto.GeneroId), "Seleccione un género válido.");
@@ -338,8 +348,9 @@ namespace Controladora.Abm
             e.Lanzar();
         }
 
-        /// <summary>Deja las asociaciones libro-proveedor exactamente como vienen en el DTO (alta, baja y cambio de precio).</summary>
-        private static void SincronizarProveedores(Libreria db, Libro libro, List<ProveedorPrecioDTO> deseados)
+        /// <summary>Deja las asociaciones libro-proveedor exactamente como vienen en el DTO (alta, baja y cambio de precio).
+        /// Saca la marca de habitual a quien ya no lo es; ponerla es un paso aparte.</summary>
+        private static void SincronizarProveedores(Libreria db, Libro libro, List<ProveedorPrecioDTO> deseados, int? habitual)
         {
             var porId = deseados.ToDictionary(p => p.ProveedorId);
 
@@ -349,6 +360,7 @@ namespace Controladora.Abm
                     db.ProveedoresLibros.Remove(actual);
                 else if (actual.PL_PrecioCompra != deseado.PrecioCompra)
                     actual.PL_PrecioCompra = Math.Round(deseado.PrecioCompra, 2);
+                if (actual.PROV_ID != habitual) actual.PL_Habitual = false;
             }
 
             var existentes = libro.LIB_Proveedores.Select(pl => pl.PROV_ID).ToHashSet();

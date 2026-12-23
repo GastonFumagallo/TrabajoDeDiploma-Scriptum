@@ -149,6 +149,12 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 3. Marca los libros que quiere cambiar, presiona "Aplicar" y confirma.
 4. El sistema los guarda todos juntos y los audita. Los pedidos siguientes usan el óptimo nuevo (RN-01).
 
+**A17 — Elegir el proveedor habitual de un libro** (antes del paso 1)
+1. En la ficha del libro, el actor marca "Habitual" en uno de sus proveedores y guarda. Si lo desmarca, se vuelve al más barato (RN-28).
+
+**A18 — Otro proveedor es más barato** (paso 1)
+1. El sistema muestra cada libro, el otro proveedor y los dos precios (RN-30). El actor sigue con el habitual o cancela.
+
 ---
 
 ## 6. Flujos de excepción
@@ -210,6 +216,9 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | RN-25 | No se sugiere nada, y se dice por qué, si el libro vendió menos de 3 unidades, tiene menos de 30 días en el catálogo, no tiene un proveedor activo o éste no tiene plazo cargado. |
 | RN-26 | Si el libro estuvo sin stock en el período, se sugiere igual y se avisa que puede quedar corto. |
 | RN-27 | Los parámetros nunca cambian solos: siempre los aplica una persona. |
+| RN-28 | El proveedor habitual de un libro es el marcado en su ficha, si está activo. Si no hay, es el activo más barato. Vale para el inventario, las órdenes y los parámetros sugeridos. |
+| RN-29 | Cada libro tiene a lo sumo un proveedor marcado. Una entrega o la baja del proveedor no cambian la marca. |
+| RN-30 | Se avisa si otro proveedor activo es al menos 5 % más barato que el marcado. Es sólo un aviso: no cambia el pedido. |
 
 ---
 
@@ -274,3 +283,6 @@ programa contra una base de prueba.
 | CP-30 | Ventas que no cuentan | Una anulada, una de hoy, una de hace 91 días y una devolución | Sólo suma lo vendido en el período, menos lo devuelto. |
 | CP-31 | Libro nuevo | Entró hace 45 días; otro, hace 29 | Se calcula con 45 días; el otro no tiene sugerencia. |
 | CP-32 | Aplicar cuando otro cambió un libro | Cuatro libros, uno cambiado y uno dado de baja | Se guardan y auditan dos; los otros dos se nombran. |
+| CP-33 | Proveedor marcado que no es el más barato | Uno a $ 100, marcado, y otro a $ 90 | Se pide al marcado y se usa su plazo. |
+| CP-34 | El marcado se da de baja y se reactiva | Los mismos dos proveedores | Se usa el más barato; al reactivarlo, vuelve el marcado. |
+| CP-35 | Aviso de precio | Marcado a $ 100; otro a $ 95 y a $ 95,01 | Avisa con $ 95; con $ 95,01, no. |

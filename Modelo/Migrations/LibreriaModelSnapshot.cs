@@ -1001,12 +1001,19 @@ namespace Modelo.Migrations
                     b.Property<int>("LIB_ID")
                         .HasColumnType("int");
 
+                    b.Property<bool>("PL_Habitual")
+                        .HasColumnType("bit");
+
                     b.Property<decimal>("PL_PrecioCompra")
                         .HasColumnType("decimal(10,2)");
 
                     b.HasKey("PROV_ID", "LIB_ID");
 
                     b.HasIndex("LIB_ID");
+
+                    b.HasIndex(new[] { "LIB_ID" }, "UX_ProveedoresLibros_UnHabitual")
+                        .IsUnique()
+                        .HasFilter("[PL_Habitual] = 1");
 
                     b.ToTable("ProveedoresLibros");
                 });

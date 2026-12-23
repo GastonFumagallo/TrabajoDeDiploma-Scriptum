@@ -27,7 +27,8 @@ namespace Vista
         private readonly ValidadorFormulario validador;
         private readonly BindingList<ProveedorPrecioDTO> proveedores = new();
         private readonly CancellationTokenSource cts = new();
-        private readonly DataGridViewButtonColumn colQuitar = new() { Name = "Quitar", HeaderText = "", Text = "Quitar", UseColumnTextForButtonValue = true, FillWeight = 40 };
+        private readonly DataGridViewButtonColumn colQuitar = new() { Name = "Quitar", HeaderText = "", Text = "✕", ToolTipText = "Quitar", UseColumnTextForButtonValue = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.None, Width = 40 };
+        private readonly DataGridViewCheckBoxColumn colHabitual = new() { Name = nameof(ProveedorPrecioDTO.Habitual), DataPropertyName = nameof(ProveedorPrecioDTO.Habitual), HeaderText = "Habitual", AutoSizeMode = DataGridViewAutoSizeColumnMode.None, Width = 104 };
 
         private int? libroId;
         private int version;
@@ -271,8 +272,11 @@ namespace Vista
             GrillaHelper.ConfigurarListado(dgvProveedores);
             dgvProveedores.ReadOnly = false;
             dgvProveedores.SelectionMode = DataGridViewSelectionMode.CellSelect;
+            dgvProveedores.Columns.Add(colHabitual);
             GrillaHelper.Columna(dgvProveedores, nameof(ProveedorPrecioDTO.Proveedor), "Proveedor", peso: 200).ReadOnly = true;
-            GrillaHelper.Columna(dgvProveedores, nameof(ProveedorPrecioDTO.PrecioCompra), "Precio compra", peso: 90, formato: "N2", derecha: true);
+            var precio = GrillaHelper.Columna(dgvProveedores, nameof(ProveedorPrecioDTO.PrecioCompra), "Precio", formato: "N2", derecha: true);
+            precio.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+            precio.Width = 100;
             dgvProveedores.Columns.Add(colQuitar);
             dgvProveedores.DataSource = proveedores;
 
@@ -287,10 +291,28 @@ namespace Vista
             dgvProveedores.CellValidating += (_, e) =>
             {
                 if (dgvProveedores.Columns[e.ColumnIndex].Name != nameof(ProveedorPrecioDTO.PrecioCompra)) return;
-                bool valido = decimal.TryParse(Convert.ToString(e.FormattedValue), NumberStyles.Number, CultureInfo.CurrentCulture, out var precio) && precio > 0;
+                bool valido = decimal.TryParse(Convert.ToString(e.FormattedValue), NumberStyles.Number, CultureInfo.CurrentCulture, out var valor) && valor > 0;
                 if (valido) GrillaHelper.LimpiarErrorCelda(dgvProveedores, e.RowIndex, e.ColumnIndex);
                 else GrillaHelper.MostrarErrorCelda(dgvProveedores, e.RowIndex, e.ColumnIndex, "El precio debe ser mayor a 0.");
                 e.Cancel = !valido;
+            };
+            // La casilla se aplica al tocarla, sin esperar a salir de la celda; marcar una desmarca la otra.
+            dgvProveedores.CurrentCellDirtyStateChanged += (_, _) =>
+            {
+                if (dgvProveedores.CurrentCell?.OwningColumn == colHabitual && dgvProveedores.IsCurrentCellDirty)
+                    dgvProveedores.CommitEdit(DataGridViewDataErrorContexts.Commit);
+            };
+            dgvProveedores.CellValueChanged += (_, e) =>
+            {
+                if (e.RowIndex < 0 || e.ColumnIndex != colHabitual.Index) return;
+                modificado = true;
+                if (!proveedores[e.RowIndex].Habitual) return;
+                for (int i = 0; i < proveedores.Count; i++)
+                    if (i != e.RowIndex && proveedores[i].Habitual)
+                    {
+                        proveedores[i].Habitual = false;
+                        dgvProveedores.InvalidateRow(i);
+                    }
             };
             dgvProveedores.CellEndEdit += (_, _) => modificado = true;
             dgvProveedores.DataError += (_, e) => e.Cancel = true;
@@ -366,7 +388,7 @@ namespace Vista
             StockMinimo = (int)numMinimo.Value,
             PuntoReposicion = (int)numPunto.Value,
             StockOptimo = (int)numOptimo.Value,
-            Proveedores = proveedores.Select(p => new ProveedorPrecioDTO { ProveedorId = p.ProveedorId, Proveedor = p.Proveedor, PrecioCompra = p.PrecioCompra }).ToList(),
+            Proveedores = proveedores.Select(p => new ProveedorPrecioDTO { ProveedorId = p.ProveedorId, Proveedor = p.Proveedor, PrecioCompra = p.PrecioCompra, Habitual = p.Habitual }).ToList(),
         };
 
         private async Task GuardarAsync()

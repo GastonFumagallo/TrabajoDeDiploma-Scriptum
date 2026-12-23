@@ -89,8 +89,8 @@ namespace Controladora
             }
         }
 
-        /// <summary>Texto de los proveedores de un libro: "Editorial X ($ 1.200,00) · Distribuidora Y ($ 1.150,00)".</summary>
-        public static async Task<string?> DescribirProveedoresAsync(Libreria db, IEnumerable<(int ProveedorId, decimal Precio)> proveedores, CancellationToken ct)
+        /// <summary>Texto de los proveedores de un libro: "Editorial X ($ 1.200,00, habitual) · Distribuidora Y ($ 1.150,00)".</summary>
+        public static async Task<string?> DescribirProveedoresAsync(Libreria db, IEnumerable<(int ProveedorId, decimal Precio, bool Habitual)> proveedores, CancellationToken ct)
         {
             var lista = proveedores.ToList();
             if (lista.Count == 0) return null;
@@ -100,7 +100,7 @@ namespace Controladora
                 .Select(p => new { p.PROV_ID, Nombre = p.PROV_Empresa != "" ? p.PROV_Empresa : p.PER_Proveedor.PER_Nombre })
                 .ToDictionaryAsync(p => p.PROV_ID, p => p.Nombre, ct);
             return string.Join(" · ", lista
-                .Select(p => $"{(nombres.TryGetValue(p.ProveedorId, out var n) ? n : $"Proveedor {p.ProveedorId}")} ({Moneda(p.Precio)})")
+                .Select(p => $"{(nombres.TryGetValue(p.ProveedorId, out var n) ? n : $"Proveedor {p.ProveedorId}")} ({Moneda(p.Precio)}{(p.Habitual ? ", habitual" : "")})")
                 .OrderBy(t => t, StringComparer.CurrentCulture));
         }
 
@@ -113,9 +113,9 @@ namespace Controladora
             var genero = await NombreGeneroAsync(db, libro.GEN_ID, ct);
             var provs = await db.ProveedoresLibros.AsNoTracking()
                 .Where(pl => pl.LIB_ID == libro.LIB_ID)
-                .Select(pl => new { pl.PROV_ID, pl.PL_PrecioCompra })
+                .Select(pl => new { pl.PROV_ID, pl.PL_PrecioCompra, pl.PL_Habitual })
                 .ToListAsync(ct);
-            var texto = await DescribirProveedoresAsync(db, provs.Select(p => (p.PROV_ID, p.PL_PrecioCompra)), ct);
+            var texto = await DescribirProveedoresAsync(db, provs.Select(p => (p.PROV_ID, p.PL_PrecioCompra, p.PL_Habitual)), ct);
             return Instantanea(libro, genero, texto);
         }
 

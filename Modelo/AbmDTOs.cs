@@ -76,6 +76,8 @@ namespace Modelo
         public int ProveedorId { get; set; }
         public string Proveedor { get; set; } = string.Empty;
         public decimal PrecioCompra { get; set; }
+        /// <summary>Marcado para pedirle este libro. A lo sumo uno; sin ninguno, se usa el más barato.</summary>
+        public bool Habitual { get; set; }
     }
 
     /// <summary>Datos que el punto de venta necesita de cada libro activo.</summary>
