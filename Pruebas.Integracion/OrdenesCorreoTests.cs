@@ -144,6 +144,19 @@ namespace Pruebas.Integracion
             Assert.Null((await LeerAsync(orden)).UltimoEnvio);
         }
 
+        [Fact(DisplayName = "El PDF sale de los datos guardados y lleva el número de la orden")]
+        public async Task GenerarPdf()
+        {
+            int orden = await CrearOrdenAsync();
+            var (nombre, contenido) = (await Servicio.GenerarPdfAsync(orden))!.Value;
+            Assert.Equal($"{OrdenReposicion.FormatearNumero(orden)}.pdf", nombre);
+            var lector = new iTextSharp.text.pdf.PdfReader(contenido);
+            string texto = iTextSharp.text.pdf.parser.PdfTextExtractor.GetTextFromPage(lector, 1);
+            foreach (string esperado in new[] { "Distribuidora Sur", "Rayuela", "Total: 10 unidades", "BORRADOR" })
+                Assert.Contains(esperado, texto);
+            Assert.Null(await Servicio.GenerarPdfAsync(orden + 1000));
+        }
+
         [Fact(DisplayName = "Sin correo del proveedor no se envía ni cambia el estado")]
         public async Task ProveedorSinCorreo()
         {

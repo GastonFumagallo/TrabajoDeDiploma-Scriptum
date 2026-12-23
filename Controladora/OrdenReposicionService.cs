@@ -171,6 +171,35 @@ namespace Controladora
                 .ToListAsync(ct);
         }
 
+        /// <summary>El pedido en PDF, con los datos guardados. null si la orden ya no existe.</summary>
+        public async Task<(string NombreArchivo, byte[] Contenido)?> GenerarPdfAsync(int ordenId, CancellationToken ct = default)
+        {
+            await using var db = new Libreria();
+            return await ArmarPdfAsync(db, ordenId, ct);
+        }
+
+        private static async Task<(string NombreArchivo, byte[] Contenido)?> ArmarPdfAsync(Libreria db, int ordenId, CancellationToken ct)
+        {
+            var o = await db.OrdenesReposicion.AsNoTracking()
+                .Where(x => x.OR_ID == ordenId)
+                .Select(x => new
+                {
+                    Fecha = x.OR_FechaSolicitud ?? x.OR_Fecha,
+                    x.OR_Estado,
+                    x.OR_Observaciones,
+                    x.OR_FechaPrometida,
+                    Cuit = x.OR_Proveedor.PROV_CUIT,
+                    Proveedor = x.OR_Proveedor.PROV_Empresa != "" ? x.OR_Proveedor.PROV_Empresa : x.OR_Proveedor.PER_Proveedor.PER_Nombre,
+                    Items = x.OR_Detalles.OrderBy(d => d.DOR_ID).Select(d => new { d.DOR_Libro.LIB_Titulo, d.DOR_Libro.LIB_ISBN, d.DOR_CantidadPedida }).ToList(),
+                })
+                .SingleOrDefaultAsync(ct);
+            if (o == null) return null;
+
+            string numero = OrdenReposicion.FormatearNumero(ordenId);
+            return ($"{numero}.pdf", PedidoPdf.Crear(new DatosPedidoPdf(numero, o.Fecha, o.OR_Estado, o.Proveedor, o.Cuit, o.OR_Observaciones,
+                o.OR_FechaPrometida, o.Items.Select(i => (i.LIB_Titulo, i.LIB_ISBN, i.DOR_CantidadPedida)).ToList())));
+        }
+
         public async Task<List<ProveedorContactoDTO>> ObtenerProveedoresAsync(bool incluirInactivos, CancellationToken ct = default)
         {
             await using var db = new Libreria();
