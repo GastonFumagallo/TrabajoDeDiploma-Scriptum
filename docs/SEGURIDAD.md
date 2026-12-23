@@ -45,7 +45,7 @@ Severidad: 🔴 crítica · 🟠 alta · 🟡 media.
 | 19 | 🟡 | En `FrmGrupo`, marcar un módulo o formulario en el árbol **no guardaba nada** (sin `AfterCheck`; se leían solo las hojas). Eliminar un grupo no pedía confirmación. | ✅ Gestión de grupos master-detail sobre `GrupoService` (ver abajo). |
 | 20 | 🟡 | La grilla de usuarios no mostraba los grupos ni el último acceso, no había forma de desbloquear ni de reactivar desde el listado, y el alta se rechazaba entera si el email no salía. | ✅ Gestión de usuarios sobre `UsuarioService` (ver abajo). |
 | 21 | 🟡 | La FK real de Usuario → Persona era la columna sombra `USU_PersonaPER_ID` (`PER_ID` podía valer 0), y `AuditoriaSesiones` guardaba el usuario dos veces (`AS_USU_ID` y la sombra `AS_UsuarioUSU_ID`). El email no era único en la base. | ✅ Migración `GestionUsuarios`: `PER_ID` y `AS_USU_ID` son las FK reales e índice único en `USU_Mail`. |
-| — | ✅ | **Inyección SQL**: todo pasa por LINQ (parametrizado). El único SQL manual (`FromSqlInterpolated` en `OrdenReposicionService`) también se parametriza. | Sin cambios. |
+| — | ✅ | **Inyección SQL**: todo pasa por LINQ (parametrizado). El SQL manual también se parametriza: `FromSqlInterpolated` en `OrdenReposicionService` y `CajaService`, y los comandos de `ResguardoService`, donde lo único concatenado es el nombre de la base, que sale de la configuración y va escapado. | Sin cambios. |
 
 ## Checklist para cualquier cambio de seguridad
 
@@ -91,7 +91,7 @@ public void AnularVenta(int ventaId, string motivo)
 ## Pendientes
 
 1. **`Exigir` en el resto de la capa de negocio** (✅ hecho en ventas: registrar, aplicar descuento, anular, registrar y anular devoluciones, y gestionar medios de pago; ✅ hecho en órdenes de reposición): falta en `InventarioService` y los servicios ABM de libros, clientes y proveedores, usando los mismos nombres de acción que ya usa la UI.
-2. **Usuario de auditoría tomado de la sesión, no de la UI**: ✅ hecho en ventas (registro, anulación, devoluciones y sus movimientos de stock) y en órdenes de reposición (alta, recepción, cancelación y sus movimientos de stock). En inventario y ABM, `MOV_Usuario` todavía llega en la solicitud que arma el formulario y debería leerse de `Sesion.Instancia.Usuario` en la capa de negocio.
+2. **Usuario de auditoría tomado de la sesión, no de la UI**: ✅ hecho en ventas (registro, anulación, devoluciones y sus movimientos de stock) y en órdenes de reposición (alta, emisión, cambio de fecha, correos, recepción, anulación de entregas, cancelación y sus movimientos de stock). En inventario y ABM, `MOV_Usuario` todavía llega en la solicitud que arma el formulario y debería leerse de `Sesion.Instancia.Usuario` en la capa de negocio.
 3. **Acceso directo a la base (arquitectura de 2 capas)**: cada PC se conecta a SQL Server con su usuario de Windows (`Integrated Security`). Cualquiera con esos permisos puede abrir SSMS y saltear toda la seguridad de la aplicación, por ejemplo con un `UPDATE` sobre `Usuarios`. Mitigaciones, de menor a mayor esfuerzo:
    - Un login SQL de mínimo privilegio solo para la app (sin `db_owner`) y que los usuarios de Windows no tengan acceso a la base.
    - Permisos por tabla o procedimientos almacenados para las operaciones sensibles.
@@ -99,7 +99,7 @@ public void AnularVenta(int ventaId, string motivo)
 4. ~~**Proteger al último administrador**~~ ✅ Hecho en `UsuarioService`: no se puede dar de baja ni quitar del grupo al último administrador activo.
 5. ~~**Límite de solicitudes de recuperación**~~ ✅ Un correo cada 5 minutos por usuario (`ControladoraUsuarios.SolicitarRecuperacion`). El pedido repetido queda en la auditoría y la pantalla muestra siempre el mismo mensaje.
 6. ~~**Acceso voluntario a "Cambiar clave"**~~ ✅ Botón "Mi clave" en el menú.
-7. **Pantalla de consulta de `AuditoriaSeguridad`** con filtros por fecha, usuario y evento.
+7. ~~**Pantalla de consulta de `AuditoriaSeguridad`**~~ ✅ Pestaña "Eventos de seguridad" de `FrmAuditoria`, con filtros por fecha, usuario y evento. Exige `VerAuditoria`.
 8. **Marca de administrador**: reemplazar el chequeo por nombre de grupo por una acción explícita (por ejemplo, `AdministrarSistema`) o una columna `GRU_EsAdministrador`.
 
 ## Migración
@@ -126,6 +126,9 @@ dotnet ef database update --project Modelo --startup-project Vista
 - `PER_ID` pasa a ser la FK real hacia `Personas` y `AS_USU_ID` hacia `Usuarios` (se copian las columnas sombra antes de borrarlas; la de sesiones sigue en `Restrict`).
 - Agrega `USU_UltimoAcceso` y `USU_Version` (concurrencia optimista).
 - Depura emails duplicados y agrega el índice único en `USU_Mail`.
+
+`20261223171104_AnularRecepciones`:
+- Crea la acción `AnularRecepcionOrden` y se la da sólo al grupo Administrador, porque anular una entrega saca stock. A los demás grupos hay que asignársela a mano.
 
 ## Gestión de grupos
 
