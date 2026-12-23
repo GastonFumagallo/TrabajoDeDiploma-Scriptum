@@ -2,7 +2,9 @@
 
 Especificación detallada del pedido de libros a un proveedor y de su recepción en **Scriptum** (Sistema de Gestión de Librería).
 Redactada a partir del código real: `Vista/FrmGestionarInventario.cs`, `Vista/FrmOrdenReposicion.cs`,
-`Vista/FrmRecepcionesOrden.cs`, `Vista/DlgFechaOrden.cs`, `Vista/DlgEnviarCorreo.cs`, `Controladora/OrdenReposicionService.cs`, `Controladora/PedidoPdf.cs`,
+`Vista/FrmRecepcionesOrden.cs`, `Vista/DlgFechaOrden.cs`, `Vista/DlgEnviarCorreo.cs`,
+`Vista/DlgSugerirParametros.cs`, `Controladora/InventarioService.cs`, `Controladora/CalculadoraReposicion.cs`,
+`Controladora/OrdenReposicionService.cs`, `Controladora/PedidoPdf.cs`,
 `Servicios/ServiciosOrdenReposicion.cs` y `Modelo/EstadosOrden`.
 
 ---
@@ -27,8 +29,9 @@ Redactada a partir del código real: `Vista/FrmGestionarInventario.cs`, `Vista/F
 | `RegistrarRecepcionOrden` | Acción | Registrar las entregas del proveedor. |
 | `CancelarOrden` | Acción | Cancelar una orden o cerrarla con faltante. |
 | `AnularRecepcionOrden` | Acción | Anular una entrega mal cargada. De entrada sólo lo tiene Administrador. |
+| `AjustarStock` | Acción | Sugerir y cambiar el mínimo, el punto de reposición y el óptimo. |
 
-Las acciones se controlan dos veces: la pantalla oculta lo que no corresponde y `OrdenReposicionService` lo vuelve a exigir.
+Las acciones se controlan dos veces: la pantalla oculta lo que no corresponde y el servicio lo vuelve a exigir.
 
 **Descripción / Objetivo:**
 Permite pedir libros a un proveedor, registrar lo que llega en una o en varias entregas y sumar ese stock. La orden queda abierta
@@ -140,6 +143,12 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 **A15 — Ver los envíos**
 1. El actor presiona "Ver envíos" y ve cada correo que salió, el más nuevo primero.
 
+**A16 — Sugerir los parámetros de stock** (antes del paso 1)
+1. El actor presiona "Sugerir parámetros". El sistema compara el mínimo, el punto y el óptimo de cada libro con los que corresponden a sus ventas (RN-23).
+2. El actor puede cambiar el período, el margen o la cobertura y recalcular.
+3. Marca los libros que quiere cambiar, presiona "Aplicar" y confirma.
+4. El sistema los guarda todos juntos y los audita. Los pedidos siguientes usan el óptimo nuevo (RN-01).
+
 ---
 
 ## 6. Flujos de excepción
@@ -166,6 +175,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | E18 | A13 | La orden no está atrasada. | La opción aparece deshabilitada; el servicio responde *"La orden no está atrasada."* |
 | E19 | A14 | El archivo está abierto en otro programa. | Lo informa y no lo modifica. La orden queda igual. |
 | E20 | 6, A12, A13 | El servidor de correo no responde en 30 segundos. | Avisa que el correo pudo haber salido igual y que hay que confirmarlo con el proveedor antes de repetirlo. Sigue como E4 o E16. |
+| E21 | A16 | Otro usuario cambió o dio de baja un libro después de abrir la lista. | Ese libro no se toca y se nombra en el aviso. Los demás se guardan. |
 
 ---
 
@@ -195,6 +205,11 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | RN-20 | Ni el PDF ni los correos muestran costos. |
 | RN-21 | El PDF de un borrador dice "BORRADOR" y el de una cancelada, "CANCELADA". |
 | RN-22 | Reenviar y reclamar son siempre manuales. No cambian el estado ni la versión de la orden. |
+| RN-23 | Con `venta diaria = (vendidos − devueltos) ÷ días contados`: `mínimo = venta diaria × margen`, `punto = venta diaria × (plazo del proveedor + margen)` y `óptimo = punto + venta diaria × cobertura`, redondeados hacia arriba. De entrada: 90 días de ventas, 7 de margen y 30 de cobertura. |
+| RN-24 | No cuentan las ventas de hoy ni las anuladas. Si el libro entró al catálogo dentro del período, se cuentan los días desde entonces. |
+| RN-25 | No se sugiere nada, y se dice por qué, si el libro vendió menos de 3 unidades, tiene menos de 30 días en el catálogo, no tiene un proveedor activo o éste no tiene plazo cargado. |
+| RN-26 | Si el libro estuvo sin stock en el período, se sugiere igual y se avisa que puede quedar corto. |
+| RN-27 | Los parámetros nunca cambian solos: siempre los aplica una persona. |
 
 ---
 
@@ -222,7 +237,7 @@ Diagramas: `docs/diagrama-estados-orden.puml` y `docs/diagrama-patron-state.puml
 
 ## 10. Casos de prueba
 
-Cada uno tiene su prueba automática en `Pruebas` o `Pruebas.Integracion`. Los de pantalla (CP-12, CP-13, CP-17, CP-18, CP-26 y CP-27) se recorrieron con el
+Cada uno tiene su prueba automática en `Pruebas` o `Pruebas.Integracion`. Los de pantalla (CP-12, CP-13, CP-17, CP-18, CP-26, CP-27 y CP-29) se recorrieron con el
 programa contra una base de prueba.
 
 | ID | Caso | Datos | Resultado esperado |
@@ -255,3 +270,7 @@ programa contra una base de prueba.
 | CP-26 | PDF del pedido | Título con "ř", 200 libros, borrador | Se lee bien, no falta ninguno y dice "BORRADOR" en cada página. |
 | CP-27 | Guardar el PDF sobre un archivo abierto | Archivo bloqueado | Lo informa y no lo modifica. |
 | CP-28 | El servidor de correo no contesta | Se conecta y se calla, antes o después de recibir el mensaje | Corta al límite y avisa que pudo haber salido. |
+| CP-29 | Sugerir parámetros | 45 vendidos en 90 días, plazo de 7 | Mínimo 4, punto 7, óptimo 22. Nada cambia hasta aplicar. |
+| CP-30 | Ventas que no cuentan | Una anulada, una de hoy, una de hace 91 días y una devolución | Sólo suma lo vendido en el período, menos lo devuelto. |
+| CP-31 | Libro nuevo | Entró hace 45 días; otro, hace 29 | Se calcula con 45 días; el otro no tiene sugerencia. |
+| CP-32 | Aplicar cuando otro cambió un libro | Cuatro libros, uno cambiado y uno dado de baja | Se guardan y auditan dos; los otros dos se nombran. |

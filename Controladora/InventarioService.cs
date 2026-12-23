@@ -5,6 +5,7 @@ using Modelo.Contexto;
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Servicios;
 
 namespace Controladora
 {
@@ -23,6 +24,11 @@ namespace Controladora
         /// </summary>
         public static InventarioService Instancia => instancia.Value;
         private InventarioService() { }
+
+        public const string PermisoAjustar = "AjustarStock";
+        public const string AvisoSinStock = "Estuvo sin stock: puede quedar corto.";
+        private const string ParametrosIncoherentes =
+            "Los valores deben cumplir: 0 ≤ mínimo ≤ punto de reposición ≤ óptimo, y el óptimo debe ser mayor a 0.";
 
         #region Consultas
 
@@ -160,6 +166,87 @@ namespace Controladora
             return movimientos;
         }
 
+        /// <summary>
+        /// Compara los parámetros de cada libro activo con los que corresponden a sus ventas y al plazo de su proveedor habitual.
+        /// Sólo lee. Los días contados son completos: las ventas de hoy no entran.
+        /// </summary>
+        public async Task<List<SugerenciaParametrosDTO>> SugerirParametrosAsync(CriterioReposicion criterio, CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoAjustar);
+            if (criterio.Error is string error) throw new ReglaNegocioException(error);
+
+            DateTime hoy = DateTime.Today, desde = hoy.AddDays(-criterio.PeriodoDias);
+            await using var db = new Libreria();
+
+            var libros = await db.Libros.AsNoTracking().Where(l => l.LIB_Activo)
+                .OrderBy(l => l.LIB_Titulo).ThenBy(l => l.LIB_ID)
+                .Select(l => new
+                {
+                    l.LIB_ID, l.LIB_Titulo, l.LIB_Stock,
+                    Actual = new ParametrosStock(l.LIB_StockMinimo, l.LIB_PuntoReposicion, l.LIB_StockOptimo),
+                    // El mismo proveedor habitual que muestra el inventario: el activo con menor precio de compra.
+                    Proveedor = l.LIB_Proveedores.Where(pl => pl.PL_Proveedor.PROV_Activo).OrderBy(pl => pl.PL_PrecioCompra)
+                        .Select(pl => new
+                        {
+                            Nombre = pl.PL_Proveedor.PROV_Empresa != "" ? pl.PL_Proveedor.PROV_Empresa : pl.PL_Proveedor.PER_Proveedor.PER_Nombre,
+                            Plazo = pl.PL_Proveedor.PROV_PlazoEntregaDias,
+                        })
+                        .FirstOrDefault(),
+                })
+                .ToListAsync(ct);
+
+            var vendidas = await db.DetallesVenta.AsNoTracking()
+                .Where(d => !d.DV_Venta.VEN_Anulada && d.DV_Venta.VEN_Fecha >= desde && d.DV_Venta.VEN_Fecha < hoy)
+                .GroupBy(d => d.LIB_ID)
+                .Select(g => new { Libro = g.Key, Unidades = g.Sum(d => d.DV_Cantidad), Primera = g.Min(d => d.DV_Venta.VEN_Fecha) })
+                .ToDictionaryAsync(x => x.Libro, ct);
+
+            // Lo devuelto de esas mismas ventas, sin importar cuándo se devolvió.
+            var devueltas = await db.DetallesDevolucion.AsNoTracking()
+                .Where(d => !d.DDV_Devolucion.DEV_Anulada && !d.DDV_DetalleVenta.DV_Venta.VEN_Anulada
+                         && d.DDV_DetalleVenta.DV_Venta.VEN_Fecha >= desde && d.DDV_DetalleVenta.DV_Venta.VEN_Fecha < hoy)
+                .GroupBy(d => d.DDV_DetalleVenta.LIB_ID)
+                .Select(g => new { Libro = g.Key, Unidades = g.Sum(d => d.DDV_Cantidad) })
+                .ToDictionaryAsync(x => x.Libro, x => x.Unidades, ct);
+
+            // Libros que entraron al catálogo dentro del período: su primer movimiento es posterior al inicio y partió de cero.
+            // Si ya tenía stock, el libro es anterior al historial.
+            var ingresos = await db.MovimientosStock.AsNoTracking()
+                .Where(m => m.MOV_Fecha >= desde && m.MOV_StockAnterior <= 0
+                         && !db.MovimientosStock.Any(o => o.LIB_ID == m.LIB_ID && o.MOV_ID < m.MOV_ID))
+                .Select(m => new { m.LIB_ID, m.MOV_Fecha })
+                .ToDictionaryAsync(x => x.LIB_ID, x => x.MOV_Fecha, ct);
+
+            // Quedó en cero en el período, o venía en cero y volvió a tener (el primer ingreso de un libro no es una falta).
+            var sinStock = (await db.MovimientosStock.AsNoTracking()
+                .Where(m => m.MOV_Fecha >= desde && (m.MOV_StockResultante <= 0
+                         || m.MOV_StockAnterior <= 0 && db.MovimientosStock.Any(o => o.LIB_ID == m.LIB_ID && o.MOV_ID < m.MOV_ID)))
+                .Select(m => m.LIB_ID).Distinct().ToListAsync(ct)).ToHashSet();
+
+            return libros.Select(l =>
+            {
+                var venta = vendidas.GetValueOrDefault(l.LIB_ID);
+                int netas = (venta?.Unidades ?? 0) - devueltas.GetValueOrDefault(l.LIB_ID);
+
+                DateTime inicio = desde;
+                if (ingresos.TryGetValue(l.LIB_ID, out var ingreso))
+                    inicio = venta != null && venta.Primera < ingreso ? venta.Primera.Date : ingreso.Date;
+
+                var r = CalculadoraReposicion.Calcular(netas, (hoy - inicio).Days, l.Proveedor != null, l.Proveedor?.Plazo, criterio);
+                return new SugerenciaParametrosDTO
+                {
+                    LibroId = l.LIB_ID,
+                    Titulo = l.LIB_Titulo,
+                    Proveedor = l.Proveedor?.Nombre,
+                    PlazoEntregaDias = l.Proveedor?.Plazo,
+                    Vendidas = netas,
+                    Actual = l.Actual,
+                    Sugerido = r.Sugerido,
+                    Aviso = r.Motivo ?? (l.LIB_Stock <= 0 || sinStock.Contains(l.LIB_ID) ? AvisoSinStock : null),
+                };
+            }).ToList();
+        }
+
         #endregion
 
         #region Operaciones
@@ -170,6 +257,7 @@ namespace Controladora
         /// </summary>
         public async Task<ResultadoOperacion> AjustarStockAsync(AjusteStockSolicitud s, CancellationToken ct = default)
         {
+            PermisoService.Instancia.Exigir(PermisoAjustar);
             if (string.IsNullOrWhiteSpace(s.Motivo))
                 return ResultadoOperacion.Error("Indique el motivo del ajuste.");
             if (s.Tipo == TipoAjusteStock.ConteoFisico ? s.Cantidad < 0 : s.Cantidad <= 0)
@@ -213,8 +301,9 @@ namespace Controladora
         /// <summary>Actualiza mínimo, punto de reposición y óptimo, validando que sean coherentes.</summary>
         public async Task<ResultadoOperacion> ActualizarParametrosAsync(ParametrosStockSolicitud s, CancellationToken ct = default)
         {
-            if (s.StockMinimo < 0 || s.PuntoReposicion < s.StockMinimo || s.StockOptimo < s.PuntoReposicion || s.StockOptimo <= 0)
-                return ResultadoOperacion.Error("Los valores deben cumplir: 0 ≤ mínimo ≤ punto de reposición ≤ óptimo, y el óptimo debe ser mayor a 0.");
+            PermisoService.Instancia.Exigir(PermisoAjustar);
+            var nuevo = new ParametrosStock(s.StockMinimo, s.PuntoReposicion, s.StockOptimo);
+            if (!nuevo.EsValido) return ResultadoOperacion.Error(ParametrosIncoherentes);
 
             await using var db = new Libreria();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -222,37 +311,14 @@ namespace Controladora
             {
                 var actual = await db.Libros.AsNoTracking()
                     .Where(l => l.LIB_ID == s.LibroId)
-                    .Select(l => new { l.LIB_StockMinimo, l.LIB_PuntoReposicion, l.LIB_StockOptimo })
+                    .Select(l => new ParametrosStock(l.LIB_StockMinimo, l.LIB_PuntoReposicion, l.LIB_StockOptimo))
                     .FirstOrDefaultAsync(ct);
                 if (actual == null)
                     return await FallarAsync(tx, "El libro ya no existe.");
+                if (!await CambiarParametrosAsync(db, db.Libros, s.LibroId, actual, nuevo, ct))
+                    return await FallarAsync(tx, "Otro usuario cambió los parámetros de este libro. Vuelva a intentar.");
 
-                await db.Libros
-                    .Where(l => l.LIB_ID == s.LibroId)
-                    .ExecuteUpdateAsync(u => u
-                        .SetProperty(l => l.LIB_StockMinimo, s.StockMinimo)
-                        .SetProperty(l => l.LIB_PuntoReposicion, s.PuntoReposicion)
-                        .SetProperty(l => l.LIB_StockOptimo, s.StockOptimo), ct);
-
-                // Trazabilidad de los parámetros que cambiaron.
-                var filas = AuditoriaLibros.Comparar(
-                    new Dictionary<string, string?>
-                    {
-                        ["Stock mínimo"] = actual.LIB_StockMinimo.ToString(),
-                        ["Punto de reposición"] = actual.LIB_PuntoReposicion.ToString(),
-                        ["Stock óptimo"] = actual.LIB_StockOptimo.ToString(),
-                    },
-                    new Dictionary<string, string?>
-                    {
-                        ["Stock mínimo"] = s.StockMinimo.ToString(),
-                        ["Punto de reposición"] = s.PuntoReposicion.ToString(),
-                        ["Stock óptimo"] = s.StockOptimo.ToString(),
-                    },
-                    OperacionAuditoriaLibro.ParametrosStock, AuditoriaLibros.UsuarioActual, DateTime.Now);
-                foreach (var f in filas) f.LIB_ID = s.LibroId;
-                db.AuditoriaLibros.AddRange(filas);
                 await db.SaveChangesAsync(ct);
-
                 await tx.CommitAsync(ct);
                 return ResultadoOperacion.Ok(s.LibroId);
             }
@@ -261,6 +327,71 @@ namespace Controladora
                 await RollbackSeguroAsync(tx);
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Aplica los parámetros elegidos de la lista de sugerencias, todos juntos. Saltea, y nombra en el mensaje, los libros
+        /// que otro usuario cambió o dio de baja después de abrir la lista.
+        /// </summary>
+        public async Task<ResultadoOperacion> AplicarParametrosAsync(IReadOnlyList<CambioParametros> cambios, CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoAjustar);
+            if (cambios.Count == 0) return ResultadoOperacion.Error("Elija al menos un libro.");
+            if (cambios.Any(c => !c.Nuevo.EsValido)) return ResultadoOperacion.Error(ParametrosIncoherentes);
+
+            await using var db = new Libreria();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            try
+            {
+                var salteados = new List<string>();
+                foreach (var c in cambios.OrderBy(c => c.LibroId))   // siempre en el mismo orden, para no trabarse con una venta
+                    if (!await CambiarParametrosAsync(db, db.Libros.Where(l => l.LIB_Activo), c.LibroId, c.Actual, c.Nuevo, ct))
+                        salteados.Add(c.Titulo);
+
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+
+                const int maximo = 10;
+                string aviso = salteados.Count == 0 ? string.Empty
+                    : "\n\nNo se tocaron, porque otro usuario los cambió o los dio de baja:\n"
+                      + string.Join("\n", salteados.Take(maximo).Select(t => "• " + t))
+                      + (salteados.Count > maximo ? $"\n…y {salteados.Count - maximo} más." : "");
+                int aplicados = cambios.Count - salteados.Count;
+                return aplicados == 0
+                    ? ResultadoOperacion.Conflicto("No se actualizó ningún libro." + aviso)
+                    : ResultadoOperacion.Ok(mensaje: (aplicados == 1 ? "Se actualizó 1 libro." : $"Se actualizaron {aplicados} libros.") + aviso);
+            }
+            catch
+            {
+                await RollbackSeguroAsync(tx);
+                throw;
+            }
+        }
+
+        /// <summary>Cambia los parámetros sólo si siguen siendo los que se leyeron, y agrega la auditoría al contexto. false si no se cambió.</summary>
+        private static async Task<bool> CambiarParametrosAsync(Libreria db, IQueryable<Libro> libros, int libroId,
+            ParametrosStock actual, ParametrosStock nuevo, CancellationToken ct)
+        {
+            int filasCambiadas = await libros
+                .Where(l => l.LIB_ID == libroId && l.LIB_StockMinimo == actual.Minimo && l.LIB_PuntoReposicion == actual.Punto && l.LIB_StockOptimo == actual.Optimo)
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(l => l.LIB_StockMinimo, nuevo.Minimo)
+                    .SetProperty(l => l.LIB_PuntoReposicion, nuevo.Punto)
+                    .SetProperty(l => l.LIB_StockOptimo, nuevo.Optimo), ct);
+            if (filasCambiadas == 0) return false;
+
+            var filas = AuditoriaLibros.Comparar(Campos(actual), Campos(nuevo),
+                OperacionAuditoriaLibro.ParametrosStock, AuditoriaLibros.UsuarioActual, DateTime.Now);
+            foreach (var f in filas) f.LIB_ID = libroId;
+            db.AuditoriaLibros.AddRange(filas);
+            return true;
+
+            static Dictionary<string, string?> Campos(ParametrosStock p) => new()
+            {
+                ["Stock mínimo"] = p.Minimo.ToString(),
+                ["Punto de reposición"] = p.Punto.ToString(),
+                ["Stock óptimo"] = p.Optimo.ToString(),
+            };
         }
 
         #endregion
