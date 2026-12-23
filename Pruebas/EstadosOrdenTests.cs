@@ -11,21 +11,22 @@ namespace Pruebas
 
         private static OrdenReposicion Orden(string estado) => new() { OR_Estado = estado };
 
-        // editar, emitir, recibir, cancelar, cerrar con faltante
+        // editar, emitir, recibir, cancelar, cerrar con faltante, anular entrega
         [Theory(DisplayName = "Cada estado acepta sólo sus operaciones, y lo que anuncia coincide con lo que hace")]
-        [InlineData(EstadoOrden.Pendiente, true, true, true, true, false)]
-        [InlineData(EstadoOrden.Solicitada, false, false, true, true, false)]
-        [InlineData(EstadoOrden.RecibidaParcial, false, false, true, false, true)]
-        [InlineData(EstadoOrden.Recibida, false, false, false, false, false)]
-        [InlineData(EstadoOrden.Cancelada, false, false, false, false, false)]
-        public void TablaDeTransiciones(string estado, bool editar, bool emitir, bool recibir, bool cancelar, bool cerrar)
+        [InlineData(EstadoOrden.Pendiente, true, true, true, true, false, false)]
+        [InlineData(EstadoOrden.Solicitada, false, false, true, true, false, false)]
+        [InlineData(EstadoOrden.RecibidaParcial, false, false, true, false, true, true)]
+        [InlineData(EstadoOrden.Recibida, false, false, false, false, false, true)]
+        [InlineData(EstadoOrden.Cancelada, false, false, false, false, false, false)]
+        public void TablaDeTransiciones(string estado, bool editar, bool emitir, bool recibir, bool cancelar, bool cerrar, bool anular)
         {
-            var esperado = (editar, emitir, recibir, cancelar, cerrar);
+            var esperado = (editar, emitir, recibir, cancelar, cerrar, anular);
             var e = EstadosOrdenFactory.Obtener(estado);
-            Assert.Equal(esperado, (e.PuedeEditar, e.PuedeEmitir, e.PuedeRecibir, e.PuedeCancelar, e.PuedeCerrarConFaltante));
+            Assert.Equal(esperado, (e.PuedeEditar, e.PuedeEmitir, e.PuedeRecibir, e.PuedeCancelar, e.PuedeCerrarConFaltante, e.PuedeAnularEntrega));
             Assert.Equal(esperado,
                 (Orden(estado).Editar() == null, Orden(estado).Emitir(Hoy) == null, Orden(estado).Recibir(Hoy, "ana", false) == null,
-                 Orden(estado).Cancelar(Hoy, "ana", "Sin stock") == null, Orden(estado).CerrarConFaltante(Hoy, "ana", "Agotado") == null));
+                 Orden(estado).Cancelar(Hoy, "ana", "Sin stock") == null, Orden(estado).CerrarConFaltante(Hoy, "ana", "Agotado") == null,
+                 Orden(estado).AnularEntrega(null, true) == null));
         }
 
         [Fact(DisplayName = "Emitir pasa a Solicitada con su fecha; revertir la deja como estaba")]
@@ -79,6 +80,37 @@ namespace Pruebas
             Assert.Equal(EstadoOrden.RecibidaParcial, o.OR_Estado);
             Assert.Null(o.CerrarConFaltante(Hoy, "ana", " Agotado "));
             Assert.Equal((EstadoOrden.Recibida, "Agotado", "ana"), (o.OR_Estado, o.OR_MotivoCierre, o.OR_UsuarioRecepcion));
+        }
+
+        [Theory(DisplayName = "Anular una entrega recalcula el estado con la última vigente y deja sin efecto el cierre")]
+        [InlineData(EstadoOrden.RecibidaParcial, false, true, EstadoOrden.Solicitada)]
+        [InlineData(EstadoOrden.RecibidaParcial, true, true, EstadoOrden.RecibidaParcial)]
+        [InlineData(EstadoOrden.RecibidaParcial, true, false, EstadoOrden.Recibida)]
+        [InlineData(EstadoOrden.Recibida, false, true, EstadoOrden.Solicitada)]
+        [InlineData(EstadoOrden.Recibida, true, true, EstadoOrden.RecibidaParcial)]
+        [InlineData(EstadoOrden.Recibida, true, false, EstadoOrden.Recibida)]
+        public void AnularEntrega_RecalculaElEstado(string estado, bool quedaOtra, bool quedaPendiente, string esperado)
+        {
+            var o = new OrdenReposicion
+            {
+                OR_Estado = estado, OR_MotivoCierre = "Agotado", OR_FechaRecepcion = Hoy.AddDays(1), OR_UsuarioRecepcion = "ana",
+            };
+            var ultima = quedaOtra ? new RecepcionOrden { REC_Fecha = Hoy, REC_Usuario = "beto" } : null;
+            Assert.Null(o.AnularEntrega(ultima, quedaPendiente));
+            Assert.Equal((esperado, quedaOtra ? Hoy : (DateTime?)null, quedaOtra ? "beto" : null, (string?)null),
+                (o.OR_Estado, o.OR_FechaRecepcion, o.OR_UsuarioRecepcion, o.OR_MotivoCierre));
+        }
+
+        [Fact(DisplayName = "Una entrega se anula con motivo y una sola vez")]
+        public void AnularRecepcion_ExigeMotivoYUnaSolaVez()
+        {
+            var r = new RecepcionOrden();
+            Assert.Equal("Indique el motivo de la anulación (al menos 5 caracteres).", r.Anular(Hoy, "ana", "abc"));
+            Assert.Equal((false, (DateTime?)null), (r.REC_Anulada, r.REC_FechaAnulacion));
+            Assert.Null(r.Anular(Hoy, "ana", " Mal cargada "));
+            Assert.Equal("La entrega ya estaba anulada.", r.Anular(Hoy.AddDays(1), "beto", "Otro motivo"));
+            Assert.Equal((true, (DateTime?)Hoy, "ana", "Mal cargada"),
+                (r.REC_Anulada, r.REC_FechaAnulacion, r.REC_UsuarioAnulacion, r.REC_MotivoAnulacion));
         }
 
         [Theory(DisplayName = "Pendiente = pedido - recibido, nunca negativo")]

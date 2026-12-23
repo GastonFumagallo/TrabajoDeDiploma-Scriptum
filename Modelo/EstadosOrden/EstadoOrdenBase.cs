@@ -26,6 +26,7 @@ namespace Modelo.EstadosOrden
         public virtual bool PuedeRecibir => false;
         public virtual bool PuedeCancelar => false;
         public virtual bool PuedeCerrarConFaltante => false;
+        public virtual bool PuedeAnularEntrega => false;
 
         /// <summary>Permite reemplazar proveedor, ítems y observaciones.</summary>
         public virtual string? Editar(OrdenReposicion orden) => Rechazo("modificar");
@@ -43,6 +44,12 @@ namespace Modelo.EstadosOrden
         public virtual string? CerrarConFaltante(OrdenReposicion orden, DateTime ahora, string usuario, string motivo) =>
             Rechazo("cerrar con faltante");
 
+        /// <summary>Recalcula la orden después de anular una entrega.</summary>
+        /// <param name="ultimaVigente">La última entrega sin anular, o null si no queda ninguna.</param>
+        /// <param name="quedaPendiente">true si con las entregas vigentes el proveedor todavía debe libros.</param>
+        public virtual string? AnularEntrega(OrdenReposicion orden, RecepcionOrden? ultimaVigente, bool quedaPendiente) =>
+            Rechazo("anular una entrega");
+
         private string Rechazo(string accion) => $"La orden está {Descripcion.ToLower()} y no se puede {accion}.";
 
         #region Transiciones que comparten varios estados
@@ -52,6 +59,17 @@ namespace Modelo.EstadosOrden
             orden.OR_Estado = quedaPendiente ? EstadoOrden.RecibidaParcial : EstadoOrden.Recibida;
             orden.OR_FechaRecepcion = ahora;
             orden.OR_UsuarioRecepcion = usuario;
+            return null;
+        }
+
+        protected static string? RecalcularEntregas(OrdenReposicion orden, RecepcionOrden? ultimaVigente, bool quedaPendiente)
+        {
+            // Sin entregas vuelve a esperar todo. No a borrador: si había llegado mercadería, ya se había pedido.
+            orden.OR_Estado = ultimaVigente == null ? EstadoOrden.Solicitada
+                : quedaPendiente ? EstadoOrden.RecibidaParcial : EstadoOrden.Recibida;
+            orden.OR_FechaRecepcion = ultimaVigente?.REC_Fecha;
+            orden.OR_UsuarioRecepcion = ultimaVigente?.REC_Usuario;
+            orden.OR_MotivoCierre = null;
             return null;
         }
 
@@ -66,7 +84,7 @@ namespace Modelo.EstadosOrden
             return null;
         }
 
-        protected static bool MotivoValido(ref string? motivo)
+        internal static bool MotivoValido(ref string? motivo)
         {
             motivo = motivo?.Trim() ?? string.Empty;
             if (motivo.Length > MaximoMotivo) motivo = motivo[..MaximoMotivo];

@@ -964,14 +964,28 @@ namespace Modelo.Migrations
                     b.Property<int>("OR_ID")
                         .HasColumnType("int");
 
+                    b.Property<bool>("REC_Anulada")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("REC_Fecha")
                         .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("REC_FechaAnulacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("REC_MotivoAnulacion")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
 
                     b.Property<string>("REC_Remito")
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
                     b.Property<string>("REC_Usuario")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("REC_UsuarioAnulacion")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 

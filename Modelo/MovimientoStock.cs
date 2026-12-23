@@ -15,6 +15,7 @@ namespace Modelo
         public const string Devolucion = "DEVOLUCION";
         public const string AnulacionDevolucion = "ANULACION_DEVOLUCION";
         public const string RecepcionOrden = "RECEPCION_ORDEN";
+        public const string AnulacionRecepcion = "ANULACION_RECEPCION";
         public const string AjusteIngreso = "AJUSTE_INGRESO";
         public const string AjusteEgreso = "AJUSTE_EGRESO";
         public const string ConteoFisico = "CONTEO_FISICO";
@@ -27,6 +28,7 @@ namespace Modelo
             Devolucion => "Devolución",
             AnulacionDevolucion => "Anulación de devolución",
             RecepcionOrden => "Recepción de orden",
+            AnulacionRecepcion => "Anulación de recepción",
             AjusteIngreso => "Ajuste (ingreso)",
             AjusteEgreso => "Ajuste (egreso)",
             ConteoFisico => "Conteo físico",

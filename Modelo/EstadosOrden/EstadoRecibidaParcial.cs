@@ -13,6 +13,7 @@ namespace Modelo.EstadosOrden
         public override bool EsActiva => true;
         public override bool PuedeRecibir => true;
         public override bool PuedeCerrarConFaltante => true;
+        public override bool PuedeAnularEntrega => true;
 
         public override string? Recibir(OrdenReposicion orden, DateTime ahora, string usuario, bool quedaPendiente) =>
             RegistrarEntrega(orden, ahora, usuario, quedaPendiente);
@@ -25,5 +26,8 @@ namespace Modelo.EstadosOrden
             orden.OR_MotivoCierre = texto;
             return RegistrarEntrega(orden, ahora, usuario, quedaPendiente: false);
         }
+
+        public override string? AnularEntrega(OrdenReposicion orden, RecepcionOrden? ultimaVigente, bool quedaPendiente) =>
+            RecalcularEntregas(orden, ultimaVigente, quedaPendiente);
     }
 }
