@@ -166,6 +166,7 @@ class TipoMovimientoStock <<constantes>> {
     +Devolucion: string
     +AnulacionDevolucion: string
     +RecepcionOrden: string
+    +AnulacionRecepcion: string
     +AjusteIngreso: string
     +AjusteEgreso: string
     +ConteoFisico: string
@@ -450,6 +451,7 @@ class OrdenReposicion {
     +Recibir(s: RecepcionOrdenSolicitud): ResultadoOperacion
     +Cancelar(ordenId: int, version: int, motivo: string): ResultadoOperacion
     +CerrarConFaltante(ordenId: int, version: int, motivo: string): ResultadoOperacion
+    +AnularRecepcion(ordenId: int, recepcionId: int, version: int, motivo: string): ResultadoOperacion
     +ObtenerRecepciones(ordenId: int): List<RecepcionDTO>
     +{static} FormatearNumero(ordenId: int): string
 }
@@ -474,7 +476,13 @@ class RecepcionOrden {
     +REC_Fecha: DateTime
     +REC_Usuario: string
     +REC_Remito: string
+    +REC_Anulada: bool
+    +REC_FechaAnulacion: DateTime
+    +REC_UsuarioAnulacion: string
+    +REC_MotivoAnulacion: string
     +REC_Detalles: List<DetalleRecepcion>
+    --
+    +Anular(ahora: DateTime, usuario: string, motivo: string): string
 }
 
 class DetalleRecepcion {

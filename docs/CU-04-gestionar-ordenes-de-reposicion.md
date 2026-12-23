@@ -25,6 +25,7 @@ Redactada a partir del código real: `Vista/FrmGestionarInventario.cs`, `Vista/F
 | `GenerarOrdenReposicion` | Acción | Crear, editar, generar borradores y emitir. |
 | `RegistrarRecepcionOrden` | Acción | Registrar las entregas del proveedor. |
 | `CancelarOrden` | Acción | Cancelar una orden o cerrarla con faltante. |
+| `AnularRecepcionOrden` | Acción | Anular una entrega mal cargada. De entrada sólo lo tiene Administrador. |
 
 Las acciones se controlan dos veces: la pantalla oculta lo que no corresponde y `OrdenReposicionService` lo vuelve a exigir.
 
@@ -50,6 +51,8 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 2. Por cada entrega se persiste una **`RecepcionOrden`** con sus renglones, el stock de cada libro sube por lo que llegó y se
    registra un `MovimientoStock` con la referencia de la orden (`OC-000123`).
 3. Si se eligió actualizar costos, cambian el último costo del libro y el precio pactado con ese proveedor.
+4. Si se anula una entrega, queda marcada con fecha, usuario y motivo. Su stock sale con un movimiento *Anulación de recepción*
+   y la orden se recalcula con las que siguen vigentes.
 
 ### 3.2 De fallo
 
@@ -101,7 +104,13 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 1. El actor presiona "Cancelar orden" y escribe el motivo. La orden queda *Cancelada*.
 
 **A7 — Ver las entregas**
-1. El actor presiona "Recepciones" y ve cada entrega con su remito y sus libros.
+1. El actor presiona "Recepciones" y ve cada entrega con su remito y sus libros. Las anuladas figuran en gris, con el motivo.
+
+**A8 — Anular una entrega mal cargada** (desde A7)
+1. El actor elige la entrega y presiona "Anular entrega".
+2. El sistema muestra cuánto stock sale de cada libro, si se reabre una orden cerrada con faltante y que los costos no se revierten.
+3. El actor confirma y escribe el motivo.
+4. El sistema descuenta el stock, marca la entrega y recalcula el estado (RN-12). Para corregirla, se carga de nuevo (paso 7).
 
 ---
 
@@ -116,9 +125,11 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | E5 | 6 | El correo salió, pero se cortó la conexión con la base. | Avisa que el correo se envió y que no hay que repetir el pedido. |
 | E6 | 3–12 | Otro puesto cambió la orden. | *"Otro usuario modificó la orden. Se cargaron los datos actuales."* No se guarda nada. |
 | E7 | 9 | No se cargó ninguna unidad. | *"Cargue al menos una unidad recibida. …"* |
-| E8 | A2, A6 | El motivo tiene menos de 5 caracteres. | Pide completarlo. |
+| E8 | A2, A6, A8 | El motivo tiene menos de 5 caracteres. | Pide completarlo. |
 | E9 | A6 | Ya entró mercadería. | *"La orden está recibida parcialmente y no se puede cancelar."* Corresponde A2. |
 | E10 | 12 | Error técnico. | *"No se pudo registrar la recepción. No se modificó el stock."* |
+| E11 | A8 | De algún libro ya no hay stock suficiente. | Informa cada libro, lo que hay y lo que hace falta. No se anula nada. |
+| E12 | A8 | Otro puesto ya la anuló. | Se rechaza por versión (E6). El stock se descuenta una sola vez. |
 
 ---
 
@@ -128,7 +139,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 |---|---|
 | RN-01 | `Sugerido = Stock óptimo − Stock actual − Pendiente de otras órdenes activas`, con un mínimo de 1. |
 | RN-02 | `Pendiente = Pedido − Recibido`, por libro y nunca menor a cero: lo que sobra de uno no compensa lo que falta de otro. |
-| RN-03 | Lo recibido no se guarda en la orden: se calcula siempre sumando sus entregas. |
+| RN-03 | Lo recibido no se guarda en la orden: se calcula siempre sumando sus entregas vigentes. |
 | RN-04 | Se puede recibir más de lo pedido. La pantalla lo advierte antes de confirmar. |
 | RN-05 | Sólo se edita y se emite una orden en borrador. |
 | RN-06 | Una orden con mercadería recibida no se cancela: se cierra con faltante, con motivo. |
@@ -136,18 +147,21 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | RN-08 | Una orden se recibe aunque su proveedor o uno de sus libros se haya dado de baja después de pedirla. |
 | RN-09 | El costo que se propone al recibir es el de la última entrega de ese libro en la orden. Si es la primera, el pactado. |
 | RN-10 | El usuario de cada operación es el de la sesión, no uno que informe la pantalla. |
+| RN-11 | Una entrega anulada no se borra ni se recupera. No cuenta en lo recibido, el monto, lo pendiente, el costo propuesto ni los reportes. |
+| RN-12 | Al anular, la orden queda *Solicitada* si no quedan entregas, *Recibida parcialmente* si falta algo, o *Recibida* si no falta nada. El cierre con faltante queda sin efecto. |
+| RN-13 | Anular no revierte los costos del libro ni del proveedor, porque pudieron cambiar después. |
 
 ---
 
 ## 8. Estados de la orden
 
-| Estado | Editar | Emitir | Recibir | Cancelar | Cerrar con faltante |
-|---|:-:|:-:|:-:|:-:|:-:|
-| Pendiente (borrador) | Sí | Sí | Sí | Sí | — |
-| Solicitada | — | — | Sí | Sí | — |
-| Recibida parcialmente | — | — | Sí | — | Sí |
-| Recibida | — | — | — | — | — |
-| Cancelada | — | — | — | — | — |
+| Estado | Editar | Emitir | Recibir | Cancelar | Cerrar con faltante | Anular una entrega |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Pendiente (borrador) | Sí | Sí | Sí | Sí | — | — |
+| Solicitada | — | — | Sí | Sí | — | — |
+| Recibida parcialmente | — | — | Sí | — | Sí | Sí |
+| Recibida | — | — | — | — | — | Sí |
+| Cancelada | — | — | — | — | — | — |
 
 Diagramas: `docs/diagrama-estados-orden.puml` y `docs/diagrama-patron-state.puml`.
 
@@ -163,7 +177,7 @@ Diagramas: `docs/diagrama-estados-orden.puml` y `docs/diagrama-patron-state.puml
 
 ## 10. Casos de prueba
 
-Cada uno tiene su prueba automática en `Pruebas` o `Pruebas.Integracion`. Los de pantalla (CP-12 y CP-13) se recorrieron con el
+Cada uno tiene su prueba automática en `Pruebas` o `Pruebas.Integracion`. Los de pantalla (CP-12, CP-13 y CP-17) se recorrieron con el
 programa contra una base de prueba.
 
 | ID | Caso | Datos | Resultado esperado |
@@ -181,3 +195,7 @@ programa contra una base de prueba.
 | CP-11 | Borradores con un proveedor que falla | Un costo inválido | No se crea ninguno. |
 | CP-12 | Recibir de más | Faltan 24, llegan 26 | Lo advierte antes de confirmar. |
 | CP-13 | Cerrar con faltante | Faltan 10, con motivo | *Recibida*, motivo a la vista, stock igual. |
+| CP-14 | Anular la única entrega | Pedido 10, llegaron 6 | Stock −6, *Solicitada*, faltan 10, la entrega queda en el historial. |
+| CP-15 | Anular sin stock suficiente | Llegaron 5 de cada libro, de uno quedan 2 | Lo informa. No cambia ningún stock ni la orden. |
+| CP-16 | La misma anulación desde dos puestos | Dos anulaciones simultáneas de 3 | Stock −3 una sola vez. |
+| CP-17 | Anular en una orden cerrada con faltante | Una entrega de 6, cerrada | Avisa que se reabre. Queda *Solicitada*, sin motivo de cierre. |
