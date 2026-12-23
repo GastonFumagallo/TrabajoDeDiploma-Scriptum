@@ -92,9 +92,6 @@ namespace Modelo
         [StringLength(250)]
         public string? OR_MotivoCierre { get; set; }
 
-        /// <summary>Cuándo salió el correo al proveedor (null = no se envió por correo).</summary>
-        public DateTime? OR_FechaEnvioCorreo { get; set; }
-
         /// <summary>Aumenta con cada cambio: detecta que dos personas trabajaron sobre la misma orden.</summary>
         [ConcurrencyCheck]
         public int OR_Version { get; set; }
@@ -103,6 +100,9 @@ namespace Modelo
 
         /// <summary>Entregas del proveedor.</summary>
         public ICollection<RecepcionOrden> OR_Recepciones { get; set; } = new List<RecepcionOrden>();
+
+        /// <summary>Correos que salieron hacia el proveedor.</summary>
+        public ICollection<EnvioOrden> OR_Envios { get; set; } = new List<EnvioOrden>();
 
         public static string FormatearNumero(int ordenId) => $"OC-{ordenId:D6}";
 

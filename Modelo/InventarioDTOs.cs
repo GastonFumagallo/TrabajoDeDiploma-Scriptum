@@ -219,6 +219,16 @@ namespace Modelo
     }
 
     /// <summary>Orden completa (cabecera + ítems) para abrirla en el formulario.</summary>
+    public sealed class EnvioOrdenDTO
+    {
+        public DateTime Fecha { get; set; }
+        public string Tipo { get; set; } = TipoEnvioOrden.Pedido;
+        public string TipoTexto => TipoEnvioOrden.Describir(Tipo);
+        public string? Usuario { get; set; }
+        public string? Email { get; set; }
+        public string? Nota { get; set; }
+    }
+
     public sealed class OrdenReposicionDetalleDTO
     {
         public int OrdenId { get; set; }
@@ -236,8 +246,8 @@ namespace Modelo
         public string? MotivoCierre { get; set; }
         /// <summary>Suma de las entregas vigentes, cada una a su costo.</summary>
         public decimal MontoRecibido { get; set; }
-        /// <summary>null si se pidió por otro medio (o todavía no se pidió).</summary>
-        public DateTime? FechaEnvioCorreo { get; set; }
+        /// <summary>null si nunca se le mandó un correo por esta orden.</summary>
+        public EnvioOrdenDTO? UltimoEnvio { get; set; }
         /// <summary>Cuándo se emitió; si todavía no se emitió, cuándo se creó.</summary>
         public DateTime FechaPedido { get; set; }
         public DateTime? FechaPrometida { get; set; }

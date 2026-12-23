@@ -104,7 +104,10 @@ namespace Controladora
                     MotivoCancelacion = o.OR_MotivoCancelacion,
                     MotivoCierre = o.OR_MotivoCierre,
                     MontoRecibido = o.OR_Recepciones.Where(r => !r.REC_Anulada).SelectMany(r => r.REC_Detalles).Sum(d => (decimal?)(d.DRE_Cantidad * d.DRE_Costo)) ?? 0m,
-                    FechaEnvioCorreo = o.OR_FechaEnvioCorreo,
+                    UltimoEnvio = o.OR_Envios.OrderByDescending(e => e.ENV_ID).Select(e => new EnvioOrdenDTO
+                    {
+                        Fecha = e.ENV_Fecha, Tipo = e.ENV_Tipo, Usuario = e.ENV_Usuario, Email = e.ENV_Email, Nota = e.ENV_Nota,
+                    }).FirstOrDefault(),
                     TieneRecepciones = o.OR_Recepciones.Any(),
                     FechaPedido = o.OR_FechaSolicitud ?? o.OR_Fecha,
                     FechaPrometida = o.OR_FechaPrometida,
@@ -154,6 +157,17 @@ namespace Controladora
                         StockActual = d.DRE_Item.DOR_Libro.LIB_Stock,
                     }).ToList(),
                 })
+                .ToListAsync(ct);
+        }
+
+        /// <summary>Correos que salieron por la orden, el más nuevo primero.</summary>
+        public async Task<List<EnvioOrdenDTO>> ObtenerEnviosAsync(int ordenId, CancellationToken ct = default)
+        {
+            await using var db = new Libreria();
+            return await db.EnviosOrden.AsNoTracking()
+                .Where(e => e.OR_ID == ordenId)
+                .OrderByDescending(e => e.ENV_ID)
+                .Select(e => new EnvioOrdenDTO { Fecha = e.ENV_Fecha, Tipo = e.ENV_Tipo, Usuario = e.ENV_Usuario, Email = e.ENV_Email, Nota = e.ENV_Nota })
                 .ToListAsync(ct);
         }
 
@@ -366,7 +380,7 @@ namespace Controladora
 
         /// <summary>
         /// Emite la orden. Sin correo, sólo la pasa a Solicitada. Con correo son tres pasos: la marca Solicitada y lo confirma,
-        /// envía el correo fuera de toda transacción (no se puede deshacer) y guarda la fecha de envío. Así el proveedor nunca
+        /// envía el correo fuera de toda transacción (no se puede deshacer) y lo guarda en el historial. Así el proveedor nunca
         /// recibe un pedido que otro usuario acaba de cancelar. Si el correo no sale, la orden vuelve a borrador y se
         /// devuelve el motivo (la pantalla ofrece marcarla igual).
         /// </summary>
@@ -375,6 +389,7 @@ namespace Controladora
             CancellationToken ct = default)
         {
             PermisoService.Instancia.Exigir(PermisoGenerar);
+            string usuario = UsuarioDeSesion();
             SolicitudReposicionEmail? correo = null;
 
             await using (var db = new Libreria())
@@ -415,15 +430,25 @@ namespace Controladora
             }
 
             // Es sólo un dato informativo: no cambia la versión, para no rechazarle la recepción a quien ya abrió la orden.
-            bool fechaGuardada = await IntentarAsync(async () =>
-            {
-                await using var db = new Libreria();
-                await db.OrdenesReposicion.Where(o => o.OR_ID == ordenId)
-                    .ExecuteUpdateAsync(u => u.SetProperty(o => o.OR_FechaEnvioCorreo, DateTime.Now), CancellationToken.None);
-            });
-            return ResultadoOperacion.Ok(ordenId, fechaGuardada
+            bool registrado = await IntentarAsync(() => RegistrarEnvioAsync(ordenId, TipoEnvioOrden.Pedido, usuario, correo.EmailProveedor, null));
+            return ResultadoOperacion.Ok(ordenId, registrado
                 ? "Orden emitida y enviada al proveedor."
-                : "El correo se envió al proveedor: no hace falta repetir el pedido. No se pudo guardar la fecha de envío.");
+                : "El correo se envió al proveedor: no hace falta repetir el pedido. No se pudo guardar el envío en el historial.");
+        }
+
+        private static async Task RegistrarEnvioAsync(int ordenId, string tipo, string usuario, string email, string? nota)
+        {
+            await using var db = new Libreria();
+            db.EnviosOrden.Add(new EnvioOrden
+            {
+                OR_ID = ordenId,
+                ENV_Fecha = DateTime.Now,
+                ENV_Tipo = tipo,
+                ENV_Usuario = usuario,
+                ENV_Email = email.Length > EnvioOrden.MaximoEmail ? email[..EnvioOrden.MaximoEmail] : email,
+                ENV_Nota = nota,
+            });
+            await db.SaveChangesAsync();
         }
 
         /// <summary>

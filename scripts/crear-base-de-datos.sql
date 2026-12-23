@@ -3249,3 +3249,66 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223185545_HistorialEnviosOrden'
+)
+BEGIN
+    CREATE TABLE [EnviosOrden] (
+        [ENV_ID] int NOT NULL IDENTITY,
+        [OR_ID] int NOT NULL,
+        [ENV_Fecha] datetime2 NOT NULL,
+        [ENV_Tipo] nvarchar(10) NOT NULL,
+        [ENV_Usuario] nvarchar(100) NULL,
+        [ENV_Email] nvarchar(320) NULL,
+        [ENV_Nota] nvarchar(500) NULL,
+        CONSTRAINT [PK_EnviosOrden] PRIMARY KEY ([ENV_ID]),
+        CONSTRAINT [CK_EnviosOrden_Tipo] CHECK ([ENV_Tipo] IN (N'PEDIDO', N'RECLAMO')),
+        CONSTRAINT [FK_EnviosOrden_OrdenesReposicion_OR_ID] FOREIGN KEY ([OR_ID]) REFERENCES [OrdenesReposicion] ([OR_ID]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223185545_HistorialEnviosOrden'
+)
+BEGIN
+    CREATE INDEX [IX_EnviosOrden_OR_ID] ON [EnviosOrden] ([OR_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223185545_HistorialEnviosOrden'
+)
+BEGIN
+    EXEC(N'INSERT INTO [EnviosOrden] ([OR_ID], [ENV_Fecha], [ENV_Tipo])
+    SELECT [OR_ID], [OR_FechaEnvioCorreo], N''PEDIDO'' FROM [OrdenesReposicion] WHERE [OR_FechaEnvioCorreo] IS NOT NULL ORDER BY [OR_FechaEnvioCorreo], [OR_ID]');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223185545_HistorialEnviosOrden'
+)
+BEGIN
+    DECLARE @var14 nvarchar(max);
+    SELECT @var14 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[OrdenesReposicion]') AND [c].[name] = N'OR_FechaEnvioCorreo');
+    IF @var14 IS NOT NULL EXEC(N'ALTER TABLE [OrdenesReposicion] DROP CONSTRAINT ' + @var14 + ';');
+    ALTER TABLE [OrdenesReposicion] DROP COLUMN [OR_FechaEnvioCorreo];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223185545_HistorialEnviosOrden'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261223185545_HistorialEnviosOrden', N'10.0.8');
+END;
+
+COMMIT;
+GO
+

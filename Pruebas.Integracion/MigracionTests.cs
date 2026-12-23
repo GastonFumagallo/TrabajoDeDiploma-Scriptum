@@ -259,6 +259,46 @@ namespace Pruebas.Integracion
             }
         }
 
+        [Fact(DisplayName = "Historial de envíos: conserva las fechas ya guardadas, sin inventar quién ni a dónde, y se puede volver atrás")]
+        public async Task HistorialEnvios_ConservaLasFechas()
+        {
+            await using var db = await BaseVaciaAsync();
+            try
+            {
+                var migrador = db.GetService<IMigrator>();
+                string anterior = db.Database.GetMigrations().Single(m => m.EndsWith("_FechaPrometida"));
+                await migrador.MigrateAsync(anterior);
+                await db.Database.ExecuteSqlRawAsync(@"
+                    INSERT INTO Personas (PER_Nombre, PER_Mail, PER_Telefono, PER_DNI) VALUES (N'x', N'x@x.local', N'', 0);
+                    INSERT INTO Proveedores (PER_ID, PROV_Empresa, PROV_Activo, PROV_Version) VALUES (SCOPE_IDENTITY(), N'Sur', 1, 0);
+                    DECLARE @prov int = SCOPE_IDENTITY();
+                    INSERT INTO OrdenesReposicion (OR_PROV_ID, OR_Fecha, OR_Estado, OR_Version, OR_Usuario, OR_FechaEnvioCorreo)
+                    VALUES (@prov, '20261201', N'SOLICITADA', 0, N'ana', '20261202 10:15'), (@prov, '20261203', N'SOLICITADA', 0, N'ana', NULL);");
+
+                await migrador.MigrateAsync();
+                int conEnvio = await db.OrdenesReposicion.Where(o => o.OR_Fecha == new DateTime(2026, 12, 1)).Select(o => o.OR_ID).SingleAsync();
+                async Task VerificarAsync()
+                {
+                    var e = await db.EnviosOrden.AsNoTracking().SingleAsync();
+                    Assert.Equal((conEnvio, new DateTime(2026, 12, 2, 10, 15, 0), TipoEnvioOrden.Pedido, null, null, null),
+                        (e.OR_ID, e.ENV_Fecha, e.ENV_Tipo, e.ENV_Usuario, e.ENV_Email, e.ENV_Nota));
+                }
+                await VerificarAsync();
+                await Assert.ThrowsAsync<SqlException>(() => db.EnviosOrden.ExecuteUpdateAsync(s => s.SetProperty(e => e.ENV_Tipo, "OTRO")));
+
+                // Al volver atrás queda la fecha del último pedido; un reclamo no cuenta como envío del pedido.
+                db.EnviosOrden.Add(new EnvioOrden { OR_ID = conEnvio, ENV_Fecha = new DateTime(2026, 12, 9), ENV_Tipo = TipoEnvioOrden.Reclamo });
+                await db.SaveChangesAsync();
+                await migrador.MigrateAsync(anterior);
+                await migrador.MigrateAsync();
+                await VerificarAsync();
+            }
+            finally
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+
         [Fact(DisplayName = "Fecha prometida: las órdenes existentes quedan sin fecha y el plazo va de 1 a 365 días")]
         public async Task FechaPrometida_NoInventaFechas()
         {

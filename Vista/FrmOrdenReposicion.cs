@@ -191,7 +191,7 @@ namespace Vista
                 EstadoOrden.RecibidaParcial => $"Última entrega el {orden.FechaRecepcion:dd/MM/yyyy HH:mm}, por {orden.UsuarioRecepcion}. " +
                                                $"Faltan {orden.Items.Sum(i => i.Pendiente)} unidad(es).",
                 EstadoOrden.Cancelada => $"Cancelada: {orden.MotivoCancelacion}",
-                EstadoOrden.Solicitada => orden.FechaEnvioCorreo is DateTime envio ? $"Enviada por correo el {envio:dd/MM/yyyy HH:mm}." : "Solicitada. Sin envío de correo registrado.",
+                EstadoOrden.Solicitada => orden.UltimoEnvio is { } envio ? $"Último correo: {envio.TipoTexto.ToLower()}, {envio.Fecha:dd/MM/yyyy HH:mm} ({envio.Usuario ?? "—"})." : "Solicitada. Sin envío de correo registrado.",
                 _ => string.Empty,
             };
 

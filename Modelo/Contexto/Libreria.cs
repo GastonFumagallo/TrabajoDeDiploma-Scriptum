@@ -43,6 +43,7 @@ namespace Modelo.Contexto
         public virtual DbSet<DetalleOrdenReposicion> DetallesOrdenReposicion { get; set; }
 
         public virtual DbSet<RecepcionOrden> RecepcionesOrden { get; set; }
+        public virtual DbSet<EnvioOrden> EnviosOrden { get; set; }
 
         public virtual DbSet<DetalleRecepcion> DetallesRecepcion { get; set; }
         public virtual DbSet<MovimientoStock> MovimientosStock { get; set; }
@@ -342,6 +343,12 @@ namespace Modelo.Contexto
                 .WithMany(o => o.OR_Recepciones)
                 .HasForeignKey(r => r.OR_ID)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<EnvioOrden>(envio =>
+            {
+                envio.HasOne(e => e.ENV_Orden).WithMany(o => o.OR_Envios).HasForeignKey(e => e.OR_ID).OnDelete(DeleteBehavior.Cascade);
+                envio.ToTable(t => t.HasCheckConstraint("CK_EnviosOrden_Tipo", "[ENV_Tipo] IN (N'PEDIDO', N'RECLAMO')"));
+            });
 
             modelBuilder.Entity<DetalleRecepcion>(detalle =>
             {
