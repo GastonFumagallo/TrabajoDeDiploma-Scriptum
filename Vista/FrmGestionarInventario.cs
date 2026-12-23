@@ -570,7 +570,7 @@ namespace Vista
             await EjecutarAsync(async () =>
             {
                 var (creadas, _) = await OrdenReposicionService.Instancia.GenerarBorradoresAsync(
-                    grupos.SelectMany(g => g).Select(l => l.LibroId), Usuario, ctsFormulario.Token);
+                    grupos.SelectMany(g => g).Select(l => l.LibroId), ctsFormulario.Token);
                 MessageBox.Show($"Se generaron {creadas.Count} orden(es) en borrador: {string.Join(", ", creadas.Select(OrdenReposicion.FormatearNumero))}.\n\n" +
                                 "Revisalas y emitilas desde la pestaña Órdenes de reposición.", "Órdenes generadas",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -644,7 +644,7 @@ namespace Vista
 
             await EjecutarAsync(async () =>
             {
-                var r = await OrdenReposicionService.Instancia.CancelarAsync(orden.OrdenId, motivo, Usuario, ctsFormulario.Token);
+                var r = await OrdenReposicionService.Instancia.CancelarAsync(orden.OrdenId, orden.Version, motivo, ctsFormulario.Token);
                 MostrarResultado(r, "Cancelar orden");
                 await Task.WhenAll(CargarOrdenesAsync(orden.OrdenId), CargarInventarioAsync());
             }, "No se pudo cancelar la orden.");
@@ -682,9 +682,7 @@ namespace Vista
             MessageBox.Show(string.IsNullOrEmpty(r.Mensaje) ? (r.Exito ? "Operación realizada." : "No se pudo completar la operación.") : r.Mensaje,
                 titulo, MessageBoxButtons.OK, r.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
 
-        private void MostrarError(string mensaje, Exception ex) =>
-            MessageBox.Show($"{mensaje}\n\nDetalle técnico: {ex.GetBaseException().Message}", "Error",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        private void MostrarError(string mensaje, Exception ex) => ManejadorErrores.Mostrar(this, ex, mensaje);
 
         private void Salir()
         {

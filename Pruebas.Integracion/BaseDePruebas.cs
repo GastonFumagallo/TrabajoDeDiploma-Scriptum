@@ -23,6 +23,7 @@ namespace Pruebas.Integracion
     public sealed class BaseDePruebas
     {
         public const string NombreUsuario = "cajero.pruebas";
+        public static readonly string[] PermisosOrden = { "GenerarOrdenReposicion", "RegistrarRecepcionOrden", "CancelarOrden" };
         private int usuarioId;
 
         public BaseDePruebas()
@@ -160,6 +161,14 @@ namespace Pruebas.Integracion
             db.Proveedores.Add(proveedor);
             await db.SaveChangesAsync();
             return proveedor.PROV_ID;
+        }
+
+        /// <summary>Orden en borrador, creada por el servicio. Requiere sesión con permiso para generar órdenes.</summary>
+        public async Task<int> CrearOrdenAsync(int proveedorId, params (int LibroId, int Cantidad, decimal Costo)[] items)
+        {
+            var r = await OrdenReposicionService.Instancia.GuardarAsync(new GuardarOrdenSolicitud { ProveedorId = proveedorId, Items = items });
+            Assert.True(r.Exito, r.Mensaje);
+            return r.Id;
         }
 
         /// <summary>Registra una venta con recibido de sobra y devuelve su Id. Requiere caja abierta y sesión.</summary>

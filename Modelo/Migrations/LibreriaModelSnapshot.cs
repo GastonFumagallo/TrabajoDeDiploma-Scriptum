@@ -771,6 +771,9 @@ namespace Modelo.Migrations
                     b.Property<DateTime?>("OR_FechaCancelacion")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("OR_FechaEnvioCorreo")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("OR_FechaRecepcion")
                         .HasColumnType("datetime2");
 
@@ -799,6 +802,10 @@ namespace Modelo.Migrations
                     b.Property<string>("OR_UsuarioRecepcion")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("OR_Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
 
                     b.HasKey("OR_ID");
 

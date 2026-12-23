@@ -161,6 +161,7 @@ namespace Modelo
     public sealed class OrdenReposicionDTO
     {
         public int OrdenId { get; set; }
+        public int Version { get; set; }
         public string Numero => OrdenReposicion.FormatearNumero(OrdenId);
         public DateTime Fecha { get; set; }
         public string Proveedor { get; set; } = string.Empty;
@@ -208,6 +209,7 @@ namespace Modelo
     public sealed class OrdenReposicionDetalleDTO
     {
         public int OrdenId { get; set; }
+        public int Version { get; set; }
         public string Numero => OrdenReposicion.FormatearNumero(OrdenId);
         public DateTime Fecha { get; set; }
         public int ProveedorId { get; set; }
@@ -225,16 +227,17 @@ namespace Modelo
     {
         /// <summary>null = orden nueva.</summary>
         public int? OrdenId { get; init; }
+        /// <summary>Versión que vio el usuario al abrirla (no cuenta si es nueva).</summary>
+        public int Version { get; init; }
         public int ProveedorId { get; init; }
         public string? Observaciones { get; init; }
-        public string Usuario { get; init; } = string.Empty;
         public IReadOnlyList<(int LibroId, int Cantidad, decimal CostoUnitario)> Items { get; init; } = Array.Empty<(int, int, decimal)>();
     }
 
     public sealed class RecepcionOrdenSolicitud
     {
         public int OrdenId { get; init; }
-        public string Usuario { get; init; } = string.Empty;
+        public int Version { get; init; }
         /// <summary>Si es true, actualiza el último costo del libro y el precio del proveedor cuando varió.</summary>
         public bool ActualizarCostos { get; init; } = true;
         public IReadOnlyList<(int DetalleId, int CantidadRecibida, decimal CostoRecibido)> Lineas { get; init; } = Array.Empty<(int, int, decimal)>();
@@ -246,9 +249,12 @@ namespace Modelo
         public bool Exito { get; private init; }
         public string Mensaje { get; private init; } = string.Empty;
         public int Id { get; private init; }
+        public bool Desactualizada { get; private init; }
 
         public static ResultadoOperacion Ok(int id = 0, string mensaje = "") => new() { Exito = true, Id = id, Mensaje = mensaje };
         public static ResultadoOperacion Error(string mensaje) => new() { Exito = false, Mensaje = mensaje };
+        /// <summary>No se hizo porque otro usuario cambió los datos: hay que recargarlos.</summary>
+        public static ResultadoOperacion Conflicto(string mensaje) => new() { Exito = false, Desactualizada = true, Mensaje = mensaje };
     }
 
     #endregion

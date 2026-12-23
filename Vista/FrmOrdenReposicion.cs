@@ -1,6 +1,7 @@
 using Vista.Comun;
 using Controladora;
 using Modelo;
+using Modelo.EstadosOrden;
 using Servicios;
 using System;
 using System.Collections.Generic;
@@ -51,6 +52,7 @@ namespace Vista
         private bool modoRecepcion;
         private bool modificado;
         private bool ocupado;
+        private int version;
         private bool cargando = true;
 
         /// <summary>Id de la orden (null mientras es una orden nueva sin guardar). Lo usa el inventario para re-seleccionarla.</summary>
@@ -84,8 +86,9 @@ namespace Vista
         }
 
         private static string Usuario => PermisoService.Instancia.UsuarioActual?.USU_Nombre ?? "desconocido";
+        private static bool PuedeGenerar => PermisoService.Instancia.TienePermiso(OrdenReposicionService.PermisoGenerar);
 
-        private bool Editable => estado == EstadoOrden.Pendiente && !modoRecepcion;
+        private bool Editable => EstadosOrdenFactory.Obtener(estado).PuedeEditar && !modoRecepcion && PuedeGenerar;
 
         #region Carga
 
@@ -158,6 +161,7 @@ namespace Vista
 
             OrdenId = orden.OrdenId;
             estado = orden.EstadoCodigo;
+            version = orden.Version;
             modoRecepcion = false;
             cargando = true;
             cbProveedor.SelectedItem = proveedores.FirstOrDefault(p => p.ProveedorId == orden.ProveedorId);
@@ -579,9 +583,9 @@ namespace Vista
             var solicitud = new GuardarOrdenSolicitud
             {
                 OrdenId = OrdenId,
+                Version = version,
                 ProveedorId = ProveedorSeleccionado!.ProveedorId,
                 Observaciones = txtObservaciones.Text,
-                Usuario = Usuario,
                 Items = items.Select(i => (i.LibroId, i.CantidadPedida, i.CostoUnitario)).ToList(),
             };
 
@@ -592,6 +596,7 @@ namespace Vista
                 if (!r.Exito)
                 {
                     MessageBox.Show(r.Mensaje, "No se pudo guardar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    await RecargarSiCambioAsync(r);
                     return;
                 }
                 await CargarOrdenAsync(r.Id);
@@ -623,12 +628,12 @@ namespace Vista
 
             await EjecutarAsync(async () =>
             {
-                var r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, enviarEmail, cts.Token);
+                var r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail, cts.Token);
                 if (!r.Exito && enviarEmail &&
                     MessageBox.Show($"{r.Mensaje}\n\nLa orden sigue pendiente. ¿Marcarla como solicitada igual?",
                         "No se pudo enviar el email", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                 {
-                    r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, enviarEmail: false, cts.Token);
+                    r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail: false, cts.Token);
                 }
                 else if (!r.Exito && !enviarEmail)
                 {
@@ -695,7 +700,7 @@ namespace Vista
             var solicitud = new RecepcionOrdenSolicitud
             {
                 OrdenId = ordenId,
-                Usuario = Usuario,
+                Version = version,
                 ActualizarCostos = chkActualizarCostos.Checked,
                 Lineas = items.Where(i => i.DetalleId != null)
                               .Select(i => (i.DetalleId!.Value, i.CantidadRecibida ?? 0, i.CostoRecibido ?? i.CostoUnitario))
@@ -707,7 +712,7 @@ namespace Vista
                 var r = await OrdenReposicionService.Instancia.RecibirAsync(solicitud, cts.Token);
                 MessageBox.Show(r.Mensaje, r.Exito ? "Recepción registrada" : "No se pudo registrar la recepción",
                     MessageBoxButtons.OK, r.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-                if (r.Exito || r.Mensaje.Contains("otro usuario"))
+                if (r.Exito || r.Desactualizada)
                 {
                     await CargarOrdenAsync(ordenId);
                     AplicarModo();
@@ -772,9 +777,15 @@ namespace Vista
             }
         }
 
-        private void MostrarError(string mensaje, Exception ex) =>
-            MessageBox.Show($"{mensaje}\n\nDetalle técnico: {ex.GetBaseException().Message}", "Error",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        /// <summary>Si otro usuario modificó la orden, muestra los datos actuales en lugar de los que quedaron viejos.</summary>
+        private async Task RecargarSiCambioAsync(ResultadoOperacion r)
+        {
+            if (!r.Desactualizada || OrdenId is not int id) return;
+            await CargarOrdenAsync(id);
+            AplicarModo();
+        }
+
+        private void MostrarError(string mensaje, Exception ex) => ManejadorErrores.Mostrar(this, ex, mensaje);
 
         #endregion
     }

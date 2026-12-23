@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Modelo;
 using Modelo.Contexto;
+using Modelo.Seguridad;
 using Servicios;
 using System;
 using System.Collections.Generic;
@@ -12,8 +13,9 @@ namespace Controladora
     /// Flujo completo de las órdenes de reposición:
     /// Pendiente (borrador editable) → Solicitada (enviada al proveedor) → Recibida (impacta stock) | Cancelada.
     ///
-    /// Los cambios de estado usan UPDATE condicionales sobre el estado actual: si dos usuarios reciben o cancelan
-    /// la misma orden a la vez, sólo uno gana y el stock nunca se suma dos veces.
+    /// Qué permite cada estado y a cuál pasa lo decide el patrón State (<see cref="Modelo.EstadosOrden.EstadoOrdenBase"/>).
+    /// Cada operación exige su permiso, toma el usuario de la sesión, bloquea la orden y compara la versión que vio el
+    /// usuario: si otro la modificó antes, no guarda nada.
     /// </summary>
     public sealed class OrdenReposicionService
     {
@@ -25,6 +27,11 @@ namespace Controladora
         /// </summary>
         public static OrdenReposicionService Instancia => instancia.Value;
         private OrdenReposicionService() { }
+
+        public const string PermisoGenerar = "GenerarOrdenReposicion";
+        public const string PermisoRecibir = "RegistrarRecepcionOrden";
+        public const string PermisoCancelar = "CancelarOrden";
+        public const string MensajeVersion = "Otro usuario modificó la orden. Se cargaron los datos actuales.";
 
         #region Consultas
 
@@ -46,6 +53,7 @@ namespace Controladora
                 .Select(o => new OrdenReposicionDTO
                 {
                     OrdenId = o.OR_ID,
+                    Version = o.OR_Version,
                     Fecha = o.OR_Fecha,
                     Proveedor = o.OR_Proveedor.PROV_Empresa != "" ? o.OR_Proveedor.PROV_Empresa : o.OR_Proveedor.PER_Proveedor.PER_Nombre,
                     EstadoCodigo = o.OR_Estado,
@@ -66,6 +74,7 @@ namespace Controladora
                 .Select(o => new OrdenReposicionDetalleDTO
                 {
                     OrdenId = o.OR_ID,
+                    Version = o.OR_Version,
                     Fecha = o.OR_Fecha,
                     ProveedorId = o.OR_PROV_ID,
                     EstadoCodigo = o.OR_Estado,
@@ -167,6 +176,9 @@ namespace Controladora
         /// <summary>Crea una orden nueva o actualiza una existente (sólo si sigue en Pendiente). Reemplaza todos sus ítems.</summary>
         public async Task<ResultadoOperacion> GuardarAsync(GuardarOrdenSolicitud s, CancellationToken ct = default)
         {
+            PermisoService.Instancia.Exigir(PermisoGenerar);
+            string usuario = UsuarioDeSesion();
+
             string? error = Validar(s);
             if (error != null) return ResultadoOperacion.Error(error);
 
@@ -177,68 +189,64 @@ namespace Controladora
                 .ToList();
 
             await using var db = new Libreria();
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            try
+            await using var tx = await db.Database.BeginTransactionAsync(ct);   // si se sale sin Commit, no queda nada
+
+            OrdenReposicion orden;
+            if (s.OrdenId is int ordenId)
             {
-                if (!await db.Proveedores.AnyAsync(p => p.PROV_ID == s.ProveedorId && p.PROV_Activo, ct))
-                    return await InventarioService.FallarAsync(tx, "El proveedor seleccionado no existe o está dado de baja.");
-
-                var ids = items.Select(i => i.LibroId).ToList();
-                if (await db.Libros.CountAsync(l => ids.Contains(l.LIB_ID) && l.LIB_Activo, ct) != ids.Count)
-                    return await InventarioService.FallarAsync(tx, "Uno o más libros de la orden no existen o están dados de baja.");
-
-                OrdenReposicion orden;
-                if (s.OrdenId is int ordenId)
-                {
-                    // UPDLOCK: nadie puede emitir/recibir/cancelar esta orden mientras se reescribe.
-                    var existente = await db.OrdenesReposicion
-                        .FromSqlInterpolated($"SELECT * FROM OrdenesReposicion WITH (UPDLOCK, ROWLOCK) WHERE OR_ID = {ordenId}")
-                        .Include(o => o.OR_Detalles)
-                        .FirstOrDefaultAsync(ct);
-
-                    if (existente == null)
-                        return await InventarioService.FallarAsync(tx, "La orden ya no existe.");
-                    orden = existente;
-                    if (orden.OR_Estado != EstadoOrden.Pendiente)
-                        return await InventarioService.FallarAsync(tx,
-                            $"La orden está {EstadoOrden.Descripcion(orden.OR_Estado).ToLower()} y ya no se puede modificar.");
-
-                    db.DetallesOrdenReposicion.RemoveRange(orden.OR_Detalles);
-                    orden.OR_Detalles.Clear();
-                }
-                else
-                {
-                    orden = new OrdenReposicion
-                    {
-                        OR_Fecha = DateTime.Now,
-                        OR_Estado = EstadoOrden.Pendiente,
-                        OR_Usuario = s.Usuario,
-                    };
-                    db.OrdenesReposicion.Add(orden);
-                }
-
-                orden.OR_PROV_ID = s.ProveedorId;
-                orden.OR_Observaciones = string.IsNullOrWhiteSpace(s.Observaciones) ? null : s.Observaciones.Trim();
-                foreach (var (libroId, cantidad, costo) in items)
-                {
-                    orden.OR_Detalles.Add(new DetalleOrdenReposicion
-                    {
-                        LIB_ID = libroId,
-                        DOR_CantidadPedida = cantidad,
-                        DOR_CostoUnitario = Math.Round(costo, 2),
-                    });
-                }
-
-                await db.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
-                return ResultadoOperacion.Ok(orden.OR_ID);
+                var (existente, rechazo) = await BloquearAsync(db, ordenId, s.Version, ct);
+                if (existente == null) return rechazo!;
+                if (existente.Editar() is string motivo) return ResultadoOperacion.Error(motivo);
+                orden = existente;
+                db.DetallesOrdenReposicion.RemoveRange(orden.OR_Detalles);
+                orden.OR_Detalles.Clear();
             }
-            catch
+            else
             {
-                await InventarioService.RollbackSeguroAsync(tx);
-                throw;
+                orden = new OrdenReposicion { OR_Fecha = DateTime.Now, OR_Usuario = usuario };
+                db.OrdenesReposicion.Add(orden);
             }
+
+            if (!await db.Proveedores.AnyAsync(p => p.PROV_ID == s.ProveedorId && p.PROV_Activo, ct))
+                return ResultadoOperacion.Error("El proveedor seleccionado no existe o está dado de baja.");
+            var ids = items.Select(i => i.LibroId).ToList();
+            if (await db.Libros.CountAsync(l => ids.Contains(l.LIB_ID) && l.LIB_Activo, ct) != ids.Count)
+                return ResultadoOperacion.Error("Uno o más libros de la orden no existen o están dados de baja.");
+
+            orden.OR_PROV_ID = s.ProveedorId;
+            orden.OR_Observaciones = string.IsNullOrWhiteSpace(s.Observaciones) ? null : s.Observaciones.Trim();
+            foreach (var (libroId, cantidad, costo) in items)
+                orden.OR_Detalles.Add(new DetalleOrdenReposicion
+                {
+                    LIB_ID = libroId,
+                    DOR_CantidadPedida = cantidad,
+                    DOR_CostoUnitario = Math.Round(costo, 2),
+                });
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return ResultadoOperacion.Ok(orden.OR_ID);
         }
+
+        /// <summary>
+        /// Trae la orden bloqueada hasta el final de la transacción: nadie más puede cambiarla mientras tanto. Si no es la
+        /// versión que vio el usuario, la rechaza. Suma 1 a la versión, así que quien la llama tiene que guardar un cambio.
+        /// </summary>
+        private static async Task<(OrdenReposicion? Orden, ResultadoOperacion? Rechazo)> BloquearAsync(
+            Libreria db, int ordenId, int version, CancellationToken ct)
+        {
+            var orden = await db.OrdenesReposicion
+                .FromSqlInterpolated($"SELECT * FROM OrdenesReposicion WITH (UPDLOCK, ROWLOCK) WHERE OR_ID = {ordenId}")
+                .Include(o => o.OR_Detalles)
+                .FirstOrDefaultAsync(ct);
+            if (orden == null) return (null, ResultadoOperacion.Error("La orden ya no existe."));
+            if (orden.OR_Version != version) return (null, ResultadoOperacion.Conflicto(MensajeVersion));
+            orden.OR_Version++;
+            return (orden, null);
+        }
+
+        private static string UsuarioDeSesion() =>
+            Sesion.Instancia.Usuario?.USU_Nombre ?? throw new AccesoDenegadoException("sesión iniciada");
 
         private static string? Validar(GuardarOrdenSolicitud s)
         {
@@ -255,8 +263,9 @@ namespace Controladora
         /// (el de menor precio pactado). Los libros sin proveedor asociado se informan y no se incluyen.
         /// </summary>
         public async Task<(List<int> OrdenesCreadas, List<string> SinProveedor)> GenerarBorradoresAsync(
-            IEnumerable<int> libroIds, string usuario, CancellationToken ct = default)
+            IEnumerable<int> libroIds, CancellationToken ct = default)
         {
+            PermisoService.Instancia.Exigir(PermisoGenerar);
             var ids = libroIds.Distinct().ToList();
             List<(int LibroId, string Titulo, int? ProveedorId)> libros;
 
@@ -282,7 +291,6 @@ namespace Controladora
                 var resultado = await GuardarAsync(new GuardarOrdenSolicitud
                 {
                     ProveedorId = grupo.Key,
-                    Usuario = usuario,
                     Observaciones = "Generada automáticamente desde Inventario.",
                     Items = items.Select(i => (i.LibroId, i.CantidadPedida, i.CostoUnitario)).ToList(),
                 }, ct);
@@ -301,8 +309,9 @@ namespace Controladora
         /// Emite la orden: opcionalmente envía el email al proveedor y la pasa a Solicitada.
         /// Si el email falla, la orden queda Pendiente y se devuelve el motivo (la UI puede marcarla igual).
         /// </summary>
-        public async Task<ResultadoOperacion> EmitirAsync(int ordenId, bool enviarEmail, CancellationToken ct = default)
+        public async Task<ResultadoOperacion> EmitirAsync(int ordenId, int version, bool enviarEmail, CancellationToken ct = default)
         {
+            PermisoService.Instancia.Exigir(PermisoGenerar);
             if (enviarEmail)
             {
                 SolicitudReposicionEmail datos;
@@ -338,15 +347,13 @@ namespace Controladora
             }
 
             await using var ctx = new Libreria();
-            int filas = await ctx.OrdenesReposicion
-                .Where(o => o.OR_ID == ordenId && o.OR_Estado == EstadoOrden.Pendiente)
-                .ExecuteUpdateAsync(u => u
-                    .SetProperty(o => o.OR_Estado, EstadoOrden.Solicitada)
-                    .SetProperty(o => o.OR_FechaSolicitud, DateTime.Now), ct);
-
-            return filas == 0
-                ? ResultadoOperacion.Error("La orden no existe o ya no está pendiente.")
-                : ResultadoOperacion.Ok(ordenId, enviarEmail ? "Orden emitida y enviada al proveedor." : "Orden marcada como solicitada.");
+            await using var tx = await ctx.Database.BeginTransactionAsync(ct);
+            var (emitida, rechazo) = await BloquearAsync(ctx, ordenId, version, ct);
+            if (emitida == null) return rechazo!;
+            if (emitida.Emitir(DateTime.Now) is string motivo) return ResultadoOperacion.Error(motivo);
+            await ctx.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return ResultadoOperacion.Ok(ordenId, enviarEmail ? "Orden emitida y enviada al proveedor." : "Orden marcada como solicitada.");
         }
 
         /// <summary>
@@ -359,64 +366,54 @@ namespace Controladora
         /// </summary>
         public async Task<ResultadoOperacion> RecibirAsync(RecepcionOrdenSolicitud s, CancellationToken ct = default)
         {
+            PermisoService.Instancia.Exigir(PermisoRecibir);
+            string usuario = UsuarioDeSesion();
+
             if (s.Lineas.Any(l => l.CantidadRecibida < 0 || l.CostoRecibido < 0))
                 return ResultadoOperacion.Error("Las cantidades y costos recibidos no pueden ser negativos.");
             if (s.Lineas.Sum(l => l.CantidadRecibida) <= 0)
                 return ResultadoOperacion.Error("No se recibió ninguna unidad. Si la mercadería no va a llegar, cancele la orden.");
 
             await using var db = new Libreria();
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            try
+            await using var tx = await db.Database.BeginTransactionAsync(ct);   // si se sale sin Commit, no queda nada
+
+            var (orden, rechazo) = await BloquearAsync(db, s.OrdenId, s.Version, ct);
+            if (orden == null) return rechazo!;
+            if (orden.Recibir(DateTime.Now, usuario, quedaPendiente: false) is string motivo) return ResultadoOperacion.Error(motivo);
+
+            var ids = orden.OR_Detalles.Select(d => d.LIB_ID).ToList();
+            await db.Libros.Where(l => ids.Contains(l.LIB_ID)).LoadAsync(ct);
+            string referencia = OrdenReposicion.FormatearNumero(orden.OR_ID);
+            var lineas = s.Lineas.ToDictionary(l => l.DetalleId);
+
+            // Siempre en el mismo orden de libros: dos recepciones simultáneas no se bloquean entre sí.
+            foreach (var detalle in orden.OR_Detalles.OrderBy(d => d.LIB_ID))
             {
-                var ahora = DateTime.Now;
-                int filas = await db.OrdenesReposicion
-                    .Where(o => o.OR_ID == s.OrdenId && EstadoOrden.Activos.Contains(o.OR_Estado))
-                    .ExecuteUpdateAsync(u => u
-                        .SetProperty(o => o.OR_Estado, EstadoOrden.Recibida)
-                        .SetProperty(o => o.OR_FechaRecepcion, ahora)
-                        .SetProperty(o => o.OR_UsuarioRecepcion, s.Usuario), ct);
-                if (filas == 0)
-                    return await InventarioService.FallarAsync(tx, "La orden ya fue recibida o cancelada por otro usuario.");
+                // Una línea que la UI no mandó se considera no recibida.
+                var (_, cantidad, costo) = lineas.TryGetValue(detalle.DOR_ID, out var l) ? l : (detalle.DOR_ID, 0, detalle.DOR_CostoUnitario);
+                detalle.DOR_CantidadRecibida = cantidad;
+                detalle.DOR_CostoRecibido = Math.Round(costo, 2);
 
-                var orden = await db.OrdenesReposicion
-                    .Include(o => o.OR_Detalles).ThenInclude(d => d.DOR_Libro)
-                    .FirstAsync(o => o.OR_ID == s.OrdenId, ct);
-                string referencia = OrdenReposicion.FormatearNumero(orden.OR_ID);
-                var lineas = s.Lineas.ToDictionary(l => l.DetalleId);
+                if (cantidad <= 0) continue;
 
-                foreach (var detalle in orden.OR_Detalles)
-                {
-                    // Una línea que la UI no mandó se considera no recibida.
-                    var (_, cantidad, costo) = lineas.TryGetValue(detalle.DOR_ID, out var l) ? l : (detalle.DOR_ID, 0, detalle.DOR_CostoUnitario);
-                    detalle.DOR_CantidadRecibida = cantidad;
-                    detalle.DOR_CostoRecibido = Math.Round(costo, 2);
+                var mov = await RegistroStock.AplicarAsync(db, detalle.LIB_ID, cantidad, TipoMovimientoStock.RecepcionOrden,
+                    usuario, motivo: "Recepción de mercadería",
+                    observacion: cantidad != detalle.DOR_CantidadPedida ? $"Pedido {detalle.DOR_CantidadPedida}, recibido {cantidad}" : null,
+                    referencia: referencia, ct: ct);
+                if (mov != null) db.MovimientosStock.Add(mov);
 
-                    if (cantidad <= 0) continue;
-
-                    var mov = await RegistroStock.AplicarAsync(db, detalle.LIB_ID, cantidad, TipoMovimientoStock.RecepcionOrden,
-                        s.Usuario, motivo: "Recepción de mercadería",
-                        observacion: cantidad != detalle.DOR_CantidadPedida ? $"Pedido {detalle.DOR_CantidadPedida}, recibido {cantidad}" : null,
-                        referencia: referencia, ct: ct);
-                    if (mov != null) db.MovimientosStock.Add(mov);
-
-                    if (s.ActualizarCostos)
-                        await ActualizarCostoAsync(db, detalle.DOR_Libro, orden.OR_PROV_ID, Math.Round(costo, 2), referencia, ct);
-                }
-
-                await db.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
-
-                int recibidas = orden.OR_Detalles.Sum(d => d.DOR_CantidadRecibida ?? 0);
-                int pedidas = orden.OR_Detalles.Sum(d => d.DOR_CantidadPedida);
-                return ResultadoOperacion.Ok(orden.OR_ID, recibidas == pedidas
-                    ? $"Recepción completa: {recibidas} unidades ingresadas al stock."
-                    : $"Recepción parcial: {recibidas} de {pedidas} unidades ingresadas al stock.");
+                if (s.ActualizarCostos)
+                    await ActualizarCostoAsync(db, detalle.DOR_Libro, orden.OR_PROV_ID, Math.Round(costo, 2), referencia, ct);
             }
-            catch
-            {
-                await InventarioService.RollbackSeguroAsync(tx);
-                throw;
-            }
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            int recibidas = orden.OR_Detalles.Sum(d => d.DOR_CantidadRecibida ?? 0);
+            int pedidas = orden.OR_Detalles.Sum(d => d.DOR_CantidadPedida);
+            return ResultadoOperacion.Ok(orden.OR_ID, recibidas == pedidas
+                ? $"Recepción completa: {recibidas} unidades ingresadas al stock."
+                : $"Recepción parcial: {recibidas} de {pedidas} unidades ingresadas al stock.");
         }
 
         /// <summary>Actualiza el último costo del libro y el precio pactado con el proveedor (o crea la asociación).</summary>
@@ -440,24 +437,19 @@ namespace Controladora
                 asociacion.PL_PrecioCompra = costo;
         }
 
-        public async Task<ResultadoOperacion> CancelarAsync(int ordenId, string motivo, string usuario, CancellationToken ct = default)
+        public async Task<ResultadoOperacion> CancelarAsync(int ordenId, int version, string motivo, CancellationToken ct = default)
         {
-            motivo = motivo?.Trim() ?? string.Empty;
-            if (motivo.Length < 5)
-                return ResultadoOperacion.Error("Indique el motivo de la cancelación (al menos 5 caracteres).");
+            PermisoService.Instancia.Exigir(PermisoCancelar);
+            string usuario = UsuarioDeSesion();
 
             await using var db = new Libreria();
-            int filas = await db.OrdenesReposicion
-                .Where(o => o.OR_ID == ordenId && EstadoOrden.Activos.Contains(o.OR_Estado))
-                .ExecuteUpdateAsync(u => u
-                    .SetProperty(o => o.OR_Estado, EstadoOrden.Cancelada)
-                    .SetProperty(o => o.OR_FechaCancelacion, DateTime.Now)
-                    .SetProperty(o => o.OR_MotivoCancelacion, motivo.Length > 250 ? motivo.Substring(0, 250) : motivo)
-                    .SetProperty(o => o.OR_UsuarioCancelacion, usuario), ct);
-
-            return filas == 0
-                ? ResultadoOperacion.Error("La orden ya fue recibida o cancelada.")
-                : ResultadoOperacion.Ok(ordenId, "Orden cancelada.");
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var (orden, rechazo) = await BloquearAsync(db, ordenId, version, ct);
+            if (orden == null) return rechazo!;
+            if (orden.Cancelar(DateTime.Now, usuario, motivo) is string impedimento) return ResultadoOperacion.Error(impedimento);
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return ResultadoOperacion.Ok(ordenId, "Orden cancelada.");
         }
 
         #endregion

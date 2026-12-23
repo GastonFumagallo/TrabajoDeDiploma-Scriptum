@@ -216,6 +216,47 @@ namespace Pruebas.Integracion
             }
         }
 
+        [Theory(DisplayName = "Órdenes: los permisos se crean si faltan, sólo para Administrador, y si existían se conservan")]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task OrdenesControles_Permisos(bool existian)
+        {
+            await using var db = await BaseVaciaAsync();
+            try
+            {
+                var migrador = db.GetService<IMigrator>();
+                await migrador.MigrateAsync("20261222141642_CuentaCorriente");
+                await db.Database.ExecuteSqlRawAsync(@"
+                    DELETE FROM Grupos WHERE GRU_Nombre IN (N'Administrador', N'Mostrador');
+                    DELETE FROM Acciones WHERE ACC_Nombre IN (N'GenerarOrdenReposicion', N'RegistrarRecepcionOrden', N'CancelarOrden');
+                    DECLARE @estado int = (SELECT TOP 1 EST_GRU_ID FROM Estados_Grupos WHERE EST_GRU_Nombre = N'Activo');
+                    INSERT INTO Grupos (GRU_Nombre, GRU_Descripcion, EST_GRU_ID)
+                    VALUES (N'Administrador', N'', @estado), (N'Mostrador', N'', @estado);");
+                if (existian)
+                    await db.Database.ExecuteSqlRawAsync(@"
+                        INSERT INTO Acciones (ACC_Nombre, FORM_ID)
+                        SELECT n.Nombre, (SELECT FORM_ID FROM Acciones WHERE ACC_Nombre = N'AjustarStock')
+                        FROM (VALUES (N'GenerarOrdenReposicion'), (N'RegistrarRecepcionOrden'), (N'CancelarOrden')) n(Nombre);
+                        INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+                        SELECT a.ACC_ID, g.GRU_ID FROM Acciones a CROSS JOIN Grupos g
+                        WHERE a.ACC_Nombre IN (N'GenerarOrdenReposicion', N'RegistrarRecepcionOrden', N'CancelarOrden') AND g.GRU_Nombre = N'Mostrador';");
+
+                await migrador.MigrateAsync();
+
+                foreach (var permiso in BaseDePruebas.PermisosOrden)
+                {
+                    var accion = await db.Acciones.AsNoTracking().SingleAsync(a => a.ACC_Nombre == permiso);
+                    Assert.Equal(await db.Acciones.Where(a => a.ACC_Nombre == "AjustarStock").Select(a => a.FORM_ID).SingleAsync(), accion.FORM_ID);
+                    Assert.Equal(existian ? new[] { "Administrador", "Mostrador" } : new[] { "Administrador" },
+                        await db.Grupos.Where(g => g.Acciones.Any(a => a.ACC_Nombre == permiso)).Select(g => g.GRU_Nombre).OrderBy(n => n).ToListAsync());
+                }
+            }
+            finally
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+
         [Fact(DisplayName = "La migración conserva los ajustes que cobraba cada medio de pago")]
         public async Task ConservaLosAjustesActuales()
         {

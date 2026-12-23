@@ -65,6 +65,13 @@ namespace Modelo
         [StringLength(250)]
         public string? OR_MotivoCancelacion { get; set; }
 
+        /// <summary>Cuándo salió el correo al proveedor (null = no se envió por correo).</summary>
+        public DateTime? OR_FechaEnvioCorreo { get; set; }
+
+        /// <summary>Aumenta con cada cambio: detecta que dos personas trabajaron sobre la misma orden.</summary>
+        [ConcurrencyCheck]
+        public int OR_Version { get; set; }
+
         public ICollection<DetalleOrdenReposicion> OR_Detalles { get; set; } = new List<DetalleOrdenReposicion>();
 
         public static string FormatearNumero(int ordenId) => $"OC-{ordenId:D6}";
