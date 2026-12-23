@@ -34,8 +34,8 @@ namespace Modelo.Migrations
 
             // Las relaciones reales estaban en columnas sombra: PER_ID podía valer 0 y AS_USU_ID se llenaba aparte.
             // Se copian antes de borrar las sombra.
-            migrationBuilder.Sql("UPDATE Usuarios SET PER_ID = USU_PersonaPER_ID;");
-            migrationBuilder.Sql("UPDATE AuditoriaSesiones SET AS_USU_ID = AS_UsuarioUSU_ID;");
+            migrationBuilder.Sql("EXEC(N'UPDATE Usuarios SET PER_ID = USU_PersonaPER_ID;');");
+            migrationBuilder.Sql("EXEC(N'UPDATE AuditoriaSesiones SET AS_USU_ID = AS_UsuarioUSU_ID;');");
 
             migrationBuilder.DropColumn(
                 name: "AS_UsuarioUSU_ID",

@@ -53,9 +53,9 @@ namespace Modelo.Migrations
             // Agregado a mano: las relaciones reales estaban en las columnas sombra y las propiedades
             // CLI_ID, MP_ID, GEN_ID, LIB_ID y VEN_ID quedaron en 0. Se copian antes de borrar las sombra
             // para no perder datos y para que las nuevas FK no fallen.
-            migrationBuilder.Sql("UPDATE Ventas SET CLI_ID = VEN_ClienteCLI_ID, MP_ID = VEN_MetodoPagoMP_ID;");
-            migrationBuilder.Sql("UPDATE Libros SET GEN_ID = LIB_GeneroGEN_ID;");
-            migrationBuilder.Sql("UPDATE DetallesVenta SET LIB_ID = DV_LibroLIB_ID, VEN_ID = DV_VentaVEN_ID;");
+            migrationBuilder.Sql("EXEC(N'UPDATE Ventas SET CLI_ID = VEN_ClienteCLI_ID, MP_ID = VEN_MetodoPagoMP_ID;');");
+            migrationBuilder.Sql("EXEC(N'UPDATE Libros SET GEN_ID = LIB_GeneroGEN_ID;');");
+            migrationBuilder.Sql("EXEC(N'UPDATE DetallesVenta SET LIB_ID = DV_LibroLIB_ID, VEN_ID = DV_VentaVEN_ID;');");
 
             migrationBuilder.DropColumn(
                 name: "VEN_ClienteCLI_ID",
@@ -222,9 +222,9 @@ namespace Modelo.Migrations
                 defaultValue: 0);
 
             // Agregado a mano: restaura los vínculos en las columnas sombra antes de recrear sus FK.
-            migrationBuilder.Sql("UPDATE Ventas SET VEN_ClienteCLI_ID = CLI_ID, VEN_MetodoPagoMP_ID = MP_ID;");
-            migrationBuilder.Sql("UPDATE Libros SET LIB_GeneroGEN_ID = GEN_ID;");
-            migrationBuilder.Sql("UPDATE DetallesVenta SET DV_LibroLIB_ID = LIB_ID, DV_VentaVEN_ID = VEN_ID;");
+            migrationBuilder.Sql("EXEC(N'UPDATE Ventas SET VEN_ClienteCLI_ID = CLI_ID, VEN_MetodoPagoMP_ID = MP_ID;');");
+            migrationBuilder.Sql("EXEC(N'UPDATE Libros SET LIB_GeneroGEN_ID = GEN_ID;');");
+            migrationBuilder.Sql("EXEC(N'UPDATE DetallesVenta SET DV_LibroLIB_ID = LIB_ID, DV_VentaVEN_ID = VEN_ID;');");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Ventas_VEN_ClienteCLI_ID",

@@ -2,8 +2,8 @@
    SCRIPTUM — Datos de prueba para capturas de pantalla (Entrega Final)
    --------------------------------------------------------------------------------------------
    Qué hace:
-     1. Vacía SOLO las tablas de negocio (ventas, cajas, stock, órdenes, libros, géneros,
-        clientes, proveedores) y las Personas que no pertenecen a ningún usuario.
+     1. Vacía SOLO las tablas de negocio (ventas, cobros de cuenta corriente, cajas, stock, órdenes,
+        libros y su auditoría, géneros, clientes, proveedores) y las Personas que no pertenecen a ningún usuario.
      2. Carga géneros, libros, proveedores, clientes, 3 cajas (2 cerradas y 1 abierta hoy),
         16 ventas (una anulada), 3 órdenes de reposición y el historial de stock (kardex).
 
@@ -62,6 +62,7 @@ BEGIN TRY
     DELETE FROM ReintegrosDevolucion;
     DELETE FROM DetallesDevolucion;
     DELETE FROM Devoluciones;
+    DELETE FROM CobrosCuenta;
     DELETE FROM PagosVenta;
     DELETE FROM DetallesVenta;
     DELETE FROM Ventas;
@@ -70,6 +71,7 @@ BEGIN TRY
     DELETE FROM DetallesOrdenReposicion;
     DELETE FROM OrdenesReposicion;
     DELETE FROM ProveedoresLibros;
+    DELETE FROM AuditoriaLibros;
     DELETE FROM Libros;
     DELETE FROM Generos;
     DELETE FROM Clientes;
