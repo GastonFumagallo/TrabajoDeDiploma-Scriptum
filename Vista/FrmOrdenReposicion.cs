@@ -58,6 +58,8 @@ namespace Vista
         private decimal montoRecibido;   // de las entregas vigentes
         private bool tieneRecepciones;   // también si están todas anuladas
         private bool cerradaConFaltante;
+        private OrdenReposicionDetalleDTO? guardada;   // lo último que se leyó de la base
+        private readonly ToolTip ayuda = new();
         private bool cargando = true;
 
         /// <summary>Id de la orden (null mientras es una orden nueva sin guardar). Lo usa el inventario para re-seleccionarla.</summary>
@@ -169,6 +171,7 @@ namespace Vista
             }
 
             OrdenId = orden.OrdenId;
+            guardada = orden;
             estado = orden.EstadoCodigo;
             version = orden.Version;
             montoRecibido = orden.MontoRecibido;
@@ -222,6 +225,8 @@ namespace Vista
             chkSoloProveedor.CheckedChanged += (_, _) => MostrarSugerencias();
 
             btnGuardar.Click += async (_, _) => await GuardarAsync(mostrarMensaje: true);
+            lnkEntrega.LinkClicked += async (_, _) => await CambiarFechaAsync();
+            Disposed += (_, _) => ayuda.Dispose();
             btnEmitir.Click += async (_, _) => await EmitirAsync();
             btnRecibir.Click += async (_, _) => await RecibirAsync();
             btnRecepciones.Click += async (_, _) => await VerRecepcionesAsync();
@@ -309,12 +314,41 @@ namespace Vista
             btnCerrarFaltante.Visible = Estado.PuedeCerrarConFaltante && !modoRecepcion && permisos.TienePermiso(OrdenReposicionService.PermisoCancelar);
             btnCerrar.Text = modoRecepcion ? "Cancelar" : "Cerrar";
 
+            MostrarEntrega();
+
             if (modoRecepcion)
                 lblInfoEstado.Text = "Cargue lo que llegó en esta entrega. Si todavía falta algo, la orden queda abierta.";
 
             dgvItems.Invalidate();
             Recalcular();
         }
+
+        /// <summary>Línea con la fecha prometida, el atraso y el enlace para cambiarla.</summary>
+        private void MostrarEntrega()
+        {
+            // Una orden recibida o cancelada sin fecha no tiene nada que mostrar; un borrador la define al emitirse.
+            bool mostrar = !modoRecepcion && guardada != null && (Estado.PuedeCambiarFecha || guardada.FechaPrometida != null);
+            lnkEntrega.Visible = mostrar;
+            if (guardada == null || !mostrar) return;
+
+            int atraso = guardada.DiasAtraso;
+            string texto = guardada.FechaPrometida is DateTime fecha
+                ? $"Entrega prometida: {fecha:dd/MM/yyyy}" + (atraso > 0 ? $" · {DiasDeAtraso(atraso)}" : "") +
+                  (guardada.FechaPrometidaOriginal != fecha ? $" · la original era {guardada.FechaPrometidaOriginal:dd/MM/yyyy}" : "")
+                : "Entrega prometida: sin fecha";
+            string enlace = Estado.PuedeCambiarFecha && PermisoService.Instancia.TienePermiso(OrdenReposicionService.PermisoGenerar)
+                ? guardada.FechaPrometida == null ? "Cargar fecha" : "Cambiar fecha"
+                : string.Empty;
+
+            lnkEntrega.LinkArea = new LinkArea(0, 0);   // el área vieja puede no entrar en el texto nuevo
+            lnkEntrega.Text = enlace == string.Empty ? texto : $"{texto}   {enlace}";
+            lnkEntrega.LinkArea = enlace == string.Empty ? new LinkArea(0, 0) : new LinkArea(texto.Length + 3, enlace.Length);
+            lnkEntrega.ForeColor = atraso > 0 ? ScriptumTheme.Error : lblFecha.ForeColor;
+            ayuda.SetToolTip(lnkEntrega, guardada.MotivoCambioFecha == null ? null
+                : $"Último cambio, por {guardada.UsuarioCambioFecha}: {guardada.MotivoCambioFecha}");
+        }
+
+        internal static string DiasDeAtraso(int dias) => dias == 1 ? "1 día de atraso" : $"{dias} días de atraso";
 
         private void Recalcular()
         {
@@ -650,26 +684,18 @@ namespace Vista
             if (OrdenId is not int ordenId) return;
 
             var proveedor = ProveedorSeleccionado!;
-            bool tieneEmail = !string.IsNullOrWhiteSpace(proveedor.Email);
-            var respuesta = MessageBox.Show(
-                tieneEmail
-                    ? $"Se va a emitir la orden {OrdenReposicion.FormatearNumero(ordenId)} a {proveedor}.\n\n" +
-                      $"Sí: enviarla por email a {proveedor.Email}.\nNo: marcarla como solicitada sin enviar email (pedido por teléfono, etc.)."
-                    : $"El proveedor no tiene email cargado.\n¿Marcar la orden {OrdenReposicion.FormatearNumero(ordenId)} como solicitada (pedido por otro medio)?",
-                "Emitir orden", tieneEmail ? MessageBoxButtons.YesNoCancel : MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
-            if (respuesta is DialogResult.Cancel) return;
-            bool enviarEmail = respuesta == DialogResult.Yes;
+            if (DlgFechaOrden.Emitir(this, OrdenReposicion.FormatearNumero(ordenId), proveedor) is not var (enviarEmail, fechaPrometida)) return;
 
             await EjecutarAsync(async () =>
             {
-                var r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail, cts.Token);
+                var r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail, fechaPrometida, cts.Token);
                 if (!await RecargarAsync(ordenId, r.Mensaje)) return;   // también trae la versión nueva, por si se marca igual
 
                 if (!r.Exito && !r.Desactualizada && enviarEmail && Editable &&
                     MessageBox.Show($"{r.Mensaje}\n\nLa orden sigue pendiente. ¿Marcarla como solicitada igual?",
                         "No se pudo enviar el email", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                 {
-                    r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail: false, cts.Token);
+                    r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail: false, fechaPrometida, cts.Token);
                     if (!await RecargarAsync(ordenId, r.Mensaje)) return;
                 }
                 else if (!r.Exito && (r.Desactualizada || !enviarEmail || !Editable))
@@ -680,6 +706,19 @@ namespace Vista
                 if (r.Exito)
                     MessageBox.Show(r.Mensaje, "Orden emitida", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }, "No se pudo emitir la orden.");
+        }
+
+        private async Task CambiarFechaAsync()
+        {
+            if (ocupado || modoRecepcion || !Estado.PuedeCambiarFecha || guardada is not { } orden) return;
+            if (DlgFechaOrden.Cambiar(this, orden) is not var (fecha, motivo)) return;
+
+            await EjecutarAsync(async () =>
+            {
+                var r = await OrdenReposicionService.Instancia.CambiarFechaPrometidaAsync(orden.OrdenId, version, fecha, motivo, cts.Token);
+                if (!r.Exito) MessageBox.Show(r.Mensaje, "Fecha prometida", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                await RecargarAsync(orden.OrdenId, r.Mensaje);
+            }, "No se pudo cambiar la fecha prometida.");
         }
 
         /// <summary>Primer clic: entra en modo recepción. Segundo clic: confirma y registra todo en una transacción.</summary>

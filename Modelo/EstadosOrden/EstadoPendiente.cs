@@ -15,10 +15,12 @@ namespace Modelo.EstadosOrden
 
         public override string? Editar(OrdenReposicion orden) => null;
 
-        public override string? Emitir(OrdenReposicion orden, DateTime ahora)
+        public override string? Emitir(OrdenReposicion orden, DateTime ahora, DateTime? fechaPrometida)
         {
+            if (fechaPrometida?.Date < ahora.Date) return FechaPasada;
             orden.OR_Estado = EstadoOrden.Solicitada;
             orden.OR_FechaSolicitud = ahora;
+            orden.OR_FechaPrometida = orden.OR_FechaPrometidaOriginal = fechaPrometida?.Date;
             return null;
         }
 

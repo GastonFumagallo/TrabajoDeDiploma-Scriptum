@@ -89,6 +89,7 @@ namespace Controladora.Abm
                     Direccion = p.PROV_Direccion,
                     CondicionFiscal = p.PROV_CondicionFiscal,
                     Observaciones = p.PROV_Observaciones,
+                    PlazoEntregaDias = p.PROV_PlazoEntregaDias,
                     Activo = p.PROV_Activo,
                     Version = p.PROV_Version,
                 })
@@ -152,6 +153,7 @@ namespace Controladora.Abm
             proveedor.PROV_Direccion = dto.Direccion;
             proveedor.PROV_CondicionFiscal = dto.CondicionFiscal;
             proveedor.PROV_Observaciones = dto.Observaciones;
+            proveedor.PROV_PlazoEntregaDias = dto.PlazoEntregaDias;
             proveedor.PER_Proveedor.PER_Nombre = dto.Contacto;
             proveedor.PER_Proveedor.PER_Telefono = dto.Telefono ?? string.Empty;
             proveedor.PER_Proveedor.PER_Mail = dto.Email ?? string.Empty;
@@ -210,6 +212,8 @@ namespace Controladora.Abm
                 "Seleccione una condición fiscal de la lista.");
             e.Si(dto.Direccion?.Length > 200, nameof(dto.Direccion), "La dirección no puede superar los 200 caracteres.");
             e.Si(dto.Observaciones?.Length > 500, nameof(dto.Observaciones), "Las observaciones no pueden superar los 500 caracteres.");
+            e.Si(dto.PlazoEntregaDias is < 1 or > Proveedor.MaximoPlazoEntrega, nameof(dto.PlazoEntregaDias),
+                $"El plazo de entrega debe estar entre 1 y {Proveedor.MaximoPlazoEntrega} días.");
 
             // Unicidad del CUIT. En un alta, si choca con un proveedor dado de baja, se ofrece reactivarlo.
             if (dto.CUIT != null && !e.HayErrores)

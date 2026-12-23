@@ -17,7 +17,8 @@ state "Cancelada" as Cancelada
 
 [*] --> Pendiente : guardar / generar borradores
 Pendiente --> Pendiente : editar
-Pendiente --> Solicitada : emitir
+Pendiente --> Solicitada : emitir [fecha prometida opcional]
+Solicitada --> Solicitada : cambiar fecha prometida
 Solicitada --> Pendiente : revertir emisión\n[el correo no salió]
 Pendiente --> RecibidaParcial : recibir [falta algo]
 Pendiente --> Recibida : recibir [no falta nada]
@@ -25,6 +26,7 @@ Solicitada --> RecibidaParcial : recibir [falta algo]
 Solicitada --> Recibida : recibir [no falta nada]
 RecibidaParcial --> RecibidaParcial : recibir [falta algo]
 RecibidaParcial --> Recibida : recibir [no falta nada]
+RecibidaParcial --> RecibidaParcial : cambiar fecha prometida
 RecibidaParcial --> Recibida : cerrar con faltante [motivo]
 RecibidaParcial --> RecibidaParcial : anular entrega\n[queda alguna y falta algo]
 RecibidaParcial --> Recibida : anular entrega\n[no falta nada]

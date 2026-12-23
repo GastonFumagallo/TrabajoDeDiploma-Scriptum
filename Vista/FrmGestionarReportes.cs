@@ -406,6 +406,7 @@ namespace Vista
                     FormatoValor.Fecha => "dd/MM/yyyy",
                     _ => string.Empty,
                 };
+                if (c.Formato == FormatoValor.Porcentaje) columna.DefaultCellStyle.NullValue = ExportadorReportes.SinDato;
                 if (c.Formato is FormatoValor.Moneda or FormatoValor.Entero or FormatoValor.Decimal or FormatoValor.Porcentaje)
                     columna.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
                 dgvReporte.Columns.Add(columna);

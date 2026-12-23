@@ -45,6 +45,9 @@ namespace Vista
             txtEmail = new TextBox();
             lblDireccion = new Label();
             txtDireccion = new TextBox();
+            lblPlazo = new Label();
+            txtPlazo = new TextBox();
+            lblPlazoInfo = new Label();
             lblObservaciones = new Label();
             txtObservaciones = new TextBox();
             lblEstado = new Label();
@@ -72,11 +75,14 @@ namespace Vista
             gbDatos.Controls.Add(txtEmail);
             gbDatos.Controls.Add(lblDireccion);
             gbDatos.Controls.Add(txtDireccion);
+            gbDatos.Controls.Add(lblPlazo);
+            gbDatos.Controls.Add(txtPlazo);
+            gbDatos.Controls.Add(lblPlazoInfo);
             gbDatos.Controls.Add(lblObservaciones);
             gbDatos.Controls.Add(txtObservaciones);
             gbDatos.Location = new Point(12, 12);
             gbDatos.Name = "gbDatos";
-            gbDatos.Size = new Size(596, 436);
+            gbDatos.Size = new Size(596, 474);
             gbDatos.TabIndex = 0;
             gbDatos.TabStop = false;
             gbDatos.Text = "Datos del proveedor";
@@ -210,30 +216,57 @@ namespace Vista
             txtDireccion.Size = new Size(410, 27);
             txtDireccion.TabIndex = 6;
             //
+            // lblPlazo
+            //
+            lblPlazo.AutoSize = true;
+            lblPlazo.Location = new Point(16, 300);
+            lblPlazo.Name = "lblPlazo";
+            lblPlazo.Size = new Size(120, 20);
+            lblPlazo.TabIndex = 15;
+            lblPlazo.Text = "Plazo de entrega";
+            //
+            // txtPlazo
+            //
+            txtPlazo.Location = new Point(170, 297);
+            txtPlazo.MaxLength = 3;
+            txtPlazo.Name = "txtPlazo";
+            txtPlazo.Size = new Size(70, 27);
+            txtPlazo.TabIndex = 7;
+            //
+            // lblPlazoInfo
+            //
+            lblPlazoInfo.AutoEllipsis = true;
+            lblPlazoInfo.Font = new Font("Segoe UI", 8F);
+            lblPlazoInfo.Location = new Point(262, 300);
+            lblPlazoInfo.Name = "lblPlazoInfo";
+            lblPlazoInfo.Size = new Size(322, 20);
+            lblPlazoInfo.TabIndex = 16;
+            lblPlazoInfo.Text = "días corridos. Vacío si no se sabe.";
+            //
             // lblObservaciones
             //
             lblObservaciones.AutoSize = true;
-            lblObservaciones.Location = new Point(16, 300);
+            lblObservaciones.Location = new Point(16, 338);
             lblObservaciones.Name = "lblObservaciones";
             lblObservaciones.Size = new Size(105, 20);
-            lblObservaciones.TabIndex = 15;
+            lblObservaciones.TabIndex = 17;
             lblObservaciones.Text = "Observaciones";
             //
             // txtObservaciones
             //
             txtObservaciones.AcceptsReturn = true;
-            txtObservaciones.Location = new Point(170, 297);
+            txtObservaciones.Location = new Point(170, 335);
             txtObservaciones.MaxLength = 500;
             txtObservaciones.Multiline = true;
             txtObservaciones.Name = "txtObservaciones";
             txtObservaciones.ScrollBars = ScrollBars.Vertical;
             txtObservaciones.Size = new Size(410, 120);
-            txtObservaciones.TabIndex = 7;
+            txtObservaciones.TabIndex = 8;
             //
             // lblEstado
             //
             lblEstado.AutoEllipsis = true;
-            lblEstado.Location = new Point(12, 460);
+            lblEstado.Location = new Point(12, 498);
             lblEstado.Name = "lblEstado";
             lblEstado.Size = new Size(326, 44);
             lblEstado.TabIndex = 3;
@@ -242,7 +275,7 @@ namespace Vista
             //
             // btnGuardar
             //
-            btnGuardar.Location = new Point(346, 460);
+            btnGuardar.Location = new Point(346, 498);
             btnGuardar.Name = "btnGuardar";
             btnGuardar.Size = new Size(128, 44);
             btnGuardar.TabIndex = 1;
@@ -252,7 +285,7 @@ namespace Vista
             // btnCancelar
             //
             btnCancelar.DialogResult = DialogResult.Cancel;
-            btnCancelar.Location = new Point(480, 460);
+            btnCancelar.Location = new Point(480, 498);
             btnCancelar.Name = "btnCancelar";
             btnCancelar.Size = new Size(128, 44);
             btnCancelar.TabIndex = 2;
@@ -270,7 +303,7 @@ namespace Vista
             AutoScaleDimensions = new SizeF(8F, 20F);
             AutoScaleMode = AutoScaleMode.Font;
             CancelButton = btnCancelar;
-            ClientSize = new Size(620, 516);
+            ClientSize = new Size(620, 554);
             Controls.Add(gbDatos);
             Controls.Add(lblEstado);
             Controls.Add(btnGuardar);
@@ -307,6 +340,9 @@ namespace Vista
         private TextBox txtEmail;
         private Label lblDireccion;
         private TextBox txtDireccion;
+        private Label lblPlazo;
+        private TextBox txtPlazo;
+        private Label lblPlazoInfo;
         private Label lblObservaciones;
         private TextBox txtObservaciones;
         private Label lblEstado;

@@ -802,11 +802,21 @@ namespace Modelo.Migrations
                     b.Property<DateTime?>("OR_FechaEnvioCorreo")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("OR_FechaPrometida")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("OR_FechaPrometidaOriginal")
+                        .HasColumnType("date");
+
                     b.Property<DateTime?>("OR_FechaRecepcion")
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("OR_FechaSolicitud")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("OR_MotivoCambioFecha")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
 
                     b.Property<string>("OR_MotivoCancelacion")
                         .HasMaxLength(250)
@@ -824,6 +834,10 @@ namespace Modelo.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("OR_Usuario")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("OR_UsuarioCambioFecha")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
@@ -920,6 +934,9 @@ namespace Modelo.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<int?>("PROV_PlazoEntregaDias")
+                        .HasColumnType("int");
+
                     b.Property<int>("PROV_Version")
                         .IsConcurrencyToken()
                         .HasColumnType("int");
@@ -932,7 +949,10 @@ namespace Modelo.Migrations
                         .IsUnique()
                         .HasFilter("[PROV_CUIT] IS NOT NULL");
 
-                    b.ToTable("Proveedores");
+                    b.ToTable("Proveedores", t =>
+                        {
+                            t.HasCheckConstraint("CK_Proveedores_PlazoEntrega", "[PROV_PlazoEntregaDias] BETWEEN 1 AND 365");
+                        });
                 });
 
             modelBuilder.Entity("Modelo.ProveedorLibro", b =>

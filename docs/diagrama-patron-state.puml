@@ -16,7 +16,9 @@ class OrdenReposicion <<Contexto>> {
     +/Estado: EstadoOrdenBase
     --
     +Editar(): string
-    +Emitir(ahora: DateTime): string
+    +Emitir(ahora: DateTime, fechaPrometida: DateTime): string
+    +CambiarFechaPrometida(fecha: DateTime, ahora: DateTime, usuario: string, motivo: string): string
+    +{static} DiasDeAtraso(estado: string, prometida: DateTime, hoy: DateTime): int
     +RevertirEmision(): string
     +Recibir(ahora: DateTime, usuario: string, quedaPendiente: bool): string
     +Cancelar(ahora: DateTime, usuario: string, motivo: string): string
@@ -34,9 +36,11 @@ abstract class EstadoOrdenBase <<Estado>> {
     +PuedeCancelar: bool
     +PuedeCerrarConFaltante: bool
     +PuedeAnularEntrega: bool
+    +PuedeCambiarFecha: bool
     --
     +Editar(orden): string
-    +Emitir(orden, ahora): string
+    +Emitir(orden, ahora, fechaPrometida): string
+    +CambiarFechaPrometida(orden, fecha, ahora, usuario, motivo): string
     +RevertirEmision(orden): string
     +Recibir(orden, ahora, usuario, quedaPendiente): string
     +Cancelar(orden, ahora, usuario, motivo): string
@@ -52,12 +56,14 @@ class EstadoPendiente <<Estado concreto>> {
 }
 class EstadoSolicitada <<Estado concreto>> {
     +RevertirEmision()
+    +CambiarFechaPrometida()
     +Recibir()
     +Cancelar()
 }
 class EstadoRecibidaParcial <<Estado concreto>> {
     +Recibir()
     +CerrarConFaltante()
+    +CambiarFechaPrometida()
     +AnularEntrega()
 }
 class EstadoRecibida <<Estado concreto>> {

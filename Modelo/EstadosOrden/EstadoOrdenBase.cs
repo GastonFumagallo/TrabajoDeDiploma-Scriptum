@@ -27,11 +27,13 @@ namespace Modelo.EstadosOrden
         public virtual bool PuedeCancelar => false;
         public virtual bool PuedeCerrarConFaltante => false;
         public virtual bool PuedeAnularEntrega => false;
+        public virtual bool PuedeCambiarFecha => false;
 
         /// <summary>Permite reemplazar proveedor, ítems y observaciones.</summary>
         public virtual string? Editar(OrdenReposicion orden) => Rechazo("modificar");
 
-        public virtual string? Emitir(OrdenReposicion orden, DateTime ahora) => Rechazo("emitir");
+        /// <param name="fechaPrometida">Cuándo dijo el proveedor que entrega, o null si no se sabe.</param>
+        public virtual string? Emitir(OrdenReposicion orden, DateTime ahora, DateTime? fechaPrometida) => Rechazo("emitir");
 
         /// <summary>Deshace la emisión cuando el correo al proveedor no salió.</summary>
         public virtual string? RevertirEmision(OrdenReposicion orden) => Rechazo("volver a borrador");
@@ -50,6 +52,10 @@ namespace Modelo.EstadosOrden
         public virtual string? AnularEntrega(OrdenReposicion orden, RecepcionOrden? ultimaVigente, bool quedaPendiente) =>
             Rechazo("anular una entrega");
 
+        /// <summary>Reprograma la entrega, con motivo; o carga la fecha por primera vez, sin motivo.</summary>
+        public virtual string? CambiarFechaPrometida(OrdenReposicion orden, DateTime fecha, DateTime ahora, string usuario, string? motivo) =>
+            Rechazo("cambiar la fecha prometida");
+
         private string Rechazo(string accion) => $"La orden está {Descripcion.ToLower()} y no se puede {accion}.";
 
         #region Transiciones que comparten varios estados
@@ -59,6 +65,27 @@ namespace Modelo.EstadosOrden
             orden.OR_Estado = quedaPendiente ? EstadoOrden.RecibidaParcial : EstadoOrden.Recibida;
             orden.OR_FechaRecepcion = ahora;
             orden.OR_UsuarioRecepcion = usuario;
+            return null;
+        }
+
+        protected const string FechaPasada = "La fecha prometida no puede ser anterior a hoy.";
+
+        protected static string? DefinirFechaPrometida(OrdenReposicion orden, DateTime fecha, DateTime ahora, string usuario, string? motivo)
+        {
+            if (orden.OR_FechaPrometida is not DateTime actual)
+            {
+                // Puede ser pasada: así una orden emitida antes de registrar fechas figura con el atraso que ya tiene.
+                if (fecha.Date < (orden.OR_FechaSolicitud ?? orden.OR_Fecha).Date) return "La fecha prometida no puede ser anterior al pedido.";
+                orden.OR_FechaPrometida = orden.OR_FechaPrometidaOriginal = fecha.Date;
+                return null;
+            }
+
+            if (fecha.Date < ahora.Date) return FechaPasada;
+            if (fecha.Date == actual.Date) return "La fecha es la misma que ya tenía la orden.";
+            if (!MotivoValido(ref motivo)) return $"Indique el motivo del cambio de fecha (al menos {MinimoMotivo} caracteres).";
+            orden.OR_FechaPrometida = fecha.Date;
+            orden.OR_MotivoCambioFecha = motivo;
+            orden.OR_UsuarioCambioFecha = usuario;
             return null;
         }
 

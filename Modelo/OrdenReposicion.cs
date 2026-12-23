@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Text;
 using Modelo.EstadosOrden;
 
@@ -24,6 +25,10 @@ namespace Modelo
         /// <summary>Estados en los que todavía se espera mercadería. Lo usan los filtros SQL de todo el sistema.</summary>
         public static IReadOnlyList<string> Activos { get; } =
             EstadosOrdenFactory.Todos.Where(e => e.EsActiva).Select(e => e.Codigo).ToArray();
+
+        /// <summary>Ya se pidieron y falta que llegue algo: a estas les corre la fecha prometida.</summary>
+        public static IReadOnlyList<string> EnEspera { get; } =
+            EstadosOrdenFactory.Todos.Where(e => e.PuedeCambiarFecha).Select(e => e.Codigo).ToArray();
 
         public static bool EsActiva(string estado) => EstadosOrdenFactory.Obtener(estado).EsActiva;
 
@@ -53,6 +58,21 @@ namespace Modelo
         public string? OR_Observaciones { get; set; }
 
         public DateTime? OR_FechaSolicitud { get; set; }
+
+        /// <summary>Cuándo debería llegar todo, según lo último que prometió el proveedor (null = no se sabe).</summary>
+        [Column(TypeName = "date")]
+        public DateTime? OR_FechaPrometida { get; set; }
+
+        /// <summary>La primera fecha prometida. No cambia al reprogramar: con ella se mide si el proveedor cumplió.</summary>
+        [Column(TypeName = "date")]
+        public DateTime? OR_FechaPrometidaOriginal { get; set; }
+
+        /// <summary>Por qué se reprogramó la última vez.</summary>
+        [StringLength(EstadoOrdenBase.MaximoMotivo)]
+        public string? OR_MotivoCambioFecha { get; set; }
+
+        [StringLength(100)]
+        public string? OR_UsuarioCambioFecha { get; set; }
 
         /// <summary>Última entrega vigente, o cierre con faltante.</summary>
         public DateTime? OR_FechaRecepcion { get; set; }
@@ -86,18 +106,28 @@ namespace Modelo
 
         public static string FormatearNumero(int ordenId) => $"OC-{ordenId:D6}";
 
+        /// <summary>Condición de "atrasada" para las consultas. El día prometido todavía no es atraso.</summary>
+        public static Expression<Func<OrdenReposicion, bool>> EstaAtrasada(DateTime hoy) =>
+            o => EstadoOrden.EnEspera.Contains(o.OR_Estado) && o.OR_FechaPrometida < hoy.Date;
+
+        /// <summary>Días corridos de atraso, o 0 si no está atrasada. Mismo criterio que <see cref="EstaAtrasada"/>.</summary>
+        public static int DiasDeAtraso(string estado, DateTime? prometida, DateTime hoy) =>
+            prometida is DateTime fecha && EstadoOrden.EnEspera.Contains(estado) ? Math.Max(0, (hoy.Date - fecha.Date).Days) : 0;
+
         #region Estado (patrón State: la orden delega en su estado actual)
 
         [NotMapped]
         public EstadoOrdenBase Estado => EstadosOrdenFactory.Obtener(OR_Estado);
 
         public string? Editar() => Estado.Editar(this);
-        public string? Emitir(DateTime ahora) => Estado.Emitir(this, ahora);
+        public string? Emitir(DateTime ahora, DateTime? fechaPrometida) => Estado.Emitir(this, ahora, fechaPrometida);
         public string? RevertirEmision() => Estado.RevertirEmision(this);
         public string? Recibir(DateTime ahora, string usuario, bool quedaPendiente) => Estado.Recibir(this, ahora, usuario, quedaPendiente);
         public string? Cancelar(DateTime ahora, string usuario, string motivo) => Estado.Cancelar(this, ahora, usuario, motivo);
         public string? CerrarConFaltante(DateTime ahora, string usuario, string motivo) => Estado.CerrarConFaltante(this, ahora, usuario, motivo);
         public string? AnularEntrega(RecepcionOrden? ultimaVigente, bool quedaPendiente) => Estado.AnularEntrega(this, ultimaVigente, quedaPendiente);
+        public string? CambiarFechaPrometida(DateTime fecha, DateTime ahora, string usuario, string? motivo) =>
+            Estado.CambiarFechaPrometida(this, fecha, ahora, usuario, motivo);
 
         #endregion
     }

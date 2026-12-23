@@ -3188,3 +3188,64 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223175920_FechaPrometida'
+)
+BEGIN
+    ALTER TABLE [Proveedores] ADD [PROV_PlazoEntregaDias] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223175920_FechaPrometida'
+)
+BEGIN
+    ALTER TABLE [OrdenesReposicion] ADD [OR_FechaPrometida] date NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223175920_FechaPrometida'
+)
+BEGIN
+    ALTER TABLE [OrdenesReposicion] ADD [OR_FechaPrometidaOriginal] date NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223175920_FechaPrometida'
+)
+BEGIN
+    ALTER TABLE [OrdenesReposicion] ADD [OR_MotivoCambioFecha] nvarchar(250) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223175920_FechaPrometida'
+)
+BEGIN
+    ALTER TABLE [OrdenesReposicion] ADD [OR_UsuarioCambioFecha] nvarchar(100) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223175920_FechaPrometida'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [Proveedores] ADD CONSTRAINT [CK_Proveedores_PlazoEntrega] CHECK ([PROV_PlazoEntregaDias] BETWEEN 1 AND 365)');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223175920_FechaPrometida'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261223175920_FechaPrometida', N'10.0.8');
+END;
+
+COMMIT;
+GO
+

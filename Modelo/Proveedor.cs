@@ -44,6 +44,11 @@ namespace Modelo
         [StringLength(500)]
         public string? PROV_Observaciones { get; set; }
 
+        public const int MaximoPlazoEntrega = 365;
+
+        /// <summary>Días corridos que suele tardar en entregar (null = no se sabe). Sólo sirve para proponer la fecha al emitir.</summary>
+        public int? PROV_PlazoEntregaDias { get; set; }
+
         /// <summary>Baja lógica: un proveedor inactivo no se usa en nuevas órdenes, pero conserva su historial.</summary>
         public bool PROV_Activo { get; set; } = true;
 

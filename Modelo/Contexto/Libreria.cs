@@ -102,6 +102,9 @@ namespace Modelo.Contexto
                 .HasFilter("[CLI_Documento] IS NOT NULL");
 
             modelBuilder.Entity<Proveedor>()
+                .ToTable(t => t.HasCheckConstraint("CK_Proveedores_PlazoEntrega", "[PROV_PlazoEntregaDias] BETWEEN 1 AND 365"));
+
+            modelBuilder.Entity<Proveedor>()
                 .HasOne(p => p.PER_Proveedor)
                 .WithMany(p => p.Profesores)
                 .HasForeignKey(p => p.PER_ID);
