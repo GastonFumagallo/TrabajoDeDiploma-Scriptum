@@ -569,14 +569,19 @@ namespace Vista
 
             await EjecutarAsync(async () =>
             {
-                var (creadas, _) = await OrdenReposicionService.Instancia.GenerarBorradoresAsync(
+                var r = await OrdenReposicionService.Instancia.GenerarBorradoresAsync(
                     grupos.SelectMany(g => g).Select(l => l.LibroId), ctsFormulario.Token);
-                MessageBox.Show($"Se generaron {creadas.Count} orden(es) en borrador: {string.Join(", ", creadas.Select(OrdenReposicion.FormatearNumero))}.\n\n" +
+                if (r.Error != null)
+                {
+                    MessageBox.Show($"No se creó ninguna orden.\n\n{r.Error}", "Generar órdenes de reposición", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                MessageBox.Show($"Se generaron {r.Ordenes.Count} orden(es) en borrador: {string.Join(", ", r.Ordenes.Select(OrdenReposicion.FormatearNumero))}.\n\n" +
                                 "Revisalas y emitilas desde la pestaña Órdenes de reposición.", "Órdenes generadas",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 cbEstadoOrden.SelectedIndex = 0;
                 tabControl.SelectedTab = tabOrdenes;
-                await Task.WhenAll(CargarOrdenesAsync(creadas.FirstOrDefault()), CargarInventarioAsync());
+                await Task.WhenAll(CargarOrdenesAsync(r.Ordenes.FirstOrDefault()), CargarInventarioAsync());
             }, "No se pudieron generar las órdenes.");
         }
 

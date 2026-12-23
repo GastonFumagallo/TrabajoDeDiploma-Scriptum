@@ -173,6 +173,7 @@ namespace Vista
             {
                 EstadoOrden.Recibida => $"Recibida el {orden.FechaRecepcion:dd/MM/yyyy HH:mm} por {orden.UsuarioRecepcion}.",
                 EstadoOrden.Cancelada => $"Cancelada: {orden.MotivoCancelacion}",
+                EstadoOrden.Solicitada => orden.FechaEnvioCorreo is DateTime envio ? $"Enviada por correo el {envio:dd/MM/yyyy HH:mm}." : "Solicitada sin correo.",
                 _ => string.Empty,
             };
 
@@ -629,22 +630,24 @@ namespace Vista
             await EjecutarAsync(async () =>
             {
                 var r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail, cts.Token);
-                if (!r.Exito && enviarEmail &&
+                await CargarOrdenAsync(ordenId);   // también trae la versión nueva, por si se marca igual
+                AplicarModo();
+
+                if (!r.Exito && !r.Desactualizada && enviarEmail && Editable &&
                     MessageBox.Show($"{r.Mensaje}\n\nLa orden sigue pendiente. ¿Marcarla como solicitada igual?",
                         "No se pudo enviar el email", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                 {
                     r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail: false, cts.Token);
+                    await CargarOrdenAsync(ordenId);
+                    AplicarModo();
                 }
-                else if (!r.Exito && !enviarEmail)
+                else if (!r.Exito && (r.Desactualizada || !enviarEmail || !Editable))
                 {
                     MessageBox.Show(r.Mensaje, "Emitir orden", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
 
                 if (r.Exito)
                     MessageBox.Show(r.Mensaje, "Orden emitida", MessageBoxButtons.OK, MessageBoxIcon.Information);
-
-                await CargarOrdenAsync(ordenId);
-                AplicarModo();
             }, "No se pudo emitir la orden.");
         }
 

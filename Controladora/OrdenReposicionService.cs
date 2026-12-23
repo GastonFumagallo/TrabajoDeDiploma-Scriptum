@@ -83,6 +83,7 @@ namespace Controladora
                     FechaRecepcion = o.OR_FechaRecepcion,
                     UsuarioRecepcion = o.OR_UsuarioRecepcion,
                     MotivoCancelacion = o.OR_MotivoCancelacion,
+                    FechaEnvioCorreo = o.OR_FechaEnvioCorreo,
                     Items = o.OR_Detalles.Select(d => new ItemOrdenDTO
                     {
                         DetalleId = d.DOR_ID,
@@ -179,15 +180,6 @@ namespace Controladora
             PermisoService.Instancia.Exigir(PermisoGenerar);
             string usuario = UsuarioDeSesion();
 
-            string? error = Validar(s);
-            if (error != null) return ResultadoOperacion.Error(error);
-
-            // Si el mismo libro vino dos veces, se suman las cantidades (y se toma el último costo).
-            var items = s.Items
-                .GroupBy(i => i.LibroId)
-                .Select(g => (LibroId: g.Key, Cantidad: g.Sum(i => i.Cantidad), Costo: g.Last().CostoUnitario))
-                .ToList();
-
             await using var db = new Libreria();
             await using var tx = await db.Database.BeginTransactionAsync(ct);   // si se sale sin Commit, no queda nada
 
@@ -207,11 +199,28 @@ namespace Controladora
                 db.OrdenesReposicion.Add(orden);
             }
 
+            if (await EscribirAsync(db, orden, s, ct) is string impedimento) return ResultadoOperacion.Error(impedimento);
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return ResultadoOperacion.Ok(orden.OR_ID);
+        }
+
+        /// <summary>Carga en la orden el proveedor, las observaciones y los ítems, ya validados. Devuelve el impedimento, si lo hay.</summary>
+        private static async Task<string?> EscribirAsync(Libreria db, OrdenReposicion orden, GuardarOrdenSolicitud s, CancellationToken ct)
+        {
+            if (Validar(s) is string error) return error;
+
+            // Si el mismo libro vino dos veces, se suman las cantidades (y se toma el último costo).
+            var items = s.Items
+                .GroupBy(i => i.LibroId)
+                .Select(g => (LibroId: g.Key, Cantidad: g.Sum(i => i.Cantidad), Costo: g.Last().CostoUnitario))
+                .ToList();
+
             if (!await db.Proveedores.AnyAsync(p => p.PROV_ID == s.ProveedorId && p.PROV_Activo, ct))
-                return ResultadoOperacion.Error("El proveedor seleccionado no existe o está dado de baja.");
+                return "El proveedor seleccionado no existe o está dado de baja.";
             var ids = items.Select(i => i.LibroId).ToList();
             if (await db.Libros.CountAsync(l => ids.Contains(l.LIB_ID) && l.LIB_Activo, ct) != ids.Count)
-                return ResultadoOperacion.Error("Uno o más libros de la orden no existen o están dados de baja.");
+                return "Uno o más libros de la orden no existen o están dados de baja.";
 
             orden.OR_PROV_ID = s.ProveedorId;
             orden.OR_Observaciones = string.IsNullOrWhiteSpace(s.Observaciones) ? null : s.Observaciones.Trim();
@@ -222,10 +231,7 @@ namespace Controladora
                     DOR_CantidadPedida = cantidad,
                     DOR_CostoUnitario = Math.Round(costo, 2),
                 });
-
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-            return ResultadoOperacion.Ok(orden.OR_ID);
+            return null;
         }
 
         /// <summary>
@@ -260,45 +266,51 @@ namespace Controladora
 
         /// <summary>
         /// Genera borradores automáticos para los libros indicados: una orden por proveedor habitual
-        /// (el de menor precio pactado). Los libros sin proveedor asociado se informan y no se incluyen.
+        /// (el de menor precio pactado). Se crean todos o ninguno: si uno no se puede, se informa cuál y por qué.
+        /// Los libros sin proveedor asociado se informan y no se incluyen.
         /// </summary>
-        public async Task<(List<int> OrdenesCreadas, List<string> SinProveedor)> GenerarBorradoresAsync(
-            IEnumerable<int> libroIds, CancellationToken ct = default)
+        public async Task<ResultadoBorradores> GenerarBorradoresAsync(IEnumerable<int> libroIds, CancellationToken ct = default)
         {
             PermisoService.Instancia.Exigir(PermisoGenerar);
+            string usuario = UsuarioDeSesion();
             var ids = libroIds.Distinct().ToList();
-            List<(int LibroId, string Titulo, int? ProveedorId)> libros;
 
-            await using (var db = new Libreria())
-            {
-                libros = (await db.Libros.AsNoTracking()
-                    .Where(l => ids.Contains(l.LIB_ID) && l.LIB_Activo)
-                    .Select(l => new
-                    {
-                        l.LIB_ID,
-                        l.LIB_Titulo,
-                        ProveedorId = l.LIB_Proveedores.Where(pl => pl.PL_Proveedor.PROV_Activo).OrderBy(pl => pl.PL_PrecioCompra).Select(pl => (int?)pl.PROV_ID).FirstOrDefault(),
-                    })
-                    .ToListAsync(ct))
-                    .Select(x => (x.LIB_ID, x.LIB_Titulo, x.ProveedorId))
-                    .ToList();
-            }
+            await using var db = new Libreria();
+            var libros = await db.Libros.AsNoTracking()
+                .Where(l => ids.Contains(l.LIB_ID) && l.LIB_Activo)
+                .Select(l => new
+                {
+                    l.LIB_ID,
+                    l.LIB_Titulo,
+                    Proveedor = l.LIB_Proveedores.Where(pl => pl.PL_Proveedor.PROV_Activo).OrderBy(pl => pl.PL_PrecioCompra)
+                        .Select(pl => new
+                        {
+                            Id = pl.PROV_ID,
+                            Nombre = pl.PL_Proveedor.PROV_Empresa != "" ? pl.PL_Proveedor.PROV_Empresa : pl.PL_Proveedor.PER_Proveedor.PER_Nombre,
+                        }).FirstOrDefault(),
+                })
+                .ToListAsync(ct);
+            var sinProveedor = libros.Where(l => l.Proveedor == null).Select(l => l.LIB_Titulo).ToList();
 
-            var creadas = new List<int>();
-            foreach (var grupo in libros.Where(l => l.ProveedorId != null).GroupBy(l => l.ProveedorId!.Value))
+            var ordenes = new List<OrdenReposicion>();
+            foreach (var grupo in libros.Where(l => l.Proveedor != null).GroupBy(l => l.Proveedor!.Id))
             {
-                var items = await SugerirItemsAsync(grupo.Select(l => l.LibroId), grupo.Key, ct: ct);
-                var resultado = await GuardarAsync(new GuardarOrdenSolicitud
+                var items = await SugerirItemsAsync(grupo.Select(l => l.LIB_ID), grupo.Key, ct: ct);
+                var orden = new OrdenReposicion { OR_Fecha = DateTime.Now, OR_Usuario = usuario };
+                var error = await EscribirAsync(db, orden, new GuardarOrdenSolicitud
                 {
                     ProveedorId = grupo.Key,
                     Observaciones = "Generada automáticamente desde Inventario.",
                     Items = items.Select(i => (i.LibroId, i.CantidadPedida, i.CostoUnitario)).ToList(),
                 }, ct);
-                if (resultado.Exito) creadas.Add(resultado.Id);
+                if (error != null)
+                    return new ResultadoBorradores(Array.Empty<int>(), sinProveedor, $"{grupo.First().Proveedor!.Nombre}: {error}");
+                ordenes.Add(orden);
             }
 
-            var sinProveedor = libros.Where(l => l.ProveedorId == null).Select(l => l.Titulo).ToList();
-            return (creadas, sinProveedor);
+            db.OrdenesReposicion.AddRange(ordenes);
+            await db.SaveChangesAsync(ct);   // un solo guardado: EF lo hace en una transacción
+            return new ResultadoBorradores(ordenes.Select(o => o.OR_ID).ToList(), sinProveedor, null);
         }
 
         #endregion
@@ -306,54 +318,92 @@ namespace Controladora
         #region Cambios de estado
 
         /// <summary>
-        /// Emite la orden: opcionalmente envía el email al proveedor y la pasa a Solicitada.
-        /// Si el email falla, la orden queda Pendiente y se devuelve el motivo (la UI puede marcarla igual).
+        /// Emite la orden. Sin correo, sólo la pasa a Solicitada. Con correo son tres pasos: la marca Solicitada y lo confirma,
+        /// envía el correo fuera de toda transacción (no se puede deshacer) y guarda la fecha de envío. Así el proveedor nunca
+        /// recibe un pedido que otro usuario acaba de cancelar. Si el correo no sale, la orden vuelve a borrador y se
+        /// devuelve el motivo (la pantalla ofrece marcarla igual).
         /// </summary>
         public async Task<ResultadoOperacion> EmitirAsync(int ordenId, int version, bool enviarEmail, CancellationToken ct = default)
         {
             PermisoService.Instancia.Exigir(PermisoGenerar);
-            if (enviarEmail)
+            SolicitudReposicionEmail? correo = null;
+
+            await using (var db = new Libreria())
+            await using (var tx = await db.Database.BeginTransactionAsync(ct))
             {
-                SolicitudReposicionEmail datos;
-                await using (var db = new Libreria())
+                var (orden, rechazo) = await BloquearAsync(db, ordenId, version, ct);
+                if (orden == null) return rechazo!;
+                if (orden.Emitir(DateTime.Now) is string motivo) return ResultadoOperacion.Error(motivo);
+                if (enviarEmail)
                 {
-                    var orden = await db.OrdenesReposicion.AsNoTracking()
-                        .Where(o => o.OR_ID == ordenId && o.OR_Estado == EstadoOrden.Pendiente)
-                        .Select(o => new
-                        {
-                            Email = o.OR_Proveedor.PER_Proveedor.PER_Mail,
-                            Nombre = o.OR_Proveedor.PROV_Empresa != "" ? o.OR_Proveedor.PROV_Empresa : o.OR_Proveedor.PER_Proveedor.PER_Nombre,
-                            o.OR_Observaciones,
-                            Items = o.OR_Detalles.Select(d => new { d.DOR_Libro.LIB_Titulo, d.DOR_Libro.LIB_ISBN, d.DOR_CantidadPedida }).ToList(),
-                        })
-                        .FirstOrDefaultAsync(ct);
-                    if (orden == null)
-                        return ResultadoOperacion.Error("La orden no existe o ya no está pendiente.");
-
-                    datos = new SolicitudReposicionEmail
-                    {
-                        NumeroOrden = OrdenReposicion.FormatearNumero(ordenId),
-                        EmailProveedor = orden.Email,
-                        NombreProveedor = orden.Nombre,
-                        Observaciones = orden.OR_Observaciones,
-                        Items = orden.Items.Select(i => (i.LIB_Titulo, i.LIB_ISBN, i.DOR_CantidadPedida)).ToList(),
-                    };
+                    correo = await ArmarCorreoAsync(db, ordenId, ct);
+                    if (string.IsNullOrWhiteSpace(correo.EmailProveedor))
+                        return ResultadoOperacion.Error("El proveedor no tiene un email cargado.");
                 }
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            }
+            if (correo == null) return ResultadoOperacion.Ok(ordenId, "Orden marcada como solicitada.");
 
-                // El email va fuera de cualquier transacción: no se puede "deshacer" un correo enviado.
-                string? errorEmail = await ServiciosOrdenReposicion.EnviarSolicitudReposicionAsync(datos, ct);
-                if (errorEmail != null)
-                    return ResultadoOperacion.Error(errorEmail);
+            // Desde acá no se cancela: hay que saber si el correo salió y dejar la orden como corresponde.
+            string? error;
+            try
+            {
+                error = await EnviarCorreo(correo, CancellationToken.None);
+            }
+            catch
+            {
+                await RevertirEmisionAsync(ordenId, version + 1);
+                throw;
+            }
+            if (error != null)
+            {
+                await RevertirEmisionAsync(ordenId, version + 1);
+                return ResultadoOperacion.Error(error);
             }
 
+            // Es sólo un dato informativo: no cambia la versión, para no rechazarle la recepción a quien ya abrió la orden.
             await using var ctx = new Libreria();
-            await using var tx = await ctx.Database.BeginTransactionAsync(ct);
-            var (emitida, rechazo) = await BloquearAsync(ctx, ordenId, version, ct);
-            if (emitida == null) return rechazo!;
-            if (emitida.Emitir(DateTime.Now) is string motivo) return ResultadoOperacion.Error(motivo);
-            await ctx.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-            return ResultadoOperacion.Ok(ordenId, enviarEmail ? "Orden emitida y enviada al proveedor." : "Orden marcada como solicitada.");
+            await ctx.OrdenesReposicion.Where(o => o.OR_ID == ordenId)
+                .ExecuteUpdateAsync(u => u.SetProperty(o => o.OR_FechaEnvioCorreo, DateTime.Now), CancellationToken.None);
+            return ResultadoOperacion.Ok(ordenId, "Orden emitida y enviada al proveedor.");
+        }
+
+        /// <summary>Envío del correo al proveedor. Las pruebas lo reemplazan para no mandar correos.</summary>
+        internal Func<SolicitudReposicionEmail, CancellationToken, Task<string?>> EnviarCorreo { get; set; } =
+            ServiciosOrdenReposicion.EnviarSolicitudReposicionAsync;
+
+        private static async Task<SolicitudReposicionEmail> ArmarCorreoAsync(Libreria db, int ordenId, CancellationToken ct)
+        {
+            var orden = await db.OrdenesReposicion.AsNoTracking()
+                .Where(o => o.OR_ID == ordenId)
+                .Select(o => new
+                {
+                    Email = o.OR_Proveedor.PER_Proveedor.PER_Mail,
+                    Nombre = o.OR_Proveedor.PROV_Empresa != "" ? o.OR_Proveedor.PROV_Empresa : o.OR_Proveedor.PER_Proveedor.PER_Nombre,
+                    o.OR_Observaciones,
+                    Items = o.OR_Detalles.Select(d => new { d.DOR_Libro.LIB_Titulo, d.DOR_Libro.LIB_ISBN, d.DOR_CantidadPedida }).ToList(),
+                })
+                .SingleAsync(ct);
+            return new SolicitudReposicionEmail
+            {
+                NumeroOrden = OrdenReposicion.FormatearNumero(ordenId),
+                EmailProveedor = orden.Email,
+                NombreProveedor = orden.Nombre,
+                Observaciones = orden.OR_Observaciones,
+                Items = orden.Items.Select(i => (i.LIB_Titulo, i.LIB_ISBN, i.DOR_CantidadPedida)).ToList(),
+            };
+        }
+
+        /// <summary>Vuelve a borrador una emisión cuyo correo no salió, sólo si nadie cambió la orden mientras tanto.</summary>
+        private static async Task RevertirEmisionAsync(int ordenId, int version)
+        {
+            await using var db = new Libreria();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var (orden, _) = await BloquearAsync(db, ordenId, version, CancellationToken.None);
+            if (orden == null || orden.RevertirEmision() != null) return;
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
         }
 
         /// <summary>

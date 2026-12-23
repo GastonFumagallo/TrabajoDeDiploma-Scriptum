@@ -221,7 +221,7 @@ namespace Pruebas.Integracion
             Base.IniciarSesion(PermisosVenta);
         }
 
-        public Task DisposeAsync()
+        public virtual Task DisposeAsync()
         {
             Base.CerrarSesion();
             return Task.CompletedTask;

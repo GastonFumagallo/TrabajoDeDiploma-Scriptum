@@ -219,6 +219,8 @@ namespace Modelo
         public DateTime? FechaRecepcion { get; set; }
         public string? UsuarioRecepcion { get; set; }
         public string? MotivoCancelacion { get; set; }
+        /// <summary>null si se pidió por otro medio (o todavía no se pidió).</summary>
+        public DateTime? FechaEnvioCorreo { get; set; }
         public List<ItemOrdenDTO> Items { get; set; } = new();
     }
 
@@ -242,6 +244,9 @@ namespace Modelo
         public bool ActualizarCostos { get; init; } = true;
         public IReadOnlyList<(int DetalleId, int CantidadRecibida, decimal CostoRecibido)> Lineas { get; init; } = Array.Empty<(int, int, decimal)>();
     }
+
+    /// <summary>Borradores creados (todos o ninguno). Si <see cref="Error"/> no es null, no se creó ninguno.</summary>
+    public sealed record ResultadoBorradores(IReadOnlyList<int> Ordenes, IReadOnlyList<string> SinProveedor, string? Error);
 
     /// <summary>Resultado de una operación de inventario/órdenes. Si falla, <see cref="Mensaje"/> es apto para el usuario.</summary>
     public sealed class ResultadoOperacion
