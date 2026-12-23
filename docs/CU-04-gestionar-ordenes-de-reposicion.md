@@ -2,7 +2,8 @@
 
 Especificación detallada del pedido de libros a un proveedor y de su recepción en **Scriptum** (Sistema de Gestión de Librería).
 Redactada a partir del código real: `Vista/FrmGestionarInventario.cs`, `Vista/FrmOrdenReposicion.cs`,
-`Vista/FrmRecepcionesOrden.cs`, `Vista/DlgFechaOrden.cs`, `Controladora/OrdenReposicionService.cs` y `Modelo/EstadosOrden`.
+`Vista/FrmRecepcionesOrden.cs`, `Vista/DlgFechaOrden.cs`, `Vista/DlgEnviarCorreo.cs`, `Controladora/OrdenReposicionService.cs`, `Controladora/PedidoPdf.cs`,
+`Servicios/ServiciosOrdenReposicion.cs` y `Modelo/EstadosOrden`.
 
 ---
 
@@ -22,7 +23,7 @@ Redactada a partir del código real: `Vista/FrmGestionarInventario.cs`, `Vista/F
 | Permiso | Tipo | Efecto |
 |---|---|---|
 | `FrmGestionarInventario` | Formulario | Habilita la sección *Inventario* del menú. |
-| `GenerarOrdenReposicion` | Acción | Crear, editar, generar borradores, emitir y cambiar la fecha prometida. |
+| `GenerarOrdenReposicion` | Acción | Crear, editar, generar borradores, emitir, cambiar la fecha prometida, reenviar el pedido y reclamar. |
 | `RegistrarRecepcionOrden` | Acción | Registrar las entregas del proveedor. |
 | `CancelarOrden` | Acción | Cancelar una orden o cerrarla con faltante. |
 | `AnularRecepcionOrden` | Acción | Anular una entrega mal cargada. De entrada sólo lo tiene Administrador. |
@@ -53,11 +54,12 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 3. Si se eligió actualizar costos, cambian el último costo del libro y el precio pactado con ese proveedor.
 4. Si se anula una entrega, queda marcada con fecha, usuario y motivo. Su stock sale con un movimiento *Anulación de recepción*
    y la orden se recalcula con las que siguen vigentes.
+5. Por cada correo que sale se persiste un **`EnvioOrden`** con fecha, tipo, usuario, destinatario y nota.
 
 ### 3.2 De fallo
 
 1. Si se rechaza por una regla o falla técnicamente, se hace **rollback**: no cambian ni la orden, ni el stock, ni los costos.
-2. Si el correo no sale, la orden vuelve a borrador y se informa el motivo.
+2. Si al emitir el correo no sale, la orden vuelve a borrador y se informa el motivo. Si falla un reenvío o un reclamo, la orden no cambia.
 
 ---
 
@@ -70,7 +72,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | 3 | Abre un borrador, ajusta cantidades y costos y presiona **"Emitir al proveedor"**. | |
 | 4 | | Guarda los cambios, propone la fecha de entrega (RN-14) y pregunta si se envía por correo. |
 | 5 | Confirma o corrige la fecha prometida y presiona **"Enviar por correo"**. | |
-| 6 | | Marca la orden como *Solicitada* con esa fecha, envía el correo y guarda la fecha de envío. |
+| 6 | | Marca la orden como *Solicitada* con esa fecha, envía el correo con el PDF adjunto y lo guarda en el historial. |
 | 7 | Cuando llega la mercadería, presiona **"Registrar recepción"**. | |
 | 8 | | Muestra lo pedido, lo recibido y lo pendiente, y propone que llegó todo lo que faltaba, al costo de la última entrega (o al pactado, si es la primera). |
 | 9 | Corrige lo que llegó y su costo, escribe el remito y presiona **"Confirmar recepción"**. | |
@@ -95,7 +97,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 1. El actor presiona "Nueva orden", elige el proveedor y agrega los libros. Sigue en el paso 3.
 
 **A4 — Emitir sin correo** (paso 5)
-1. El actor presiona "Marcar como solicitada" porque el pedido se hizo por otro medio. La orden queda *Solicitada* y sin fecha de envío.
+1. El actor presiona "Marcar como solicitada" porque el pedido se hizo por otro medio. La orden queda *Solicitada* y sin envíos registrados.
 
 **A5 — Recibir un borrador** (paso 7)
 1. Se pidió sin emitirla. La orden se recibe igual desde *Pendiente*, aunque el actor no pueda editarla.
@@ -123,6 +125,21 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 **A11 — Revisar las atrasadas**
 1. La pestaña muestra cuántas órdenes están atrasadas. El actor elige el estado "Atrasadas" y las ve desde la más vieja.
 
+**A12 — Reenviar el pedido** (orden *Solicitada* o *Recibida parcialmente*)
+1. El actor presiona "Enviar correo" y "Reenviar el pedido" ("Enviar el pedido", si todavía no salió ningún correo).
+2. El sistema muestra el destinatario y los libros, y permite agregar una nota.
+3. El actor confirma. El sistema envía el correo con el PDF y lo guarda en el historial. La orden no cambia.
+
+**A13 — Reclamar lo pendiente** (la misma situación, con la orden atrasada)
+1. El actor presiona "Enviar correo" y "Reclamar lo pendiente". Sigue como A12, sólo con lo que falta y sin PDF (RN-19).
+
+**A14 — Guardar el PDF** (cualquier estado)
+1. El actor presiona "Guardar PDF" y elige dónde. Si hay cambios sin guardar, el sistema pide guardarlos antes.
+2. El sistema lo crea y ofrece abrirlo.
+
+**A15 — Ver los envíos**
+1. El actor presiona "Ver envíos" y ve cada correo que salió, el más nuevo primero.
+
 ---
 
 ## 6. Flujos de excepción
@@ -144,6 +161,10 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | E13 | 5, A10 | Al emitir o reprogramar, la fecha ya pasó. | *"La fecha prometida no puede ser anterior a hoy."* No se emite ni se cambia. |
 | E14 | A10 | Al cargar la primera fecha, es anterior al pedido. | *"La fecha prometida no puede ser anterior al pedido."* No se guarda. |
 | E15 | 6 | El correo no sale y otro puesto cambió la orden mientras se enviaba. | Lo avisa. La orden no vuelve a borrador y se cargan los datos actuales. |
+| E16 | A12, A13 | El correo no sale. | Informa el motivo. No queda en el historial. |
+| E17 | A12, A13 | El correo salió, pero no se pudo guardar en el historial. | Avisa que se envió y que no hace falta repetirlo. |
+| E18 | A13 | La orden no está atrasada. | La opción aparece deshabilitada; el servicio responde *"La orden no está atrasada."* |
+| E19 | A14 | El archivo está abierto en otro programa. | Lo informa y no lo modifica. La orden queda igual. |
 
 ---
 
@@ -168,6 +189,11 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | RN-15 | Una orden está atrasada si espera mercadería y su fecha prometida ya pasó. El mismo día todavía no lo está. Es un cálculo, no un estado. |
 | RN-16 | Cambiar una fecha exige un motivo de 5 caracteres o más. Se conservan la primera fecha y el último motivo. |
 | RN-17 | *A tiempo* (reporte de compras por proveedor) = órdenes completas hasta la **primera** fecha prometida ÷ órdenes recibidas que tenían fecha. La cerrada con faltante cuenta como incumplida. Se mide con la fecha en que se **registró** la última entrega: si se anula y se carga otro día, vale ese día. Sin órdenes con fecha se muestra "—". |
+| RN-18 | El pedido por correo lista lo pedido y la fecha prometida. Si ya llegó una parte, agrega lo recibido y lo que falta, para que el proveedor no mande todo de nuevo. |
+| RN-19 | El reclamo lista sólo lo que falta, con la fecha prometida y los días de atraso. Va sin PDF, porque éste tiene las cantidades originales. |
+| RN-20 | Ni el PDF ni los correos muestran costos. |
+| RN-21 | El PDF de un borrador dice "BORRADOR" y el de una cancelada, "CANCELADA". |
+| RN-22 | Reenviar y reclamar son siempre manuales. No cambian el estado ni la versión de la orden. |
 
 ---
 
@@ -195,7 +221,7 @@ Diagramas: `docs/diagrama-estados-orden.puml` y `docs/diagrama-patron-state.puml
 
 ## 10. Casos de prueba
 
-Cada uno tiene su prueba automática en `Pruebas` o `Pruebas.Integracion`. Los de pantalla (CP-12, CP-13, CP-17 y CP-18) se recorrieron con el
+Cada uno tiene su prueba automática en `Pruebas` o `Pruebas.Integracion`. Los de pantalla (CP-12, CP-13, CP-17, CP-18, CP-26 y CP-27) se recorrieron con el
 programa contra una base de prueba.
 
 | ID | Caso | Datos | Resultado esperado |
@@ -209,7 +235,7 @@ programa contra una base de prueba.
 | CP-07 | La misma entrega desde dos puestos | Dos recepciones simultáneas de 6 | Stock +6, una sola recepción. |
 | CP-08 | Falla el correo | El servidor no responde | Vuelve a borrador e informa el motivo. |
 | CP-09 | Falla el correo y otro ya canceló | Cancelación durante el envío | Sigue *Cancelada*. |
-| CP-10 | Se envía el correo y falla la base | Error al guardar la fecha | Avisa que el correo salió. |
+| CP-10 | Se envía el correo y falla la base | Error al guardar el envío | Avisa que el correo salió. |
 | CP-11 | Borradores con un proveedor que falla | Un costo inválido | No se crea ninguno. |
 | CP-12 | Recibir de más | Faltan 24, llegan 26 | Lo advierte antes de confirmar. |
 | CP-13 | Cerrar con faltante | Faltan 10, con motivo | *Recibida*, motivo a la vista, stock igual. |
@@ -222,3 +248,8 @@ programa contra una base de prueba.
 | CP-20 | Reprogramar una atrasada | Prometida hace 3 días, nueva en 4, con motivo | Deja de estar atrasada y conserva la fecha original. |
 | CP-21 | Filtro *Atrasadas* | Prometidas ayer, hace 8 días, hoy, mañana y sin fecha | Sólo las dos primeras, la más vieja antes. |
 | CP-22 | *A tiempo* en el reporte | Cuatro recibidas: en fecha, tarde, reprogramada y cerrada con faltante | 25 %. |
+| CP-23 | Reenviar un pedido | Solicitada, con nota | Sale con PDF, queda en el historial y la versión no cambia. |
+| CP-24 | Reclamar una entrega parcial | Pedido 10, llegaron 6, otro libro completo, 3 días de atraso | Reclama 4 del primero, sin PDF. |
+| CP-25 | Correo a una orden que no espera nada | Borrador, recibida y cancelada | Se rechaza y no sale. |
+| CP-26 | PDF del pedido | Título con "ř", 200 libros, borrador | Se lee bien, no falta ninguno y dice "BORRADOR" en cada página. |
+| CP-27 | Guardar el PDF sobre un archivo abierto | Archivo bloqueado | Lo informa y no lo modifica. |
