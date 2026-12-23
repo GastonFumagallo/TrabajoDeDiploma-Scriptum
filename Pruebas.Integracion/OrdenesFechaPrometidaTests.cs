@@ -92,7 +92,7 @@ namespace Pruebas.Integracion
             var r = await Servicio.EmitirAsync(orden, (await LeerAsync(orden)).Version, enviarEmail: true, Hoy.AddDays(7));
             Assert.False(r.Exito);
             Assert.Contains("Sin conexión", r.Mensaje);
-            Assert.Contains("otro usuario cambió la orden", r.Mensaje);
+            Assert.Contains("Otro usuario cambió la orden", r.Mensaje);
             var fila = await FilaAsync(orden);
             Assert.Equal((EstadoOrden.Solicitada, Hoy.AddDays(9)), (fila.OR_Estado, fila.OR_FechaPrometida));
         }

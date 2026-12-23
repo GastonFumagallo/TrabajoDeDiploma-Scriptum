@@ -165,6 +165,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | E17 | A12, A13 | El correo salió, pero no se pudo guardar en el historial. | Avisa que se envió y que no hace falta repetirlo. |
 | E18 | A13 | La orden no está atrasada. | La opción aparece deshabilitada; el servicio responde *"La orden no está atrasada."* |
 | E19 | A14 | El archivo está abierto en otro programa. | Lo informa y no lo modifica. La orden queda igual. |
+| E20 | 6, A12, A13 | El servidor de correo no responde en 30 segundos. | Avisa que el correo pudo haber salido igual y que hay que confirmarlo con el proveedor antes de repetirlo. Sigue como E4 o E16. |
 
 ---
 
@@ -253,3 +254,4 @@ programa contra una base de prueba.
 | CP-25 | Correo a una orden que no espera nada | Borrador, recibida y cancelada | Se rechaza y no sale. |
 | CP-26 | PDF del pedido | Título con "ř", 200 libros, borrador | Se lee bien, no falta ninguno y dice "BORRADOR" en cada página. |
 | CP-27 | Guardar el PDF sobre un archivo abierto | Archivo bloqueado | Lo informa y no lo modifica. |
+| CP-28 | El servidor de correo no contesta | Se conecta y se calla, antes o después de recibir el mensaje | Corta al límite y avisa que pudo haber salido. |

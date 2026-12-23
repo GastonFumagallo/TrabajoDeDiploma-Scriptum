@@ -469,8 +469,8 @@ namespace Controladora
                 bool revertida = false;
                 bool respondio = await IntentarAsync(async () => revertida = await RevertirEmisionAsync(ordenId, version + 1));
                 return ResultadoOperacion.Error(revertida ? error : respondio ?
-                    $"{error}\n\nEl correo no salió y otro usuario cambió la orden mientras se enviaba, así que no volvió a borrador. Revise cómo quedó." :
-                    $"{error}\n\nEl correo no salió, pero la orden quedó como solicitada: no se pudo volver a borrador.");
+                    $"{error}\n\nOtro usuario cambió la orden mientras se enviaba el correo, así que no volvió a borrador. Revise cómo quedó." :
+                    $"{error}\n\nLa orden quedó como solicitada: no se pudo volver a borrador.");
             }
 
             // Es sólo un dato informativo: no cambia la versión, para no rechazarle la recepción a quien ya abrió la orden.
