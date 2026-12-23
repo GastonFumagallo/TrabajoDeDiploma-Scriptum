@@ -712,7 +712,7 @@ namespace Vista
 
                 if (!r.Exito && !r.Desactualizada && enviarEmail && Editable &&
                     MessageBox.Show($"{r.Mensaje}\n\nLa orden sigue pendiente. ¿Marcarla como solicitada igual?",
-                        "No se pudo enviar el email", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                        "Emitir orden", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                 {
                     r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail: false, fechaPrometida, cts.Token);
                     if (!await RecargarAsync(ordenId, r.Mensaje)) return;
@@ -801,7 +801,7 @@ namespace Vista
             await EjecutarAsync(async () =>
             {
                 var r = await OrdenReposicionService.Instancia.EnviarCorreoAsync(orden.OrdenId, version, tipo, nota, cts.Token);
-                MessageBox.Show(r.Mensaje, r.Exito ? "Correo enviado" : "No se envió el correo",
+                MessageBox.Show(r.Mensaje, r.Exito ? "Correo enviado" : "Enviar correo",
                     MessageBoxButtons.OK, r.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
                 if (r.Exito || r.Desactualizada) await RecargarAsync(orden.OrdenId, r.Mensaje);
             }, "No se pudo enviar el correo.");

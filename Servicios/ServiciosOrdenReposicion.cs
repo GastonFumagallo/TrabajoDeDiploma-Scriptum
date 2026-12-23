@@ -27,6 +27,9 @@ namespace Servicios
 
     public static class ServiciosOrdenReposicion
     {
+        /// <summary>Cuánto se espera al servidor. SmtpClient.Timeout no sirve: sólo vale para el envío sincrónico.</summary>
+        private static readonly TimeSpan LimiteEnvio = TimeSpan.FromSeconds(30);
+
         /// <summary>
         /// Envía al proveedor el pedido de reposición o el reclamo. Las credenciales SMTP se leen de configuración
         /// (ver <see cref="ConfiguracionSmtp"/>); nunca deben estar en el código.
@@ -54,8 +57,7 @@ namespace Servicios
                 if (solicitud.Adjunto is var (nombre, contenido))
                     mail.Attachments.Add(new Attachment(new MemoryStream(contenido), nombre, "application/pdf"));
 
-                await client.SendMailAsync(mail, ct);
-                return null;
+                return await EnviarConLimiteAsync(client, mail, LimiteEnvio, ct);
             }
             catch (OperationCanceledException)
             {
@@ -64,6 +66,25 @@ namespace Servicios
             catch (Exception ex)
             {
                 return $"No se pudo enviar el correo: {ex.GetBaseException().Message}";
+            }
+        }
+
+        internal static async Task<string?> EnviarConLimiteAsync(SmtpClient client, MailMessage mail, TimeSpan limite, CancellationToken ct)
+        {
+            using var tope = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            tope.CancelAfter(limite);
+            try
+            {
+                // Cancelar no alcanza: mientras espera la confirmación final, SmtpClient queda bloqueado en una lectura que no
+                // se interrumpe. Por eso va en otro hilo y a los fines del límite se deja de esperarlo.
+                await Task.Run(() => client.SendMailAsync(mail, tope.Token), tope.Token).WaitAsync(tope.Token);
+                return null;
+            }
+            catch (Exception) when (tope.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                // Si se cortó esperando la confirmación, el servidor ya tenía el mensaje: no se puede asegurar que no salió.
+                return $"El servidor de correo no respondió en {limite.TotalSeconds:N0} segundo{(limite.TotalSeconds == 1 ? "" : "s")}. " +
+                       "El correo pudo haber salido igual: confirme con el proveedor antes de repetirlo.";
             }
         }
 
