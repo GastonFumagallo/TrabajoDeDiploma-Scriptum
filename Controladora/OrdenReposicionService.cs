@@ -26,8 +26,6 @@ namespace Controladora
         public static OrdenReposicionService Instancia => instancia.Value;
         private OrdenReposicionService() { }
 
-        private static readonly string[] EstadosActivos = { EstadoOrden.Pendiente, EstadoOrden.Solicitada };
-
         #region Consultas
 
         public async Task<List<OrdenReposicionDTO>> ObtenerOrdenesAsync(FiltroOrdenes filtro, CancellationToken ct = default)
@@ -36,7 +34,7 @@ namespace Controladora
             var query = db.OrdenesReposicion.AsNoTracking();
 
             if (filtro.Estado == "ACTIVAS")
-                query = query.Where(o => o.OR_Estado == EstadoOrden.Pendiente || o.OR_Estado == EstadoOrden.Solicitada);
+                query = query.Where(o => EstadoOrden.Activos.Contains(o.OR_Estado));
             else if (!string.IsNullOrEmpty(filtro.Estado))
                 query = query.Where(o => o.OR_Estado == filtro.Estado);
 
@@ -136,7 +134,7 @@ namespace Controladora
                     PrecioProveedor = l.LIB_Proveedores.Where(pl => pl.PROV_ID == proveedorId).Select(pl => (decimal?)pl.PL_PrecioCompra).FirstOrDefault(),
                     EnPedido = db.DetallesOrdenReposicion
                         .Where(d => d.LIB_ID == l.LIB_ID && d.OR_ID != excluirOrdenId
-                                 && (d.DOR_Orden.OR_Estado == EstadoOrden.Pendiente || d.DOR_Orden.OR_Estado == EstadoOrden.Solicitada))
+                                 && EstadoOrden.Activos.Contains(d.DOR_Orden.OR_Estado))
                         .Sum(d => (int?)d.DOR_CantidadPedida) ?? 0,
                 })
                 .Select(x => new ItemOrdenDTO
@@ -372,7 +370,7 @@ namespace Controladora
             {
                 var ahora = DateTime.Now;
                 int filas = await db.OrdenesReposicion
-                    .Where(o => o.OR_ID == s.OrdenId && (o.OR_Estado == EstadoOrden.Pendiente || o.OR_Estado == EstadoOrden.Solicitada))
+                    .Where(o => o.OR_ID == s.OrdenId && EstadoOrden.Activos.Contains(o.OR_Estado))
                     .ExecuteUpdateAsync(u => u
                         .SetProperty(o => o.OR_Estado, EstadoOrden.Recibida)
                         .SetProperty(o => o.OR_FechaRecepcion, ahora)
@@ -450,7 +448,7 @@ namespace Controladora
 
             await using var db = new Libreria();
             int filas = await db.OrdenesReposicion
-                .Where(o => o.OR_ID == ordenId && (o.OR_Estado == EstadoOrden.Pendiente || o.OR_Estado == EstadoOrden.Solicitada))
+                .Where(o => o.OR_ID == ordenId && EstadoOrden.Activos.Contains(o.OR_Estado))
                 .ExecuteUpdateAsync(u => u
                     .SetProperty(o => o.OR_Estado, EstadoOrden.Cancelada)
                     .SetProperty(o => o.OR_FechaCancelacion, DateTime.Now)

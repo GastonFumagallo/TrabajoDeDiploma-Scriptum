@@ -67,7 +67,7 @@ namespace Controladora.Abm
                     CondicionFiscal = p.PROV_CondicionFiscal,
                     Libros = p.PROV_Libros.Count(),
                     OrdenesActivas = db.OrdenesReposicion.Count(o => o.OR_PROV_ID == p.PROV_ID
-                        && (o.OR_Estado == EstadoOrden.Pendiente || o.OR_Estado == EstadoOrden.Solicitada)),
+                        && EstadoOrden.Activos.Contains(o.OR_Estado)),
                     Activo = p.PROV_Activo,
                 })
                 .ToListAsync(ct);

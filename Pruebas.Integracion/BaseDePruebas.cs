@@ -56,6 +56,11 @@ namespace Pruebas.Integracion
             await db.MovimientosCaja.ExecuteDeleteAsync();
             await db.Cajas.ExecuteDeleteAsync();
             await db.AuditoriaSeguridad.ExecuteDeleteAsync();
+            await db.DetallesOrdenReposicion.ExecuteDeleteAsync();
+            await db.OrdenesReposicion.ExecuteDeleteAsync();
+            await db.ProveedoresLibros.ExecuteDeleteAsync();
+            await db.Proveedores.ExecuteDeleteAsync();
+            await db.AuditoriaLibros.ExecuteDeleteAsync();
             await db.Libros.ExecuteDeleteAsync();
             await db.MetodosPago.ExecuteDeleteAsync();
 
@@ -140,6 +145,21 @@ namespace Pruebas.Integracion
             db.Clientes.Add(cliente);
             await db.SaveChangesAsync();
             return cliente.CLI_ID;
+        }
+
+        /// <summary>Proveedor activo con correo y los precios pactados indicados.</summary>
+        public async Task<int> CrearProveedorAsync(string empresa, params (int LibroId, decimal Precio)[] libros)
+        {
+            await using var db = new Libreria();
+            var proveedor = new Proveedor
+            {
+                PROV_Empresa = empresa,
+                PER_Proveedor = new Persona { PER_Nombre = "Contacto de " + empresa, PER_Mail = "proveedor@pruebas.local", PER_Telefono = "" },
+                PROV_Libros = libros.Select(l => new ProveedorLibro { LIB_ID = l.LibroId, PL_PrecioCompra = l.Precio }).ToList(),
+            };
+            db.Proveedores.Add(proveedor);
+            await db.SaveChangesAsync();
+            return proveedor.PROV_ID;
         }
 
         /// <summary>Registra una venta con recibido de sobra y devuelve su Id. Requiere caja abierta y sesión.</summary>

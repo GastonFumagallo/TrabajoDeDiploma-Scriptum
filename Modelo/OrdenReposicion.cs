@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Linq;
 using System.Text;
+using Modelo.EstadosOrden;
 
 namespace Modelo
 {
@@ -17,16 +19,13 @@ namespace Modelo
         public const string Recibida = "RECIBIDA";
         public const string Cancelada = "CANCELADA";
 
-        public static bool EsActiva(string estado) => estado is Pendiente or Solicitada;
+        /// <summary>Estados en los que todavía se espera mercadería. Lo usan los filtros SQL de todo el sistema.</summary>
+        public static IReadOnlyList<string> Activos { get; } =
+            EstadosOrdenFactory.Todos.Where(e => e.EsActiva).Select(e => e.Codigo).ToArray();
 
-        public static string Descripcion(string estado) => estado switch
-        {
-            Pendiente => "Pendiente (borrador)",
-            Solicitada => "Solicitada",
-            Recibida => "Recibida",
-            Cancelada => "Cancelada",
-            _ => estado,
-        };
+        public static bool EsActiva(string estado) => EstadosOrdenFactory.Obtener(estado).EsActiva;
+
+        public static string Descripcion(string estado) => EstadosOrdenFactory.Obtener(estado).Descripcion;
     }
 
     /// <summary>Cabecera de la orden de compra/reposición a un proveedor.</summary>
@@ -69,6 +68,20 @@ namespace Modelo
         public ICollection<DetalleOrdenReposicion> OR_Detalles { get; set; } = new List<DetalleOrdenReposicion>();
 
         public static string FormatearNumero(int ordenId) => $"OC-{ordenId:D6}";
+
+        #region Estado (patrón State: la orden delega en su estado actual)
+
+        [NotMapped]
+        public EstadoOrdenBase Estado => EstadosOrdenFactory.Obtener(OR_Estado);
+
+        public string? Editar() => Estado.Editar(this);
+        public string? Emitir(DateTime ahora) => Estado.Emitir(this, ahora);
+        public string? RevertirEmision() => Estado.RevertirEmision(this);
+        public string? Recibir(DateTime ahora, string usuario, bool quedaPendiente) => Estado.Recibir(this, ahora, usuario, quedaPendiente);
+        public string? Cancelar(DateTime ahora, string usuario, string motivo) => Estado.Cancelar(this, ahora, usuario, motivo);
+        public string? CerrarConFaltante(DateTime ahora, string usuario, string motivo) => Estado.CerrarConFaltante(this, ahora, usuario, motivo);
+
+        #endregion
     }
 
     /// <summary>Ítem de la orden: qué libro, cuánto se pidió y a qué costo, y qué llegó realmente.</summary>

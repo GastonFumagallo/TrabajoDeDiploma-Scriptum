@@ -846,7 +846,7 @@ namespace Controladora
                     Ordenes = g.Count(),
                     Recibidas = g.Count(o => o.OR_Estado == EstadoOrden.Recibida),
                     Canceladas = g.Count(o => o.OR_Estado == EstadoOrden.Cancelada),
-                    Activas = g.Count(o => o.OR_Estado == EstadoOrden.Pendiente || o.OR_Estado == EstadoOrden.Solicitada),
+                    Activas = g.Count(o => EstadoOrden.Activos.Contains(o.OR_Estado)),
                 })
                 .ToListAsync(ct);
 

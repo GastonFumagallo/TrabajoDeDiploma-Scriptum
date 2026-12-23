@@ -80,7 +80,7 @@ namespace Controladora
                     PrecioVenta = l.LIB_PrecioVenta,
                     EnPedido = db.DetallesOrdenReposicion
                         .Where(d => d.LIB_ID == l.LIB_ID
-                                 && (d.DOR_Orden.OR_Estado == EstadoOrden.Pendiente || d.DOR_Orden.OR_Estado == EstadoOrden.Solicitada))
+                                 && EstadoOrden.Activos.Contains(d.DOR_Orden.OR_Estado))
                         .Sum(d => (int?)d.DOR_CantidadPedida) ?? 0,
                 })
                 .ToListAsync(ct);
