@@ -1,4 +1,16 @@
-﻿IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL
+﻿-- SCRIPTUM: crea la base completa, o la actualiza, con todas las migraciones de Modelo/Migrations.
+-- Generado con «dotnet ef migrations script --idempotent». Al regenerarlo hay que conservar este encabezado:
+-- los índices filtrados exigen estas opciones (SSMS ya las trae así; sqlcmd no).
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET NUMERIC_ROUNDABORT OFF;
+GO
+
+IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL
 BEGIN
     CREATE TABLE [__EFMigrationsHistory] (
         [MigrationId] nvarchar(150) NOT NULL,
@@ -718,7 +730,7 @@ IF NOT EXISTS (
     WHERE [MigrationId] = N'20261002013822_CorregirClavesForaneas'
 )
 BEGIN
-    UPDATE Ventas SET CLI_ID = VEN_ClienteCLI_ID, MP_ID = VEN_MetodoPagoMP_ID;
+    EXEC(N'UPDATE Ventas SET CLI_ID = VEN_ClienteCLI_ID, MP_ID = VEN_MetodoPagoMP_ID;');
 END;
 
 IF NOT EXISTS (
@@ -726,7 +738,7 @@ IF NOT EXISTS (
     WHERE [MigrationId] = N'20261002013822_CorregirClavesForaneas'
 )
 BEGIN
-    UPDATE Libros SET GEN_ID = LIB_GeneroGEN_ID;
+    EXEC(N'UPDATE Libros SET GEN_ID = LIB_GeneroGEN_ID;');
 END;
 
 IF NOT EXISTS (
@@ -734,7 +746,7 @@ IF NOT EXISTS (
     WHERE [MigrationId] = N'20261002013822_CorregirClavesForaneas'
 )
 BEGIN
-    UPDATE DetallesVenta SET LIB_ID = DV_LibroLIB_ID, VEN_ID = DV_VentaVEN_ID;
+    EXEC(N'UPDATE DetallesVenta SET LIB_ID = DV_LibroLIB_ID, VEN_ID = DV_VentaVEN_ID;');
 END;
 
 IF NOT EXISTS (
@@ -1127,12 +1139,12 @@ IF NOT EXISTS (
 )
 BEGIN
 
-    UPDATE v SET
+    EXEC(N'UPDATE v SET
         VEN_Subtotal = ISNULL(d.Subtotal, v.VEN_Total),
         VEN_AjusteMedioPago = v.VEN_Total - ISNULL(d.Subtotal, v.VEN_Total)
     FROM Ventas v
     OUTER APPLY (SELECT SUM(dv.DV_Cantidad * dv.DV_PrecioUnitario) AS Subtotal
-                 FROM DetallesVenta dv WHERE dv.VEN_ID = v.VEN_ID) d;
+                 FROM DetallesVenta dv WHERE dv.VEN_ID = v.VEN_ID) d;');
 END;
 
 IF NOT EXISTS (
@@ -1365,13 +1377,13 @@ IF NOT EXISTS (
 )
 BEGIN
 
-    INSERT INTO DetallesOrdenReposicion (OR_ID, LIB_ID, DOR_CantidadPedida, DOR_CostoUnitario, DOR_CantidadRecibida, DOR_CostoRecibido)
+    EXEC(N'INSERT INTO DetallesOrdenReposicion (OR_ID, LIB_ID, DOR_CantidadPedida, DOR_CostoUnitario, DOR_CantidadRecibida, DOR_CostoRecibido)
     SELECT o.OR_ID, o.OR_LIB_ID, o.OR_Cantidad,
            ISNULL(pl.PL_PrecioCompra, 0),
-           CASE WHEN o.OR_Estado = 'RECIBIDA' THEN o.OR_Cantidad END,
-           CASE WHEN o.OR_Estado = 'RECIBIDA' THEN ISNULL(pl.PL_PrecioCompra, 0) END
+           CASE WHEN o.OR_Estado = ''RECIBIDA'' THEN o.OR_Cantidad END,
+           CASE WHEN o.OR_Estado = ''RECIBIDA'' THEN ISNULL(pl.PL_PrecioCompra, 0) END
     FROM OrdenesReposicion o
-    LEFT JOIN ProveedoresLibros pl ON pl.PROV_ID = o.OR_PROV_ID AND pl.LIB_ID = o.OR_LIB_ID;
+    LEFT JOIN ProveedoresLibros pl ON pl.PROV_ID = o.OR_PROV_ID AND pl.LIB_ID = o.OR_LIB_ID;');
 END;
 
 IF NOT EXISTS (
@@ -1379,7 +1391,7 @@ IF NOT EXISTS (
     WHERE [MigrationId] = N'20261003042349_InventarioYReposicion'
 )
 BEGIN
-    UPDATE OrdenesReposicion SET OR_Estado = 'SOLICITADA', OR_FechaSolicitud = OR_Fecha WHERE OR_Estado = 'ENVIADA';
+    EXEC(N'UPDATE OrdenesReposicion SET OR_Estado = ''SOLICITADA'', OR_FechaSolicitud = OR_Fecha WHERE OR_Estado = ''ENVIADA'';');
 END;
 
 IF NOT EXISTS (
@@ -1387,7 +1399,7 @@ IF NOT EXISTS (
     WHERE [MigrationId] = N'20261003042349_InventarioYReposicion'
 )
 BEGIN
-    UPDATE OrdenesReposicion SET OR_FechaRecepcion = OR_Fecha WHERE OR_Estado = 'RECIBIDA';
+    EXEC(N'UPDATE OrdenesReposicion SET OR_FechaRecepcion = OR_Fecha WHERE OR_Estado = ''RECIBIDA'';');
 END;
 
 IF NOT EXISTS (
@@ -1396,9 +1408,9 @@ IF NOT EXISTS (
 )
 BEGIN
 
-    UPDATE l SET LIB_PrecioCosto = p.Minimo
+    EXEC(N'UPDATE l SET LIB_PrecioCosto = p.Minimo
     FROM Libros l
-    JOIN (SELECT LIB_ID, MIN(PL_PrecioCompra) AS Minimo FROM ProveedoresLibros GROUP BY LIB_ID) p ON p.LIB_ID = l.LIB_ID;
+    JOIN (SELECT LIB_ID, MIN(PL_PrecioCompra) AS Minimo FROM ProveedoresLibros GROUP BY LIB_ID) p ON p.LIB_ID = l.LIB_ID;');
 END;
 
 IF NOT EXISTS (
@@ -1549,7 +1561,7 @@ IF NOT EXISTS (
     WHERE [MigrationId] = N'20261003132112_AbmProveedoresClientes'
 )
 BEGIN
-    UPDATE Proveedores SET PER_ID = PER_ProveedorPER_ID;
+    EXEC(N'UPDATE Proveedores SET PER_ID = PER_ProveedorPER_ID;');
 END;
 
 IF NOT EXISTS (
@@ -1557,7 +1569,7 @@ IF NOT EXISTS (
     WHERE [MigrationId] = N'20261003132112_AbmProveedoresClientes'
 )
 BEGIN
-    UPDATE Clientes SET PER_ID = CLI_PersonaPER_ID;
+    EXEC(N'UPDATE Clientes SET PER_ID = CLI_PersonaPER_ID;');
 END;
 
 IF NOT EXISTS (
@@ -1706,10 +1718,10 @@ IF NOT EXISTS (
 )
 BEGIN
 
-    UPDATE Clientes SET CLI_ConsumidorFinal = 1
+    EXEC(N'UPDATE Clientes SET CLI_ConsumidorFinal = 1
     WHERE CLI_ID = (SELECT MIN(c.CLI_ID) FROM Clientes c
                     JOIN Personas p ON p.PER_ID = c.PER_ID
-                    WHERE p.PER_DNI = 0 AND p.PER_Nombre = 'Consumidor Final');
+                    WHERE p.PER_DNI = 0 AND p.PER_Nombre = ''Consumidor Final'');');
 END;
 
 IF NOT EXISTS (
@@ -1718,7 +1730,7 @@ IF NOT EXISTS (
 )
 BEGIN
 
-    WITH Documentos AS (
+    EXEC(N'WITH Documentos AS (
         SELECT c.CLI_ID, CAST(p.PER_DNI AS nvarchar(11)) AS Documento,
                ROW_NUMBER() OVER (PARTITION BY p.PER_DNI ORDER BY c.CLI_ID) AS Orden
         FROM Clientes c JOIN Personas p ON p.PER_ID = c.PER_ID
@@ -1726,7 +1738,7 @@ BEGIN
     )
     UPDATE c SET CLI_Documento = d.Documento
     FROM Clientes c JOIN Documentos d ON d.CLI_ID = c.CLI_ID
-    WHERE d.Orden = 1;
+    WHERE d.Orden = 1;');
 END;
 
 IF NOT EXISTS (
@@ -1804,8 +1816,8 @@ IF NOT EXISTS (
 )
 BEGIN
 
-    UPDATE dv SET DV_CostoUnitario = l.LIB_PrecioCosto
-    FROM DetallesVenta dv JOIN Libros l ON l.LIB_ID = dv.LIB_ID;
+    EXEC(N'UPDATE dv SET DV_CostoUnitario = l.LIB_PrecioCosto
+    FROM DetallesVenta dv JOIN Libros l ON l.LIB_ID = dv.LIB_ID;');
 END;
 
 IF NOT EXISTS (
@@ -1938,7 +1950,7 @@ IF NOT EXISTS (
     WHERE [MigrationId] = N'20261004042402_SeguridadCredenciales'
 )
 BEGIN
-    UPDATE AuditoriaSesiones SET AS_USU_ID = AS_UsuarioUSU_ID;
+    EXEC(N'UPDATE AuditoriaSesiones SET AS_USU_ID = AS_UsuarioUSU_ID;');
 END;
 
 IF NOT EXISTS (
@@ -2044,7 +2056,7 @@ IF NOT EXISTS (
     WHERE [MigrationId] = N'20261004193506_GestionUsuarios'
 )
 BEGIN
-    UPDATE Usuarios SET PER_ID = USU_PersonaPER_ID;
+    EXEC(N'UPDATE Usuarios SET PER_ID = USU_PersonaPER_ID;');
 END;
 
 IF NOT EXISTS (
@@ -2052,7 +2064,7 @@ IF NOT EXISTS (
     WHERE [MigrationId] = N'20261004193506_GestionUsuarios'
 )
 BEGIN
-    UPDATE AuditoriaSesiones SET AS_USU_ID = AS_UsuarioUSU_ID;
+    EXEC(N'UPDATE AuditoriaSesiones SET AS_USU_ID = AS_UsuarioUSU_ID;');
 END;
 
 IF NOT EXISTS (

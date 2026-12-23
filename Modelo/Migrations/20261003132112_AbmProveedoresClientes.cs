@@ -36,8 +36,8 @@ namespace Modelo.Migrations
                 name: "IX_Clientes_CLI_PersonaPER_ID",
                 table: "Clientes");
 
-            migrationBuilder.Sql("UPDATE Proveedores SET PER_ID = PER_ProveedorPER_ID;");
-            migrationBuilder.Sql("UPDATE Clientes SET PER_ID = CLI_PersonaPER_ID;");
+            migrationBuilder.Sql("EXEC(N'UPDATE Proveedores SET PER_ID = PER_ProveedorPER_ID;');");
+            migrationBuilder.Sql("EXEC(N'UPDATE Clientes SET PER_ID = CLI_PersonaPER_ID;');");
 
             migrationBuilder.DropColumn(
                 name: "PER_ProveedorPER_ID",
@@ -151,15 +151,15 @@ namespace Modelo.Migrations
             // ---- 4. Migración de datos de clientes ----
             // El cliente de sistema: el de menor ID entre los "Consumidor Final" con DNI 0.
             migrationBuilder.Sql(@"
-UPDATE Clientes SET CLI_ConsumidorFinal = 1
+EXEC(N'UPDATE Clientes SET CLI_ConsumidorFinal = 1
 WHERE CLI_ID = (SELECT MIN(c.CLI_ID) FROM Clientes c
                 JOIN Personas p ON p.PER_ID = c.PER_ID
-                WHERE p.PER_DNI = 0 AND p.PER_Nombre = 'Consumidor Final');");
+                WHERE p.PER_DNI = 0 AND p.PER_Nombre = ''Consumidor Final'');');");
 
             // Documento = DNI de la persona (7-8 dígitos). Si el DNI está repetido se conserva en el de menor ID
             // y los demás quedan sin documento (se completan al editarlos, el ABM lo exige).
             migrationBuilder.Sql(@"
-WITH Documentos AS (
+EXEC(N'WITH Documentos AS (
     SELECT c.CLI_ID, CAST(p.PER_DNI AS nvarchar(11)) AS Documento,
            ROW_NUMBER() OVER (PARTITION BY p.PER_DNI ORDER BY c.CLI_ID) AS Orden
     FROM Clientes c JOIN Personas p ON p.PER_ID = c.PER_ID
@@ -167,7 +167,7 @@ WITH Documentos AS (
 )
 UPDATE c SET CLI_Documento = d.Documento
 FROM Clientes c JOIN Documentos d ON d.CLI_ID = c.CLI_ID
-WHERE d.Orden = 1;");
+WHERE d.Orden = 1;');");
 
             // ---- 5. Índices y FK ----
             migrationBuilder.CreateIndex(
@@ -259,8 +259,8 @@ WHERE d.Orden = 1;");
                 nullable: false,
                 defaultValue: 0);
 
-            migrationBuilder.Sql("UPDATE Proveedores SET PER_ProveedorPER_ID = PER_ID;");
-            migrationBuilder.Sql("UPDATE Clientes SET CLI_PersonaPER_ID = PER_ID;");
+            migrationBuilder.Sql("EXEC(N'UPDATE Proveedores SET PER_ProveedorPER_ID = PER_ID;');");
+            migrationBuilder.Sql("EXEC(N'UPDATE Clientes SET CLI_PersonaPER_ID = PER_ID;');");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Proveedores_PER_ProveedorPER_ID",

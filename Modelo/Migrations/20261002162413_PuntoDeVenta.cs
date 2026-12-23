@@ -108,12 +108,12 @@ namespace Modelo.Migrations
             // Agregado a mano: completar el desglose y el pago de las ventas existentes para que
             // tickets, métricas y la regla Total = Subtotal - Descuento + Ajuste valgan también para el historial.
             migrationBuilder.Sql(@"
-UPDATE v SET
+EXEC(N'UPDATE v SET
     VEN_Subtotal = ISNULL(d.Subtotal, v.VEN_Total),
     VEN_AjusteMedioPago = v.VEN_Total - ISNULL(d.Subtotal, v.VEN_Total)
 FROM Ventas v
 OUTER APPLY (SELECT SUM(dv.DV_Cantidad * dv.DV_PrecioUnitario) AS Subtotal
-             FROM DetallesVenta dv WHERE dv.VEN_ID = v.VEN_ID) d;");
+             FROM DetallesVenta dv WHERE dv.VEN_ID = v.VEN_ID) d;');");
 
             migrationBuilder.Sql(@"
 INSERT INTO PagosVenta (VEN_ID, MP_ID, PAG_Monto, PAG_Recibido, PAG_Vuelto, PAG_Fecha)

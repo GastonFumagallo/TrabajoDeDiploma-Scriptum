@@ -100,7 +100,7 @@ IF NOT EXISTS (SELECT 1 FROM Estados_Usuarios WHERE EST_USU_Nombre = 'Inactivo')
     INSERT INTO Estados_Usuarios (EST_USU_Nombre) VALUES ('Inactivo');");
 
             // AS_USU_ID guardaba el ID de la persona en lugar del ID del usuario: se corrige con la FK real.
-            migrationBuilder.Sql("UPDATE AuditoriaSesiones SET AS_USU_ID = AS_UsuarioUSU_ID;");
+            migrationBuilder.Sql("EXEC(N'UPDATE AuditoriaSesiones SET AS_USU_ID = AS_UsuarioUSU_ID;');");
 
             // Las claves existentes (SHA-256 sin salt) siguen siendo válidas y se convierten a PBKDF2
             // automáticamente en el próximo login de cada usuario (ver HasherClaves).

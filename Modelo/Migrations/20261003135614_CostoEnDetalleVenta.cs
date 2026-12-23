@@ -20,8 +20,8 @@ namespace Modelo.Migrations
             // Agregado a mano: las ventas anteriores no guardaban el costo. Se completa con el costo actual de cada
             // libro (aproximación) para que el CMV y la ganancia del historial no queden en cero.
             migrationBuilder.Sql(@"
-UPDATE dv SET DV_CostoUnitario = l.LIB_PrecioCosto
-FROM DetallesVenta dv JOIN Libros l ON l.LIB_ID = dv.LIB_ID;");
+EXEC(N'UPDATE dv SET DV_CostoUnitario = l.LIB_PrecioCosto
+FROM DetallesVenta dv JOIN Libros l ON l.LIB_ID = dv.LIB_ID;');");
         }
 
         /// <inheritdoc />

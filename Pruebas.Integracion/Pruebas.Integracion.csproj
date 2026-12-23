@@ -25,6 +25,7 @@
   <ItemGroup>
     <!-- Configuración propia: nunca enlazar la de Vista, que apunta a la base real. -->
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\scripts\crear-base-de-datos.sql" Link="crear-base-de-datos.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

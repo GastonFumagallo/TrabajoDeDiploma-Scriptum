@@ -194,23 +194,23 @@ namespace Modelo.Migrations
             // 1) Cada orden vieja tenía un único libro: pasa a ser una orden con un ítem.
             //    El costo se toma del precio pactado con ese proveedor (si existe).
             migrationBuilder.Sql(@"
-INSERT INTO DetallesOrdenReposicion (OR_ID, LIB_ID, DOR_CantidadPedida, DOR_CostoUnitario, DOR_CantidadRecibida, DOR_CostoRecibido)
+EXEC(N'INSERT INTO DetallesOrdenReposicion (OR_ID, LIB_ID, DOR_CantidadPedida, DOR_CostoUnitario, DOR_CantidadRecibida, DOR_CostoRecibido)
 SELECT o.OR_ID, o.OR_LIB_ID, o.OR_Cantidad,
        ISNULL(pl.PL_PrecioCompra, 0),
-       CASE WHEN o.OR_Estado = 'RECIBIDA' THEN o.OR_Cantidad END,
-       CASE WHEN o.OR_Estado = 'RECIBIDA' THEN ISNULL(pl.PL_PrecioCompra, 0) END
+       CASE WHEN o.OR_Estado = ''RECIBIDA'' THEN o.OR_Cantidad END,
+       CASE WHEN o.OR_Estado = ''RECIBIDA'' THEN ISNULL(pl.PL_PrecioCompra, 0) END
 FROM OrdenesReposicion o
-LEFT JOIN ProveedoresLibros pl ON pl.PROV_ID = o.OR_PROV_ID AND pl.LIB_ID = o.OR_LIB_ID;");
+LEFT JOIN ProveedoresLibros pl ON pl.PROV_ID = o.OR_PROV_ID AND pl.LIB_ID = o.OR_LIB_ID;');");
 
             // 2) Estados: ENVIADA pasa a llamarse SOLICITADA.
-            migrationBuilder.Sql("UPDATE OrdenesReposicion SET OR_Estado = 'SOLICITADA', OR_FechaSolicitud = OR_Fecha WHERE OR_Estado = 'ENVIADA';");
-            migrationBuilder.Sql("UPDATE OrdenesReposicion SET OR_FechaRecepcion = OR_Fecha WHERE OR_Estado = 'RECIBIDA';");
+            migrationBuilder.Sql("EXEC(N'UPDATE OrdenesReposicion SET OR_Estado = ''SOLICITADA'', OR_FechaSolicitud = OR_Fecha WHERE OR_Estado = ''ENVIADA'';');");
+            migrationBuilder.Sql("EXEC(N'UPDATE OrdenesReposicion SET OR_FechaRecepcion = OR_Fecha WHERE OR_Estado = ''RECIBIDA'';');");
 
             // 3) Último costo conocido de cada libro: el menor precio pactado con sus proveedores.
             migrationBuilder.Sql(@"
-UPDATE l SET LIB_PrecioCosto = p.Minimo
+EXEC(N'UPDATE l SET LIB_PrecioCosto = p.Minimo
 FROM Libros l
-JOIN (SELECT LIB_ID, MIN(PL_PrecioCompra) AS Minimo FROM ProveedoresLibros GROUP BY LIB_ID) p ON p.LIB_ID = l.LIB_ID;");
+JOIN (SELECT LIB_ID, MIN(PL_PrecioCompra) AS Minimo FROM ProveedoresLibros GROUP BY LIB_ID) p ON p.LIB_ID = l.LIB_ID;');");
 
             // 4) Saldo inicial del historial: así la suma de movimientos de cada libro coincide con su stock.
             migrationBuilder.Sql(@"
@@ -247,10 +247,10 @@ FROM Libros WHERE LIB_Stock > 0;");
                 defaultValue: 0);
 
             migrationBuilder.Sql(@"
-UPDATE o SET OR_LIB_ID = d.LIB_ID, OR_Cantidad = d.DOR_CantidadPedida
+EXEC(N'UPDATE o SET OR_LIB_ID = d.LIB_ID, OR_Cantidad = d.DOR_CantidadPedida
 FROM OrdenesReposicion o
-CROSS APPLY (SELECT TOP 1 LIB_ID, DOR_CantidadPedida FROM DetallesOrdenReposicion WHERE OR_ID = o.OR_ID ORDER BY DOR_ID) d;");
-            migrationBuilder.Sql("DELETE FROM OrdenesReposicion WHERE OR_LIB_ID = 0;");
+CROSS APPLY (SELECT TOP 1 LIB_ID, DOR_CantidadPedida FROM DetallesOrdenReposicion WHERE OR_ID = o.OR_ID ORDER BY DOR_ID) d;');");
+            migrationBuilder.Sql("EXEC(N'DELETE FROM OrdenesReposicion WHERE OR_LIB_ID = 0;');");
             migrationBuilder.Sql("UPDATE OrdenesReposicion SET OR_Estado = 'ENVIADA' WHERE OR_Estado = 'SOLICITADA';");
 
             migrationBuilder.DropTable(

@@ -1,7 +1,9 @@
+using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Storage;
 using Modelo;
 using Modelo.Contexto;
 using Xunit;
@@ -256,5 +258,70 @@ namespace Pruebas.Integracion
                 await db.Database.EnsureDeletedAsync();
             }
         }
+
+        [Fact(DisplayName = "scripts/crear-base-de-datos.sql deja la misma base que las migraciones y se puede repetir")]
+        public async Task ScriptDeCreacion_IgualQueLasMigraciones()
+        {
+            await using var db = await BaseVaciaAsync();
+            try
+            {
+                await db.Database.MigrateAsync();
+                var esperado = await EsquemaAsync(db);
+                await db.Database.EnsureDeletedAsync();
+
+                await db.GetService<IRelationalDatabaseCreator>().CreateAsync();
+                await EjecutarScriptDeCreacionAsync(db);
+                Assert.Equal(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync());
+                Assert.Equal(esperado, await EsquemaAsync(db));
+
+                await EjecutarScriptDeCreacionAsync(db);
+                Assert.Equal(esperado, await EsquemaAsync(db));
+            }
+            finally
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+
+        /// <summary>Ejecuta el script lote por lote, con QUOTED_IDENTIFIER apagado al empezar, como hace sqlcmd.</summary>
+        private static async Task EjecutarScriptDeCreacionAsync(Libreria db)
+        {
+            var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "crear-base-de-datos.sql"));
+            await using var conexion = new SqlConnection(db.Database.GetConnectionString());
+            await conexion.OpenAsync();
+            foreach (var lote in Regex.Split(script, @"^GO\s*$", RegexOptions.Multiline).Prepend("SET QUOTED_IDENTIFIER OFF;"))
+            {
+                if (string.IsNullOrWhiteSpace(lote)) continue;
+                await using var comando = new SqlCommand(lote, conexion);
+                await comando.ExecuteNonQueryAsync();
+            }
+        }
+
+        /// <summary>Columnas, índices, claves foráneas y cantidad de filas, sin los nombres que inventa SQL Server.</summary>
+        private static async Task<List<string>> EsquemaAsync(Libreria db) => (await db.Database.SqlQueryRaw<string>(@"
+            SELECT CONCAT('columna ', t.name, '.', c.column_id, ' ', c.name, ' ', TYPE_NAME(c.user_type_id), ' ', c.max_length, ' ',
+                          c.precision, ' ', c.scale, ' nulo=', c.is_nullable, ' identidad=', c.is_identity, ' defecto=', d.definition) COLLATE DATABASE_DEFAULT AS Value
+            FROM sys.tables t JOIN sys.columns c ON c.object_id = t.object_id
+            LEFT JOIN sys.default_constraints d ON d.object_id = c.default_object_id
+            UNION ALL
+            SELECT CONCAT('indice ', t.name, '.', i.name, ' unico=', i.is_unique, ' pk=', i.is_primary_key, ' filtro=', i.filter_definition, ' ',
+                          (SELECT STRING_AGG(CONCAT(COL_NAME(ic.object_id, ic.column_id), ':', ic.is_descending_key, ic.is_included_column), ',')
+                                  WITHIN GROUP (ORDER BY ic.index_column_id)
+                           FROM sys.index_columns ic WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id)) COLLATE DATABASE_DEFAULT
+            FROM sys.tables t JOIN sys.indexes i ON i.object_id = t.object_id
+            UNION ALL
+            SELECT CONCAT('fk ', f.name, ' ', OBJECT_NAME(f.parent_object_id), '->', OBJECT_NAME(f.referenced_object_id), ' ',
+                          f.delete_referential_action_desc, ' ',
+                          (SELECT STRING_AGG(CONCAT(COL_NAME(k.parent_object_id, k.parent_column_id), '->',
+                                                    COL_NAME(k.referenced_object_id, k.referenced_column_id)), ',')
+                                  WITHIN GROUP (ORDER BY k.constraint_column_id)
+                           FROM sys.foreign_key_columns k WHERE k.constraint_object_id = f.object_id)) COLLATE DATABASE_DEFAULT
+            FROM sys.foreign_keys f
+            UNION ALL
+            SELECT CONCAT('check ', c.name, ' ', c.definition) COLLATE DATABASE_DEFAULT FROM sys.check_constraints c
+            UNION ALL
+            SELECT CONCAT('filas ', t.name, ' ', SUM(p.rows)) COLLATE DATABASE_DEFAULT
+            FROM sys.tables t JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1) GROUP BY t.name")
+            .ToListAsync()).Order(StringComparer.Ordinal).ToList();
     }
 }
