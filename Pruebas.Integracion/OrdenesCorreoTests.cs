@@ -36,7 +36,7 @@ namespace Pruebas.Integracion
             Assert.True((await EnviarAsync(orden)).Exito);
 
             Assert.Equal(EstadoOrden.Solicitada, estadoAlEnviar);
-            Assert.Equal((OrdenReposicion.FormatearNumero(orden), "proveedor@pruebas.local", ("Rayuela", (string?)null, 10)),
+            Assert.Equal((OrdenReposicion.FormatearNumero(orden), "proveedor@pruebas.local", ("Rayuela", (string?)null, 10, 0)),
                 (correo!.NumeroOrden, correo.EmailProveedor, correo.Items.Single()));
             var fila = await FilaAsync(orden);
             Assert.Equal(EstadoOrden.Solicitada, fila.OR_Estado);

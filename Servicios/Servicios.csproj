@@ -7,6 +7,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Las pruebas revisan el asunto y el cuerpo del correo sin enviarlo. -->
+    <InternalsVisibleTo Include="Pruebas" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Modelo\Modelo.csproj" />
   </ItemGroup>
 
