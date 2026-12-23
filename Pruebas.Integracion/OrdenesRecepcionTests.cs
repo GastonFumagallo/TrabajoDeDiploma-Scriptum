@@ -64,6 +64,16 @@ namespace Pruebas.Integracion
             Assert.Equal((10, 10), (fila.Unidades, fila.UnidadesRecibidas));
         }
 
+        [Fact(DisplayName = "La segunda entrega propone el costo de la última, no el pactado al pedir")]
+        public async Task LaSegundaEntregaProponeElUltimoCosto()
+        {
+            Assert.Equal(100m, (await LeerAsync(orden)).Items.Single().CostoEsperado);
+            Assert.True((await RecibirAsync(orden, 3, 110m)).Exito);
+            Assert.True((await RecibirAsync(orden, 3, 120m)).Exito);
+            var item = (await LeerAsync(orden)).Items.Single();
+            Assert.Equal((100m, 120m), (item.CostoUnitario, item.CostoEsperado));
+        }
+
         [Fact(DisplayName = "La misma entrega cargada desde dos puestos suma una sola vez")]
         public async Task LaMismaEntregaDosVeces_SumaUnaSola()
         {

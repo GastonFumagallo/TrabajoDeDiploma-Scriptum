@@ -184,7 +184,7 @@ namespace Vista
                 EstadoOrden.RecibidaParcial => $"Última entrega el {orden.FechaRecepcion:dd/MM/yyyy HH:mm}, por {orden.UsuarioRecepcion}. " +
                                                $"Faltan {orden.Items.Sum(i => i.Pendiente)} unidad(es).",
                 EstadoOrden.Cancelada => $"Cancelada: {orden.MotivoCancelacion}",
-                EstadoOrden.Solicitada => orden.FechaEnvioCorreo is DateTime envio ? $"Enviada por correo el {envio:dd/MM/yyyy HH:mm}." : "Solicitada sin correo.",
+                EstadoOrden.Solicitada => orden.FechaEnvioCorreo is DateTime envio ? $"Enviada por correo el {envio:dd/MM/yyyy HH:mm}." : "Solicitada. Sin envío de correo registrado.",
                 _ => string.Empty,
             };
 
@@ -317,7 +317,7 @@ namespace Vista
             if (modoRecepcion)
             {
                 lblTotalTitulo.Text = $"Esta entrega ({items.Sum(i => i.CantidadARecibir ?? 0)} u.)";
-                lblTotal.Text = $"${items.Sum(i => (i.CantidadARecibir ?? 0) * (i.CostoARecibir ?? i.CostoUnitario)):N2}";
+                lblTotal.Text = $"${items.Sum(i => (i.CantidadARecibir ?? 0) * (i.CostoARecibir ?? i.CostoEsperado)):N2}";
             }
             else if (items.Any(i => i.YaRecibida > 0))
             {
@@ -629,8 +629,8 @@ namespace Vista
                     await RecargarSiCambioAsync(r);
                     return;
                 }
-                await CargarOrdenAsync(r.Id);
-                AplicarModo();
+                OrdenId = r.Id;   // aunque falle la recarga, volver a guardar no tiene que crear otra orden
+                if (!await RecargarAsync(r.Id, "La orden se guardó.")) return;
                 ok = true;
                 if (mostrarMensaje)
                     MessageBox.Show($"Orden {OrdenReposicion.FormatearNumero(r.Id)} guardada como borrador.", "Orden guardada",
@@ -659,16 +659,14 @@ namespace Vista
             await EjecutarAsync(async () =>
             {
                 var r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail, cts.Token);
-                await CargarOrdenAsync(ordenId);   // también trae la versión nueva, por si se marca igual
-                AplicarModo();
+                if (!await RecargarAsync(ordenId, r.Mensaje)) return;   // también trae la versión nueva, por si se marca igual
 
                 if (!r.Exito && !r.Desactualizada && enviarEmail && Editable &&
                     MessageBox.Show($"{r.Mensaje}\n\nLa orden sigue pendiente. ¿Marcarla como solicitada igual?",
                         "No se pudo enviar el email", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                 {
                     r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail: false, cts.Token);
-                    await CargarOrdenAsync(ordenId);
-                    AplicarModo();
+                    if (!await RecargarAsync(ordenId, r.Mensaje)) return;
                 }
                 else if (!r.Exito && (r.Desactualizada || !enviarEmail || !Editable))
                 {
@@ -695,11 +693,11 @@ namespace Vista
                     if (!await GuardarAsync(mostrarMensaje: false)) return;
                 }
 
-                // Por defecto se asume que llegó todo lo que faltaba, al costo pactado.
+                // Por defecto se asume que llegó todo lo que faltaba, al último costo conocido.
                 foreach (var item in items)
                 {
                     item.CantidadARecibir ??= item.Pendiente;
-                    item.CostoARecibir ??= item.CostoUnitario;
+                    item.CostoARecibir ??= item.CostoEsperado;
                 }
                 items.ResetBindings();
                 modoRecepcion = true;
@@ -721,7 +719,7 @@ namespace Vista
             }
             int faltan = items.Sum(i => DetalleOrdenReposicion.Pendiente(i.Pendiente, i.CantidadARecibir ?? 0));
             var deMas = items.Where(i => i.CantidadARecibir > i.Pendiente).ToList();
-            int cambiosCosto = items.Count(i => i.CantidadARecibir > 0 && i.CostoARecibir is decimal c && c != i.CostoUnitario);
+            int cambiosCosto = items.Count(i => i.CantidadARecibir > 0 && i.CostoARecibir is decimal c && c != i.CostoEsperado);
 
             string resumen =
                 $"Se ingresarán {llegan} unidad(es) al stock.\n" +
@@ -730,7 +728,7 @@ namespace Vista
                       (deMas.Count > 3 ? $" y {deMas.Count - 3} más.\n" : ".\n")
                     : "") +
                 (cambiosCosto > 0
-                    ? $"• {cambiosCosto} ítem(s) con costo distinto al pactado" + (chkActualizarCostos.Checked ? " (se actualizará el costo).\n" : " (no se actualizará).\n")
+                    ? $"• {cambiosCosto} ítem(s) con costo distinto al esperado" + (chkActualizarCostos.Checked ? " (se actualizará el costo).\n" : " (no se actualizará).\n")
                     : "") +
                 (faltan > 0
                     ? $"\nLa orden queda abierta: faltan {faltan} unidad(es)."
@@ -748,7 +746,7 @@ namespace Vista
                 Remito = txtRemito.Text,
                 ActualizarCostos = chkActualizarCostos.Checked,
                 Lineas = items.Where(i => i.DetalleId != null)
-                              .Select(i => (i.DetalleId!.Value, i.CantidadARecibir ?? 0, i.CostoARecibir ?? i.CostoUnitario))
+                              .Select(i => (i.DetalleId!.Value, i.CantidadARecibir ?? 0, i.CostoARecibir ?? i.CostoEsperado))
                               .ToList(),
             };
 
@@ -760,8 +758,7 @@ namespace Vista
                 if (r.Exito || r.Desactualizada)
                 {
                     if (r.Exito) txtRemito.Clear();
-                    await CargarOrdenAsync(ordenId);
-                    AplicarModo();
+                    await RecargarAsync(ordenId, r.Exito ? "La recepción quedó registrada." : r.Mensaje);
                 }
             }, "No se pudo registrar la recepción. No se modificó el stock.");
         }
@@ -786,8 +783,7 @@ namespace Vista
             {
                 var r = await OrdenReposicionService.Instancia.CerrarConFaltanteAsync(ordenId, version, motivo, cts.Token);
                 MessageBox.Show(r.Mensaje, "Cerrar con faltante", MessageBoxButtons.OK, r.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-                await CargarOrdenAsync(ordenId);
-                AplicarModo();
+                await RecargarAsync(ordenId, r.Mensaje);
             }, "No se pudo cerrar la orden.");
         }
 
@@ -852,12 +848,33 @@ namespace Vista
             }
         }
 
+        /// <summary>
+        /// Muestra los datos actuales después de una operación. Si no se pueden leer, repite qué pasó con la operación, para que
+        /// el error de lectura no se confunda con que no se hizo. Devuelve false en ese caso.
+        /// </summary>
+        private async Task<bool> RecargarAsync(int ordenId, string? resultado)
+        {
+            try
+            {
+                await CargarOrdenAsync(ordenId);
+                AplicarModo();
+                return true;
+            }
+            catch (Exception ex) when (!ManejadorErrores.EsCancelacion(ex, cts.Token))
+            {
+                MostrarError($"{resultado}\n\nNo se pudieron leer los datos actuales. Se va a cerrar la orden: vuelva a abrirla.", ex);
+                modoRecepcion = modificado = false;   // lo que quedó en pantalla es viejo: no hay nada que confirmar
+                ocupado = false;
+                Close();
+                return false;
+            }
+        }
+
         /// <summary>Si otro usuario modificó la orden, muestra los datos actuales en lugar de los que quedaron viejos.</summary>
         private async Task RecargarSiCambioAsync(ResultadoOperacion r)
         {
             if (!r.Desactualizada || OrdenId is not int id) return;
-            await CargarOrdenAsync(id);
-            AplicarModo();
+            await RecargarAsync(id, r.Mensaje);
         }
 
         private void MostrarError(string mensaje, Exception ex) => ManejadorErrores.Mostrar(this, ex, mensaje);

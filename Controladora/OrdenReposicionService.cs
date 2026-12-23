@@ -99,6 +99,7 @@ namespace Controladora
                         CantidadPedida = d.DOR_CantidadPedida,
                         CostoUnitario = d.DOR_CostoUnitario,
                         YaRecibida = d.DOR_Recepciones.Sum(r => (int?)r.DRE_Cantidad) ?? 0,
+                        UltimoCosto = d.DOR_Recepciones.OrderByDescending(r => r.DRE_ID).Select(r => (decimal?)r.DRE_Costo).FirstOrDefault(),
                     }).ToList(),
                 })
                 .FirstOrDefaultAsync(ct);
@@ -368,20 +369,42 @@ namespace Controladora
             }
             catch
             {
-                await RevertirEmisionAsync(ordenId, version + 1);
+                await IntentarAsync(() => RevertirEmisionAsync(ordenId, version + 1));   // el error que importa es el del envío
                 throw;
             }
             if (error != null)
             {
-                await RevertirEmisionAsync(ordenId, version + 1);
-                return ResultadoOperacion.Error(error);
+                bool revertida = await IntentarAsync(() => RevertirEmisionAsync(ordenId, version + 1));
+                return ResultadoOperacion.Error(revertida ? error :
+                    $"{error}\n\nEl correo no salió, pero la orden quedó como solicitada: no se pudo volver a borrador.");
             }
 
             // Es sólo un dato informativo: no cambia la versión, para no rechazarle la recepción a quien ya abrió la orden.
-            await using var ctx = new Libreria();
-            await ctx.OrdenesReposicion.Where(o => o.OR_ID == ordenId)
-                .ExecuteUpdateAsync(u => u.SetProperty(o => o.OR_FechaEnvioCorreo, DateTime.Now), CancellationToken.None);
-            return ResultadoOperacion.Ok(ordenId, "Orden emitida y enviada al proveedor.");
+            bool fechaGuardada = await IntentarAsync(async () =>
+            {
+                await using var db = new Libreria();
+                await db.OrdenesReposicion.Where(o => o.OR_ID == ordenId)
+                    .ExecuteUpdateAsync(u => u.SetProperty(o => o.OR_FechaEnvioCorreo, DateTime.Now), CancellationToken.None);
+            });
+            return ResultadoOperacion.Ok(ordenId, fechaGuardada
+                ? "Orden emitida y enviada al proveedor."
+                : "El correo se envió al proveedor: no hace falta repetir el pedido. No se pudo guardar la fecha de envío.");
+        }
+
+        /// <summary>
+        /// Para lo que sigue a un correo ya enviado o fallido: si la base no responde, no tiene que tapar lo que pasó con el envío.
+        /// </summary>
+        private static async Task<bool> IntentarAsync(Func<Task> accion)
+        {
+            try
+            {
+                await accion();
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>Envío del correo al proveedor. Las pruebas lo reemplazan para no mandar correos.</summary>

@@ -205,6 +205,11 @@ namespace Modelo
         public int YaRecibida { get; set; }
         public int Pendiente => DetalleOrdenReposicion.Pendiente(CantidadPedida, YaRecibida);
 
+        /// <summary>Costo de la última entrega de este libro en la orden, o null si todavía no llegó nada.</summary>
+        public decimal? UltimoCosto { get; set; }
+        /// <summary>Costo que se propone al recibir: si una entrega anterior vino a otro precio, vale ese y no el pactado.</summary>
+        public decimal CostoEsperado => UltimoCosto ?? CostoUnitario;
+
         // Entrega que se está cargando (null si no se está recibiendo).
         public int? CantidadARecibir { get; set; }
         public decimal? CostoARecibir { get; set; }

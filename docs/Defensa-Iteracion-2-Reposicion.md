@@ -88,7 +88,7 @@ Porque no se puede deshacer, y porque mantendría la orden bloqueada mientras re
 la orden a borrador, salvo que otro ya la haya cambiado.
 
 **8. ¿Y si el programa se corta justo después de confirmar y antes de enviar?**
-La orden queda *Solicitada* y sin fecha de envío, y la pantalla muestra "Solicitada sin correo". Es una limitación conocida: evitarla
+La orden queda *Solicitada* y sin fecha de envío, y la pantalla muestra "Sin envío de correo registrado". Es una limitación conocida: evitarla
 requiere una cola de correos pendientes.
 
 **9. ¿Por qué se controlan los permisos dos veces?**

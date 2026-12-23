@@ -81,6 +81,54 @@ namespace Pruebas.Integracion
             Assert.Equal(EstadoOrden.Cancelada, (await FilaAsync(orden)).OR_Estado);
         }
 
+        /// <summary>Desde que sale el correo, la base rechaza todo cambio en las órdenes (como si se cortara la conexión).</summary>
+        private async Task ConLaBaseCaidaAlEnviarAsync(Func<string?> envio, Func<Task> prueba)
+        {
+            AlEnviar(async _ =>
+            {
+                await using var db = new Libreria();
+                await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER TR_Caida ON OrdenesReposicion AFTER UPDATE AS THROW 50000, 'base caída', 1;");
+                return envio();
+            });
+            try { await prueba(); }
+            finally
+            {
+                await using var db = new Libreria();
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS TR_Caida;");
+            }
+        }
+
+        [Fact(DisplayName = "Si el correo salió pero no se pudo guardar la fecha, avisa que salió: no hay que repetir el pedido")]
+        public async Task CorreoEnviado_SinGuardarLaFecha()
+        {
+            int orden = await CrearOrdenAsync();
+            await ConLaBaseCaidaAlEnviarAsync(() => null, async () =>
+            {
+                var r = await EnviarAsync(orden);
+                Assert.True(r.Exito);
+                Assert.Contains("no hace falta repetir el pedido", r.Mensaje);
+            });
+            Assert.Equal(EstadoOrden.Solicitada, (await FilaAsync(orden)).OR_Estado);
+        }
+
+        [Fact(DisplayName = "Si el correo falla y no se pudo volver a borrador, conserva el motivo y dice cómo quedó")]
+        public async Task CorreoFallido_SinPoderRevertir()
+        {
+            int orden = await CrearOrdenAsync();
+            await ConLaBaseCaidaAlEnviarAsync(() => "Sin conexión", async () =>
+            {
+                var r = await EnviarAsync(orden);
+                Assert.False(r.Exito);
+                Assert.Contains("Sin conexión", r.Mensaje);
+                Assert.Contains("quedó como solicitada", r.Mensaje);
+            });
+            await ConLaBaseCaidaAlEnviarAsync(() => throw new TimeoutException("cortado"), async () =>
+            {
+                int otra = await CrearOrdenAsync();
+                await Assert.ThrowsAsync<TimeoutException>(() => EnviarAsync(otra));
+            });
+        }
+
         [Fact(DisplayName = "Marcarla como solicitada no envía nada")]
         public async Task EmitirSinCorreo()
         {
