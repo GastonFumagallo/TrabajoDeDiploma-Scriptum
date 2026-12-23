@@ -24,7 +24,7 @@ namespace Controladora
                 {
                     d.LIB_ID,
                     Pedida = d.DOR_CantidadPedida,
-                    Recibida = d.DOR_Recepciones.Sum(r => (int?)r.DRE_Cantidad) ?? 0,
+                    Recibida = d.DOR_Recepciones.Where(r => !r.DRE_Recepcion.REC_Anulada).Sum(r => (int?)r.DRE_Cantidad) ?? 0,
                 })
                 .ToListAsync(ct);
             return items

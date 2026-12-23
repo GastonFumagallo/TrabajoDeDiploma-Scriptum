@@ -12,7 +12,8 @@ namespace Controladora
     /// <summary>
     /// Flujo completo de las órdenes de reposición:
     /// Pendiente (borrador editable) → Solicitada (pedida al proveedor) → Recibida parcialmente → Recibida, o Cancelada.
-    /// Cada entrega suma stock y queda registrada aparte (<see cref="RecepcionOrden"/>).
+    /// Cada entrega suma stock y queda registrada aparte (<see cref="RecepcionOrden"/>). Si se cargó mal, se anula: el stock sale y
+    /// la orden puede reabrirse. Todo total de lo recibido excluye las anuladas.
     ///
     /// Qué permite cada estado y a cuál pasa lo decide el patrón State (<see cref="Modelo.EstadosOrden.EstadoOrdenBase"/>).
     /// Cada operación exige su permiso, toma el usuario de la sesión, bloquea la orden y compara la versión que vio el
@@ -32,6 +33,7 @@ namespace Controladora
         public const string PermisoGenerar = "GenerarOrdenReposicion";
         public const string PermisoRecibir = "RegistrarRecepcionOrden";
         public const string PermisoCancelar = "CancelarOrden";
+        public const string PermisoAnularRecepcion = "AnularRecepcionOrden";
         public const string MensajeVersion = "Otro usuario modificó la orden. Se cargaron los datos actuales.";
 
         #region Consultas
@@ -60,7 +62,7 @@ namespace Controladora
                     EstadoCodigo = o.OR_Estado,
                     Items = o.OR_Detalles.Count(),
                     Unidades = o.OR_Detalles.Sum(d => (int?)d.DOR_CantidadPedida) ?? 0,
-                    UnidadesRecibidas = o.OR_Recepciones.SelectMany(r => r.REC_Detalles).Sum(d => (int?)d.DRE_Cantidad) ?? 0,
+                    UnidadesRecibidas = o.OR_Recepciones.Where(r => !r.REC_Anulada).SelectMany(r => r.REC_Detalles).Sum(d => (int?)d.DRE_Cantidad) ?? 0,
                     TotalEstimado = o.OR_Detalles.Sum(d => (decimal?)(d.DOR_CantidadPedida * d.DOR_CostoUnitario)) ?? 0m,
                     Usuario = o.OR_Usuario,
                     FechaRecepcion = o.OR_FechaRecepcion,
@@ -86,8 +88,9 @@ namespace Controladora
                     UsuarioRecepcion = o.OR_UsuarioRecepcion,
                     MotivoCancelacion = o.OR_MotivoCancelacion,
                     MotivoCierre = o.OR_MotivoCierre,
-                    MontoRecibido = o.OR_Recepciones.SelectMany(r => r.REC_Detalles).Sum(d => (decimal?)(d.DRE_Cantidad * d.DRE_Costo)) ?? 0m,
+                    MontoRecibido = o.OR_Recepciones.Where(r => !r.REC_Anulada).SelectMany(r => r.REC_Detalles).Sum(d => (decimal?)(d.DRE_Cantidad * d.DRE_Costo)) ?? 0m,
                     FechaEnvioCorreo = o.OR_FechaEnvioCorreo,
+                    TieneRecepciones = o.OR_Recepciones.Any(),
                     Items = o.OR_Detalles.Select(d => new ItemOrdenDTO
                     {
                         DetalleId = d.DOR_ID,
@@ -98,14 +101,15 @@ namespace Controladora
                         StockOptimo = d.DOR_Libro.LIB_StockOptimo,
                         CantidadPedida = d.DOR_CantidadPedida,
                         CostoUnitario = d.DOR_CostoUnitario,
-                        YaRecibida = d.DOR_Recepciones.Sum(r => (int?)r.DRE_Cantidad) ?? 0,
-                        UltimoCosto = d.DOR_Recepciones.OrderByDescending(r => r.DRE_ID).Select(r => (decimal?)r.DRE_Costo).FirstOrDefault(),
+                        YaRecibida = d.DOR_Recepciones.Where(r => !r.DRE_Recepcion.REC_Anulada).Sum(r => (int?)r.DRE_Cantidad) ?? 0,
+                        UltimoCosto = d.DOR_Recepciones.Where(r => !r.DRE_Recepcion.REC_Anulada).OrderByDescending(r => r.DRE_ID)
+                            .Select(r => (decimal?)r.DRE_Costo).FirstOrDefault(),
                     }).ToList(),
                 })
                 .FirstOrDefaultAsync(ct);
         }
 
-        /// <summary>Entregas de una orden, de la primera a la última.</summary>
+        /// <summary>Entregas de una orden, de la primera a la última, también las anuladas.</summary>
         public async Task<List<RecepcionDTO>> ObtenerRecepcionesAsync(int ordenId, CancellationToken ct = default)
         {
             await using var db = new Libreria();
@@ -117,11 +121,17 @@ namespace Controladora
                     Fecha = r.REC_Fecha,
                     Usuario = r.REC_Usuario,
                     Remito = r.REC_Remito,
+                    RecepcionId = r.REC_ID,
+                    Anulada = r.REC_Anulada,
+                    FechaAnulacion = r.REC_FechaAnulacion,
+                    UsuarioAnulacion = r.REC_UsuarioAnulacion,
+                    MotivoAnulacion = r.REC_MotivoAnulacion,
                     Lineas = r.REC_Detalles.OrderBy(d => d.DRE_Item.DOR_Libro.LIB_Titulo).Select(d => new LineaRecepcionDTO
                     {
                         Titulo = d.DRE_Item.DOR_Libro.LIB_Titulo,
                         Cantidad = d.DRE_Cantidad,
                         Costo = d.DRE_Costo,
+                        StockActual = d.DRE_Item.DOR_Libro.LIB_Stock,
                     }).ToList(),
                 })
                 .ToListAsync(ct);
@@ -468,7 +478,7 @@ namespace Controladora
             if (llega.Keys.Except(orden.OR_Detalles.Select(d => d.DOR_ID)).Any())
                 return ResultadoOperacion.Error("Uno o más libros no pertenecen a esta orden.");
 
-            var yaRecibido = await db.DetallesRecepcion.Where(d => d.DRE_Recepcion.OR_ID == orden.OR_ID)
+            var yaRecibido = await db.DetallesRecepcion.Where(d => d.DRE_Recepcion.OR_ID == orden.OR_ID && !d.DRE_Recepcion.REC_Anulada)
                 .GroupBy(d => d.DOR_ID)
                 .Select(g => new { g.Key, Unidades = g.Sum(d => d.DRE_Cantidad) })
                 .ToDictionaryAsync(x => x.Key, x => x.Unidades, ct);
@@ -516,6 +526,63 @@ namespace Controladora
             return ResultadoOperacion.Ok(orden.OR_ID, faltan > 0
                 ? $"{ingreso} La orden queda abierta: faltan {faltan} unidad(es)."
                 : $"{ingreso} La orden quedó recibida.");
+        }
+
+        /// <summary>
+        /// Deshace una entrega mal cargada en una única transacción: la marca como anulada, saca del stock lo que había
+        /// ingresado y recalcula la orden con las entregas que quedan, aunque se hubiera cerrado con faltante.
+        /// Los costos no se revierten, porque pudieron cambiar después.
+        /// </summary>
+        public async Task<ResultadoOperacion> AnularRecepcionAsync(int ordenId, int recepcionId, int version, string motivo,
+            CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoAnularRecepcion);
+            string usuario = UsuarioDeSesion();
+
+            await using var db = new Libreria();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);   // si se sale sin Commit, no queda nada
+
+            var (orden, rechazo) = await BloquearAsync(db, ordenId, version, ct);
+            if (orden == null) return rechazo!;
+
+            var recepciones = await db.RecepcionesOrden.Include(r => r.REC_Detalles).Where(r => r.OR_ID == ordenId).ToListAsync(ct);
+            var recepcion = recepciones.FirstOrDefault(r => r.REC_ID == recepcionId);
+            if (recepcion == null) return ResultadoOperacion.Error("La entrega no pertenece a esta orden.");
+            if (recepcion.Anular(DateTime.Now, usuario, motivo) is string invalida) return ResultadoOperacion.Error(invalida);
+
+            var vigentes = recepciones.Where(r => !r.REC_Anulada).ToList();
+            var recibido = vigentes.SelectMany(r => r.REC_Detalles).ToLookup(d => d.DOR_ID, d => d.DRE_Cantidad);
+            bool falta = orden.OR_Detalles.Any(d => DetalleOrdenReposicion.Pendiente(d.DOR_CantidadPedida, recibido[d.DOR_ID].Sum()) > 0);
+            var ultima = vigentes.OrderBy(r => r.REC_Fecha).ThenBy(r => r.REC_ID).LastOrDefault();
+            if (orden.AnularEntrega(ultima, falta) is string impedimento) return ResultadoOperacion.Error(impedimento);
+
+            // Mismo orden de libros que las recepciones y las ventas: no se bloquean entre sí.
+            var salidas = recepcion.REC_Detalles
+                .GroupBy(d => orden.OR_Detalles.Single(i => i.DOR_ID == d.DOR_ID).LIB_ID)
+                .Select(g => (LibroId: g.Key, Unidades: g.Sum(d => d.DRE_Cantidad)))
+                .OrderBy(s => s.LibroId).ToList();
+            var noAlcanzan = new List<string>();
+            foreach (var (libroId, unidades) in salidas)
+            {
+                var mov = await RegistroStock.AplicarAsync(db, libroId, -unidades, TipoMovimientoStock.AnulacionRecepcion, usuario,
+                    motivo: "Anulación de recepción", observacion: recepcion.REC_MotivoAnulacion,
+                    referencia: OrdenReposicion.FormatearNumero(ordenId), ct: ct);
+                if (mov != null)
+                {
+                    db.MovimientosStock.Add(mov);
+                    continue;
+                }
+                var libro = await db.Libros.Where(l => l.LIB_ID == libroId).Select(l => new { l.LIB_Titulo, l.LIB_Stock }).SingleAsync(ct);
+                noAlcanzan.Add($"• {libro.LIB_Titulo}: hay {libro.LIB_Stock} y hacen falta {unidades}.");
+            }
+            if (noAlcanzan.Count > 0)
+                return ResultadoOperacion.Error("No se puede anular la entrega: parte de esa mercadería ya no está en stock " +
+                    $"(se vendió o se ajustó).\n\n{string.Join("\n", noAlcanzan)}");
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return ResultadoOperacion.Ok(ordenId, $"Se anuló la entrega: salieron {salidas.Sum(s => s.Unidades)} unidad(es) del stock. " +
+                $"La orden queda {orden.Estado.Descripcion.ToLower()}.");
         }
 
         private static string? Validar(RecepcionOrdenSolicitud s, string? remito)
