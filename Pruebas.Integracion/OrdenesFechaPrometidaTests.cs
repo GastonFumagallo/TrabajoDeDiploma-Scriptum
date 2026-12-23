@@ -124,7 +124,7 @@ namespace Pruebas.Integracion
             await CrearOrdenAsync();
 
             Assert.Equal(new[] { (parcial, 8), (ayer, 1) }, (await AtrasadasAsync()).Select(o => (o.OrdenId, o.DiasAtraso)));
-            Assert.Equal(2, await Servicio.ContarAtrasadasAsync());
+            Assert.Equal((6, 2), await Servicio.ContarActivasAsync());   // la recibida no; el borrador es activo
             Assert.Equal(new[] { 0, 0, 0, 0, 0, 1, 8 }, (await Servicio.ObtenerOrdenesAsync(new FiltroOrdenes { Estado = null })).Select(o => o.DiasAtraso).Order());
         }
 
@@ -134,10 +134,10 @@ namespace Pruebas.Integracion
             Base.IniciarSesion([.. BaseDePruebas.PermisosOrden, "AnularRecepcionOrden"]);
             int orden = await PrometidaAsync(-2);
             Assert.True((await RecibirAsync(orden, 10)).Exito);
-            Assert.Equal(0, await Servicio.ContarAtrasadasAsync());
+            Assert.Equal((0, 0), await Servicio.ContarActivasAsync());
             var recepcion = (await Servicio.ObtenerRecepcionesAsync(orden)).Single();
             Assert.True((await Servicio.AnularRecepcionAsync(orden, recepcion.RecepcionId, (await LeerAsync(orden)).Version, "Mal cargada")).Exito);
-            Assert.Equal(1, await Servicio.ContarAtrasadasAsync());
+            Assert.Equal((1, 1), await Servicio.ContarActivasAsync());
         }
 
         private static async Task<ComprasProveedorDTO> CumplimientoAsync() => Assert.Single((await ReporteService.Instancia.GenerarAsync(

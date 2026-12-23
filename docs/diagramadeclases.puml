@@ -454,7 +454,7 @@ class OrdenReposicion {
     +SugerirItems(libroIds: List<int>, proveedorId: int): List<ItemOrdenDTO>
     +Emitir(ordenId: int, version: int, enviarEmail: bool, fechaPrometida: DateTime): ResultadoOperacion
     +CambiarFechaPrometida(ordenId: int, version: int, fecha: DateTime, motivo: string): ResultadoOperacion
-    +ContarAtrasadas(): int
+    +ContarActivas(): (int, int)
     +Recibir(s: RecepcionOrdenSolicitud): ResultadoOperacion
     +Cancelar(ordenId: int, version: int, motivo: string): ResultadoOperacion
     +CerrarConFaltante(ordenId: int, version: int, motivo: string): ResultadoOperacion

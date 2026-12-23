@@ -190,6 +190,11 @@ namespace Vista
                     e.Value = string.Empty;   // una columna de ceros taparía las que sí están atrasadas
                     e.FormattingApplied = true;
                 }
+                else if (columna == nameof(OrdenReposicionDTO.FechaPrometida) && o.FechaPrometida == null && EstadoOrden.EnEspera.Contains(o.EstadoCodigo))
+                {
+                    e.Value = "Sin fecha";   // no puede figurar atrasada: hay que cargársela
+                    e.FormattingApplied = true;
+                }
                 else if (o.DiasAtraso > 0 && columna is nameof(OrdenReposicionDTO.DiasAtraso) or nameof(OrdenReposicionDTO.FechaPrometida))
                     e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = System.Drawing.Color.Firebrick;
             };
@@ -413,9 +418,9 @@ namespace Vista
             {
                 var ordenes = await OrdenReposicionService.Instancia.ObtenerOrdenesAsync(filtro, ctsFormulario.Token);
                 // Se cuentan todas, aunque la grilla esté filtrada: es lo que hay que reclamar.
-                int atrasadas = await OrdenReposicionService.Instancia.ContarAtrasadasAsync(ctsFormulario.Token);
+                var (activas, atrasadas) = await OrdenReposicionService.Instancia.ContarActivasAsync(ctsFormulario.Token);
                 bsOrdenes.DataSource = ordenes;
-                tabOrdenes.Text = $"Órdenes de reposición ({ordenes.Count(o => EstadoOrden.EsActiva(o.EstadoCodigo))} activas" +
+                tabOrdenes.Text = $"Órdenes de reposición ({activas} activas" +
                     (atrasadas == 0 ? ")" : $" · {atrasadas} atrasada{(atrasadas == 1 ? "" : "s")})");
 
                 if (seleccionarOrdenId is int id)

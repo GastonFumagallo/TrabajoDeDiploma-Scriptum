@@ -77,10 +77,12 @@ namespace Controladora
                 .ToListAsync(ct);
         }
 
-        public async Task<int> ContarAtrasadasAsync(CancellationToken ct = default)
+        /// <summary>Cuántas órdenes siguen abiertas y cuántas de ellas están atrasadas, sin importar qué filtro tenga la lista.</summary>
+        public async Task<(int Activas, int Atrasadas)> ContarActivasAsync(CancellationToken ct = default)
         {
             await using var db = new Libreria();
-            return await db.OrdenesReposicion.CountAsync(OrdenReposicion.EstaAtrasada(DateTime.Today), ct);
+            return (await db.OrdenesReposicion.CountAsync(o => EstadoOrden.Activos.Contains(o.OR_Estado), ct),
+                    await db.OrdenesReposicion.CountAsync(OrdenReposicion.EstaAtrasada(DateTime.Today), ct));
         }
 
         public async Task<OrdenReposicionDetalleDTO?> ObtenerOrdenAsync(int ordenId, CancellationToken ct = default)
