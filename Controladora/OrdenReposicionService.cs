@@ -359,7 +359,7 @@ namespace Controladora
             {
                 var (orden, rechazo) = await BloquearAsync(db, ordenId, version, ct);
                 if (orden == null) return rechazo!;
-                if (orden.Emitir(DateTime.Now) is string motivo) return ResultadoOperacion.Error(motivo);
+                if (orden.Emitir(DateTime.Now, null) is string motivo) return ResultadoOperacion.Error(motivo);
                 if (enviarEmail)
                 {
                     correo = await ArmarCorreoAsync(db, ordenId, ct);

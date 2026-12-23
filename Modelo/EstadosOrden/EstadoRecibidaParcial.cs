@@ -14,6 +14,7 @@ namespace Modelo.EstadosOrden
         public override bool PuedeRecibir => true;
         public override bool PuedeCerrarConFaltante => true;
         public override bool PuedeAnularEntrega => true;
+        public override bool PuedeCambiarFecha => true;
 
         public override string? Recibir(OrdenReposicion orden, DateTime ahora, string usuario, bool quedaPendiente) =>
             RegistrarEntrega(orden, ahora, usuario, quedaPendiente);
@@ -29,5 +30,8 @@ namespace Modelo.EstadosOrden
 
         public override string? AnularEntrega(OrdenReposicion orden, RecepcionOrden? ultimaVigente, bool quedaPendiente) =>
             RecalcularEntregas(orden, ultimaVigente, quedaPendiente);
+
+        public override string? CambiarFechaPrometida(OrdenReposicion orden, DateTime fecha, DateTime ahora, string usuario, string? motivo) =>
+            DefinirFechaPrometida(orden, fecha, ahora, usuario, motivo);
     }
 }

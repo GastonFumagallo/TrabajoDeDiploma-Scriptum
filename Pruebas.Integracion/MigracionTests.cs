@@ -259,6 +259,39 @@ namespace Pruebas.Integracion
             }
         }
 
+        [Fact(DisplayName = "Fecha prometida: las órdenes existentes quedan sin fecha y el plazo va de 1 a 365 días")]
+        public async Task FechaPrometida_NoInventaFechas()
+        {
+            await using var db = await BaseVaciaAsync();
+            try
+            {
+                var migrador = db.GetService<IMigrator>();
+                string anterior = db.Database.GetMigrations().Single(m => m.EndsWith("_AnularRecepciones"));
+                await migrador.MigrateAsync(anterior);
+                await db.Database.ExecuteSqlRawAsync(@"
+                    INSERT INTO Personas (PER_Nombre, PER_Mail, PER_Telefono, PER_DNI) VALUES (N'x', N'', N'', 0);
+                    INSERT INTO Proveedores (PER_ID, PROV_Empresa, PROV_Activo, PROV_Version) VALUES (SCOPE_IDENTITY(), N'Sur', 1, 0);
+                    INSERT INTO OrdenesReposicion (OR_PROV_ID, OR_Fecha, OR_FechaSolicitud, OR_Estado, OR_Version)
+                    VALUES (SCOPE_IDENTITY(), '20261201', '20261201', N'SOLICITADA', 0);");
+
+                await migrador.MigrateAsync();
+                await migrador.MigrateAsync(anterior);
+                await migrador.MigrateAsync();
+
+                var o = await db.OrdenesReposicion.AsNoTracking().SingleAsync();
+                Assert.Equal((null, null, null, null), (o.OR_FechaPrometida, o.OR_FechaPrometidaOriginal, o.OR_MotivoCambioFecha, o.OR_UsuarioCambioFecha));
+                Assert.Null(await db.Proveedores.Select(p => p.PROV_PlazoEntregaDias).SingleAsync());
+                foreach (int plazo in new[] { 1, 365 })
+                    await db.Proveedores.ExecuteUpdateAsync(p => p.SetProperty(x => x.PROV_PlazoEntregaDias, plazo));
+                foreach (int plazo in new[] { 0, 366 })
+                    await Assert.ThrowsAsync<SqlException>(() => db.Proveedores.ExecuteUpdateAsync(p => p.SetProperty(x => x.PROV_PlazoEntregaDias, plazo)));
+            }
+            finally
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+
         [Fact(DisplayName = "Anular recepciones: el permiso es sólo de Administrador, y al volver atrás no reaparecen las anuladas")]
         public async Task AnularRecepciones_PermisoYVuelta()
         {
