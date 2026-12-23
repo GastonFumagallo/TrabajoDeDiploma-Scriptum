@@ -52,7 +52,7 @@ namespace Modelo
         public int StockOptimo { get; set; }
         public decimal PrecioCosto { get; set; }
         public decimal PrecioVenta { get; set; }
-        /// <summary>Unidades ya pedidas en órdenes activas (pendientes o solicitadas).</summary>
+        /// <summary>Unidades ya pedidas en órdenes activas que todavía no llegaron.</summary>
         public int EnPedido { get; set; }
 
         public EstadoStock Estado => Calcular(Stock, StockMinimo, PuntoReposicion);
@@ -152,7 +152,7 @@ namespace Modelo
 
     public sealed class FiltroOrdenes
     {
-        /// <summary>null = todas; "ACTIVAS" = pendientes + solicitadas; o un estado puntual.</summary>
+        /// <summary>null = todas; "ACTIVAS" = las que todavía esperan mercadería; o un estado puntual.</summary>
         public string? Estado { get; set; } = "ACTIVAS";
         public int? ProveedorId { get; set; }
     }
@@ -161,6 +161,7 @@ namespace Modelo
     public sealed class OrdenReposicionDTO
     {
         public int OrdenId { get; set; }
+        public int Version { get; set; }
         public string Numero => OrdenReposicion.FormatearNumero(OrdenId);
         public DateTime Fecha { get; set; }
         public string Proveedor { get; set; } = string.Empty;
@@ -168,6 +169,7 @@ namespace Modelo
         public string Estado => EstadoOrden.Descripcion(EstadoCodigo);
         public int Items { get; set; }
         public int Unidades { get; set; }
+        public int UnidadesRecibidas { get; set; }
         public decimal TotalEstimado { get; set; }
         public string? Usuario { get; set; }
         public DateTime? FechaRecepcion { get; set; }
@@ -199,15 +201,25 @@ namespace Modelo
         public decimal CostoUnitario { get; set; }
         public decimal Subtotal => CantidadPedida * CostoUnitario;
 
-        // Recepción: se completan al recibir (por defecto, lo pedido).
-        public int? CantidadRecibida { get; set; }
-        public decimal? CostoRecibido { get; set; }
+        /// <summary>Lo que ya entró en entregas anteriores.</summary>
+        public int YaRecibida { get; set; }
+        public int Pendiente => DetalleOrdenReposicion.Pendiente(CantidadPedida, YaRecibida);
+
+        /// <summary>Costo de la última entrega de este libro en la orden, o null si todavía no llegó nada.</summary>
+        public decimal? UltimoCosto { get; set; }
+        /// <summary>Costo que se propone al recibir: si una entrega anterior vino a otro precio, vale ese y no el pactado.</summary>
+        public decimal CostoEsperado => UltimoCosto ?? CostoUnitario;
+
+        // Entrega que se está cargando (null si no se está recibiendo).
+        public int? CantidadARecibir { get; set; }
+        public decimal? CostoARecibir { get; set; }
     }
 
     /// <summary>Orden completa (cabecera + ítems) para abrirla en el formulario.</summary>
     public sealed class OrdenReposicionDetalleDTO
     {
         public int OrdenId { get; set; }
+        public int Version { get; set; }
         public string Numero => OrdenReposicion.FormatearNumero(OrdenId);
         public DateTime Fecha { get; set; }
         public int ProveedorId { get; set; }
@@ -217,6 +229,12 @@ namespace Modelo
         public DateTime? FechaRecepcion { get; set; }
         public string? UsuarioRecepcion { get; set; }
         public string? MotivoCancelacion { get; set; }
+        /// <summary>Por qué se cerró sin que llegara todo.</summary>
+        public string? MotivoCierre { get; set; }
+        /// <summary>Suma de las entregas, cada una a su costo.</summary>
+        public decimal MontoRecibido { get; set; }
+        /// <summary>null si se pidió por otro medio (o todavía no se pidió).</summary>
+        public DateTime? FechaEnvioCorreo { get; set; }
         public List<ItemOrdenDTO> Items { get; set; } = new();
     }
 
@@ -225,20 +243,45 @@ namespace Modelo
     {
         /// <summary>null = orden nueva.</summary>
         public int? OrdenId { get; init; }
+        /// <summary>Versión que vio el usuario al abrirla (no cuenta si es nueva).</summary>
+        public int Version { get; init; }
         public int ProveedorId { get; init; }
         public string? Observaciones { get; init; }
-        public string Usuario { get; init; } = string.Empty;
         public IReadOnlyList<(int LibroId, int Cantidad, decimal CostoUnitario)> Items { get; init; } = Array.Empty<(int, int, decimal)>();
     }
 
     public sealed class RecepcionOrdenSolicitud
     {
         public int OrdenId { get; init; }
-        public string Usuario { get; init; } = string.Empty;
+        public int Version { get; init; }
+        /// <summary>Número de remito (opcional).</summary>
+        public string? Remito { get; init; }
         /// <summary>Si es true, actualiza el último costo del libro y el precio del proveedor cuando varió.</summary>
         public bool ActualizarCostos { get; init; } = true;
         public IReadOnlyList<(int DetalleId, int CantidadRecibida, decimal CostoRecibido)> Lineas { get; init; } = Array.Empty<(int, int, decimal)>();
     }
+
+    /// <summary>Una entrega ya registrada, con su detalle.</summary>
+    public sealed class RecepcionDTO
+    {
+        public DateTime Fecha { get; set; }
+        public string? Usuario { get; set; }
+        public string? Remito { get; set; }
+        public List<LineaRecepcionDTO> Lineas { get; set; } = new();
+        public int Unidades => Lineas.Sum(l => l.Cantidad);
+        public decimal Monto => Lineas.Sum(l => l.Subtotal);
+    }
+
+    public sealed class LineaRecepcionDTO
+    {
+        public string Titulo { get; set; } = string.Empty;
+        public int Cantidad { get; set; }
+        public decimal Costo { get; set; }
+        public decimal Subtotal => Cantidad * Costo;
+    }
+
+    /// <summary>Borradores creados (todos o ninguno). Si <see cref="Error"/> no es null, no se creó ninguno.</summary>
+    public sealed record ResultadoBorradores(IReadOnlyList<int> Ordenes, IReadOnlyList<string> SinProveedor, string? Error);
 
     /// <summary>Resultado de una operación de inventario/órdenes. Si falla, <see cref="Mensaje"/> es apto para el usuario.</summary>
     public sealed class ResultadoOperacion
@@ -246,9 +289,12 @@ namespace Modelo
         public bool Exito { get; private init; }
         public string Mensaje { get; private init; } = string.Empty;
         public int Id { get; private init; }
+        public bool Desactualizada { get; private init; }
 
         public static ResultadoOperacion Ok(int id = 0, string mensaje = "") => new() { Exito = true, Id = id, Mensaje = mensaje };
         public static ResultadoOperacion Error(string mensaje) => new() { Exito = false, Mensaje = mensaje };
+        /// <summary>No se hizo porque otro usuario cambió los datos: hay que recargarlos.</summary>
+        public static ResultadoOperacion Conflicto(string mensaje) => new() { Exito = false, Desactualizada = true, Mensaje = mensaje };
     }
 
     #endregion

@@ -68,6 +68,8 @@ BEGIN TRY
     DELETE FROM Ventas;
     DELETE FROM Cajas;
     DELETE FROM MovimientosStock;
+    DELETE FROM DetallesRecepcion;
+    DELETE FROM RecepcionesOrden;
     DELETE FROM DetallesOrdenReposicion;
     DELETE FROM OrdenesReposicion;
     DELETE FROM ProveedoresLibros;
@@ -84,7 +86,8 @@ BEGIN TRY
     DECLARE @tabla sysname;
     DECLARE c CURSOR LOCAL FAST_FORWARD FOR
         SELECT t FROM (VALUES (N'CajaTotalesMedio'), (N'PagosVenta'), (N'DetallesVenta'), (N'Ventas'), (N'Cajas'),
-                              (N'MovimientosStock'), (N'DetallesOrdenReposicion'), (N'OrdenesReposicion'),
+                              (N'MovimientosStock'), (N'DetallesRecepcion'), (N'RecepcionesOrden'),
+                              (N'DetallesOrdenReposicion'), (N'OrdenesReposicion'),
                               (N'Libros'), (N'Generos'), (N'Clientes'), (N'Proveedores')) AS x(t);
     OPEN c;
     FETCH NEXT FROM c INTO @tabla;
@@ -386,7 +389,8 @@ BEGIN TRY
     /* ---------------------------------------------------------------------------------------
        11. Órdenes de reposición
            OC-000001 Recibida (hace 2 semanas) · OC-000002 Solicitada (ayer, libros críticos)
-           OC-000003 Pendiente (borrador). Cantidad sugerida = stock óptimo − stock actual.
+           OC-000003 Pendiente (borrador) · OC-000004 Recibida parcialmente (faltan 4 de 10 de un libro)
+           Cantidad sugerida = stock óptimo − stock actual.
        --------------------------------------------------------------------------------------- */
     SET IDENTITY_INSERT OrdenesReposicion ON;
     INSERT INTO OrdenesReposicion (OR_ID, OR_PROV_ID, OR_Fecha, OR_Estado, OR_Usuario, OR_Observaciones,
@@ -396,21 +400,31 @@ BEGIN TRY
         (2, 2, DATEADD(MINUTE, 600, @b2), N'SOLICITADA', @nB, N'Urgente: títulos en stock crítico.',
                DATEADD(MINUTE, 615, @b2), NULL, NULL),
         (3, 4, DATEADD(MINUTE, 630, @b2), N'PENDIENTE', @nB, N'Confirmar disponibilidad de la nueva edición antes de emitir.',
-               NULL, NULL, NULL);
+               NULL, NULL, NULL),
+        (4, 3, DATEADD(MINUTE, 600, DATEADD(DAY, -6, @hoy)), N'RECIBIDA_PARCIAL', @nA, N'Infantil y juvenil para las vacaciones.',
+               DATEADD(MINUTE, 620, DATEADD(DAY, -6, @hoy)), DATEADD(MINUTE, 690, DATEADD(DAY, -4, @hoy)), @nB);
     SET IDENTITY_INSERT OrdenesReposicion OFF;
 
-    INSERT INTO DetallesOrdenReposicion (OR_ID, LIB_ID, DOR_CantidadPedida, DOR_CostoUnitario, DOR_CantidadRecibida, DOR_CostoRecibido)
+    INSERT INTO DetallesOrdenReposicion (OR_ID, LIB_ID, DOR_CantidadPedida, DOR_CostoUnitario)
     SELECT o.OrdenId, o.Lib,
            ISNULL(o.Cant, l.LIB_StockOptimo - l.LIB_Stock),
-           pl.PL_PrecioCompra,
-           CASE WHEN o.OrdenId = 1 THEN o.Cant END,
-           CASE WHEN o.OrdenId = 1 THEN pl.PL_PrecioCompra END
+           pl.PL_PrecioCompra
     FROM (VALUES (1, 1, 10), (1, 3, 8),                 -- recibida: cantidades fijas
                  (2, 6, NULL), (2, 12, NULL),           -- solicitada: hasta el óptimo
-                 (3, 5, NULL), (3, 11, 6)) o(OrdenId, Lib, Cant)
+                 (3, 5, NULL), (3, 11, 6),
+                 (4, 15, 10), (4, 14, 6)) o(OrdenId, Lib, Cant)
     JOIN Libros l ON l.LIB_ID = o.Lib
     JOIN OrdenesReposicion r ON r.OR_ID = o.OrdenId
     JOIN ProveedoresLibros pl ON pl.PROV_ID = r.OR_PROV_ID AND pl.LIB_ID = o.Lib;
+
+    -- Una entrega por orden: la 1 llegó completa; de la 4 faltan 4 ejemplares del libro 15.
+    INSERT INTO RecepcionesOrden (OR_ID, REC_Fecha, REC_Usuario, REC_Remito)
+    SELECT OR_ID, OR_FechaRecepcion, OR_UsuarioRecepcion, CASE OR_ID WHEN 1 THEN N'0001-00004512' ELSE N'0003-00000871' END
+    FROM OrdenesReposicion WHERE OR_ID IN (1, 4) ORDER BY OR_ID;
+
+    INSERT INTO DetallesRecepcion (REC_ID, DOR_ID, DRE_Cantidad, DRE_Costo)
+    SELECT r.REC_ID, d.DOR_ID, CASE WHEN d.OR_ID = 4 AND d.LIB_ID = 15 THEN 6 ELSE d.DOR_CantidadPedida END, d.DOR_CostoUnitario
+    FROM RecepcionesOrden r JOIN DetallesOrdenReposicion d ON d.OR_ID = r.OR_ID;
 
     /* ---------------------------------------------------------------------------------------
        12. Historial de stock (kardex)
@@ -430,10 +444,9 @@ BEGIN TRY
     FROM DetallesVenta d JOIN Ventas v ON v.VEN_ID = d.VEN_ID
     WHERE v.VEN_Anulada = 1
     UNION ALL
-    SELECT d.LIB_ID, o.OR_FechaRecepcion, d.DOR_CantidadRecibida, N'RECEPCION_ORDEN', N'OC-' + RIGHT('000000' + CAST(o.OR_ID AS varchar(10)), 6),
-           o.OR_UsuarioRecepcion, N'Recepción de mercadería', NULL
-    FROM DetallesOrdenReposicion d JOIN OrdenesReposicion o ON o.OR_ID = d.OR_ID
-    WHERE o.OR_Estado = N'RECIBIDA' AND d.DOR_CantidadRecibida > 0;
+    SELECT d.LIB_ID, r.REC_Fecha, x.DRE_Cantidad, N'RECEPCION_ORDEN', N'OC-' + RIGHT('000000' + CAST(r.OR_ID AS varchar(10)), 6),
+           r.REC_Usuario, N'Recepción de mercadería', NULL
+    FROM DetallesRecepcion x JOIN RecepcionesOrden r ON r.REC_ID = x.REC_ID JOIN DetallesOrdenReposicion d ON d.DOR_ID = x.DOR_ID;
 
     DECLARE @ini TABLE (LIB_ID int PRIMARY KEY, Inicial int);
     INSERT INTO @ini

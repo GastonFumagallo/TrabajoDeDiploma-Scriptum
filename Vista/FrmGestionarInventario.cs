@@ -1,6 +1,7 @@
 using Vista.Comun;
 using Controladora;
 using Modelo;
+using Modelo.EstadosOrden;
 using ScottPlot;
 using ScottPlot.WinForms;
 using Servicios;
@@ -20,7 +21,7 @@ namespace Vista
     /// Centro de control del inventario.
     /// Pestaña Existencias: grilla con alertas por color, filtros (texto, categoría, proveedor, estado),
     /// indicadores, ajustes auditados, parámetros de reposición, historial y exportación.
-    /// Pestaña Órdenes: listado de órdenes de reposición con alta, edición, recepción y cancelación.
+    /// Pestaña Órdenes: listado de órdenes de reposición con alta, edición, recepción, cancelación y cierre con faltante.
     ///
     /// Toda la lógica de datos está en <see cref="InventarioService"/> y <see cref="OrdenReposicionService"/>.
     /// </summary>
@@ -36,6 +37,23 @@ namespace Vista
         private static readonly System.Drawing.Color BadgeNormal = System.Drawing.Color.FromArgb(40, 140, 70);
 
         private static readonly OpcionDTO Todos = new(0, "Todos");
+
+        /// <summary>Opción del filtro de órdenes. <paramref name="Filtro"/> es lo que espera <see cref="FiltroOrdenes.Estado"/>.</summary>
+        private sealed record OpcionEstadoOrden(string Texto, string? Filtro)
+        {
+            public override string ToString() => Texto;
+        }
+
+        private static readonly OpcionEstadoOrden[] OpcionesEstadoOrden =
+        [
+            new("Activas", "ACTIVAS"),
+            new("Todas", null),
+            new("Pendientes (borrador)", EstadoOrden.Pendiente),
+            new("Solicitadas", EstadoOrden.Solicitada),
+            new("Recibidas parcialmente", EstadoOrden.RecibidaParcial),
+            new("Recibidas", EstadoOrden.Recibida),
+            new("Canceladas", EstadoOrden.Cancelada),
+        ];
 
         private readonly BindingSource bsInventario = new();
         private readonly BindingSource bsOrdenes = new();
@@ -140,14 +158,16 @@ namespace Vista
             dgvOrdenes.DataSource = bsOrdenes;
             dgvOrdenes.DataBindingComplete += (_, _) =>
             {
-                Ocultar(dgvOrdenes, "OrdenId", "EstadoCodigo");
-                Columna(dgvOrdenes, "Numero", "N° orden", ancho: 90);
-                Columna(dgvOrdenes, "Fecha", "Emisión", formato: "dd/MM/yyyy HH:mm", ancho: 120);
-                Columna(dgvOrdenes, "Unidades", "Unidades", numero: true);
-                Columna(dgvOrdenes, "Items", "Ítems", numero: true);
-                Columna(dgvOrdenes, "TotalEstimado", "Total estimado", numero: true, formato: "N2");
-                Columna(dgvOrdenes, "Usuario", "Solicitante");
-                Columna(dgvOrdenes, "FechaRecepcion", "Recepción", formato: "dd/MM/yyyy HH:mm");
+                Ocultar(dgvOrdenes, "OrdenId", "Version", "EstadoCodigo", "Items");
+                Columna(dgvOrdenes, "Numero", "N° orden", ancho: 112);
+                Columna(dgvOrdenes, "Fecha", "Emisión", formato: "dd/MM/yy", ancho: 95);
+                Columna(dgvOrdenes, "Proveedor", "Proveedor", ancho: 140);
+                Columna(dgvOrdenes, "Estado", "Estado", ancho: 190);
+                Columna(dgvOrdenes, "Unidades", "Unidades", numero: true, ancho: 104);
+                Columna(dgvOrdenes, "UnidadesRecibidas", "Recibidas", numero: true, ancho: 108);
+                Columna(dgvOrdenes, "TotalEstimado", "Estimado", numero: true, formato: "N2", ancho: 112);
+                Columna(dgvOrdenes, "Usuario", "Solicitante", ancho: 118);
+                Columna(dgvOrdenes, "FechaRecepcion", "Recepción", formato: "dd/MM/yy", ancho: 110);
             };
             dgvOrdenes.CellFormatting += (_, e) =>
             {
@@ -157,6 +177,7 @@ namespace Vista
                     EstadoOrden.Cancelada => System.Drawing.Color.Gray,
                     EstadoOrden.Recibida => System.Drawing.Color.DarkGreen,
                     EstadoOrden.Solicitada => System.Drawing.Color.DarkBlue,
+                    EstadoOrden.RecibidaParcial => FrmOrdenReposicion.ColorParcial,
                     _ => System.Drawing.Color.Black,
                 };
             };
@@ -183,7 +204,7 @@ namespace Vista
         {
             cbEstado.Items.AddRange(new object[] { "Todos", "Requieren reposición", "Solo bajo stock mínimo", "Agotados" });
             cbEstado.SelectedIndex = 0;
-            cbEstadoOrden.Items.AddRange(new object[] { "Activas", "Todas", "Pendientes (borrador)", "Solicitadas", "Recibidas", "Canceladas" });
+            cbEstadoOrden.Items.AddRange(OpcionesEstadoOrden);
             cbEstadoOrden.SelectedIndex = 0;
 
             txtBuscar.TextChanged += (_, _) => { if (!inicializando) { timerFiltro.Stop(); timerFiltro.Start(); } };
@@ -218,6 +239,17 @@ namespace Vista
             btnAbrirOrden.Click += async (_, _) => await AbrirOrdenAsync(iniciarRecepcion: false);
             btnRegistrarRecepcion.Click += async (_, _) => await AbrirOrdenAsync(iniciarRecepcion: true);
             btnCancelarOrden.Click += async (_, _) => await CancelarOrdenAsync();
+            btnCerrarFaltante.Click += async (_, _) => await CerrarConFaltanteAsync();
+            FilasAdaptables.Activar(this, panelAccionesOrdenes, AcomodarOrdenes);
+        }
+
+        /// <summary>Botones y filtros de la pestaña Órdenes: en una ventana angosta bajan de renglón en vez de cortarse.</summary>
+        private void AcomodarOrdenes()
+        {
+            int Px(int v) => FilasAdaptables.Px(this, v);
+            panelAccionesOrdenes.Height = Px(8) + FilasAdaptables.Ubicar(panelAccionesOrdenes, Px(8), 6,
+                [btnNuevaOrden], [btnAbrirOrden], [btnRegistrarRecepcion], [btnCancelarOrden], [btnCerrarFaltante],
+                [lblEstadoOrden, cbEstadoOrden], [lblProveedorOrden, cbProveedorOrden]);
         }
 
         private async void FrmGestionarInventario_Load(object sender, EventArgs e)
@@ -252,9 +284,9 @@ namespace Vista
         {
             var permisos = PermisoService.Instancia;
             btnVerProveedores.Visible = permisos.TienePermiso("VerProveedores");
-            btnOrdenReposicion.Visible = btnNuevaOrden.Visible = permisos.TienePermiso("GenerarOrdenReposicion");
-            btnRegistrarRecepcion.Visible = permisos.TienePermiso("RegistrarRecepcionOrden");
-            btnCancelarOrden.Visible = permisos.TienePermiso("CancelarOrden");
+            btnOrdenReposicion.Visible = btnNuevaOrden.Visible = permisos.TienePermiso(OrdenReposicionService.PermisoGenerar);
+            btnRegistrarRecepcion.Visible = permisos.TienePermiso(OrdenReposicionService.PermisoRecibir);
+            btnCancelarOrden.Visible = btnCerrarFaltante.Visible = permisos.TienePermiso(OrdenReposicionService.PermisoCancelar);
             btnAjustarStock.Visible = btnParametros.Visible = permisos.TienePermiso("AjustarStock");
             btnExportarExcel.Visible = btnExportarPdf.Visible = permisos.TienePermiso("ExportarInventario");
         }
@@ -283,7 +315,7 @@ namespace Vista
             try
             {
                 UseWaitCursor = true;
-                var productosTask = InventarioService.Instancia.ObtenerInventarioAsync(ConstruirFiltro(), token);
+                var productosTask = InventarioService.Instancia.ObtenerInventarioAsync(ConstruirFiltro(), ct: token);
                 var resumenTask = InventarioService.Instancia.ObtenerResumenAsync(token);
                 await Task.WhenAll(productosTask, resumenTask);
                 if (token.IsCancellationRequested) return;
@@ -361,15 +393,7 @@ namespace Vista
             if (inicializando) return;
             var filtro = new FiltroOrdenes
             {
-                Estado = cbEstadoOrden.SelectedIndex switch
-                {
-                    0 => "ACTIVAS",
-                    2 => EstadoOrden.Pendiente,
-                    3 => EstadoOrden.Solicitada,
-                    4 => EstadoOrden.Recibida,
-                    5 => EstadoOrden.Cancelada,
-                    _ => null,
-                },
+                Estado = ((OpcionEstadoOrden)cbEstadoOrden.SelectedItem!).Filtro,
                 ProveedorId = cbProveedorOrden.SelectedItem is OpcionDTO { Id: > 0 } p ? p.Id : null,
             };
 
@@ -418,10 +442,11 @@ namespace Vista
                 : "Generar orden de reposición";
 
             var orden = OrdenActual;
-            bool activa = orden != null && EstadoOrden.EsActiva(orden.EstadoCodigo) && !ocupado;
+            var estado = orden == null || ocupado ? null : EstadosOrdenFactory.Obtener(orden.EstadoCodigo);
             btnAbrirOrden.Enabled = orden != null && !ocupado;
-            btnRegistrarRecepcion.Enabled = activa;
-            btnCancelarOrden.Enabled = activa;
+            btnRegistrarRecepcion.Enabled = estado is { PuedeRecibir: true };
+            btnCancelarOrden.Enabled = estado is { PuedeCancelar: true };
+            btnCerrarFaltante.Enabled = estado is { PuedeCerrarConFaltante: true };
         }
 
         private async Task AjustarStockAsync()
@@ -515,7 +540,7 @@ namespace Vista
                 try
                 {
                     faltantes = (await InventarioService.Instancia.ObtenerInventarioAsync(
-                            new FiltroInventario { Estado = FiltroEstadoStock.RequierenReposicion }, ctsFormulario.Token))
+                            new FiltroInventario { Estado = FiltroEstadoStock.RequierenReposicion }, ct: ctsFormulario.Token))
                         .Where(p => p.CantidadSugerida > 0).ToList();
                 }
                 catch (Exception ex)
@@ -569,14 +594,19 @@ namespace Vista
 
             await EjecutarAsync(async () =>
             {
-                var (creadas, _) = await OrdenReposicionService.Instancia.GenerarBorradoresAsync(
-                    grupos.SelectMany(g => g).Select(l => l.LibroId), Usuario, ctsFormulario.Token);
-                MessageBox.Show($"Se generaron {creadas.Count} orden(es) en borrador: {string.Join(", ", creadas.Select(OrdenReposicion.FormatearNumero))}.\n\n" +
+                var r = await OrdenReposicionService.Instancia.GenerarBorradoresAsync(
+                    grupos.SelectMany(g => g).Select(l => l.LibroId), ctsFormulario.Token);
+                if (r.Error != null)
+                {
+                    MessageBox.Show($"No se creó ninguna orden.\n\n{r.Error}", "Generar órdenes de reposición", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                MessageBox.Show($"Se generaron {r.Ordenes.Count} orden(es) en borrador: {string.Join(", ", r.Ordenes.Select(OrdenReposicion.FormatearNumero))}.\n\n" +
                                 "Revisalas y emitilas desde la pestaña Órdenes de reposición.", "Órdenes generadas",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 cbEstadoOrden.SelectedIndex = 0;
                 tabControl.SelectedTab = tabOrdenes;
-                await Task.WhenAll(CargarOrdenesAsync(creadas.FirstOrDefault()), CargarInventarioAsync());
+                await Task.WhenAll(CargarOrdenesAsync(r.Ordenes.FirstOrDefault()), CargarInventarioAsync());
             }, "No se pudieron generar las órdenes.");
         }
 
@@ -644,10 +674,28 @@ namespace Vista
 
             await EjecutarAsync(async () =>
             {
-                var r = await OrdenReposicionService.Instancia.CancelarAsync(orden.OrdenId, motivo, Usuario, ctsFormulario.Token);
+                var r = await OrdenReposicionService.Instancia.CancelarAsync(orden.OrdenId, orden.Version, motivo, ctsFormulario.Token);
                 MostrarResultado(r, "Cancelar orden");
                 await Task.WhenAll(CargarOrdenesAsync(orden.OrdenId), CargarInventarioAsync());
             }, "No se pudo cancelar la orden.");
+        }
+
+        private async Task CerrarConFaltanteAsync()
+        {
+            if (OrdenActual is not OrdenReposicionDTO orden) return;
+            // El listado sólo tiene totales: lo que falta se calcula por libro, porque lo que sobra de uno no compensa a otro.
+            OrdenReposicionDetalleDTO? detalle = null;
+            await EjecutarAsync(async () => detalle = await OrdenReposicionService.Instancia.ObtenerOrdenAsync(orden.OrdenId, ctsFormulario.Token),
+                "No se pudo abrir la orden.");
+            if (detalle == null) return;
+            if (FrmOrdenReposicion.PedirMotivoFaltante(this, orden.Numero, detalle.Items.Sum(i => i.Pendiente)) is not string motivo) return;
+
+            await EjecutarAsync(async () =>
+            {
+                var r = await OrdenReposicionService.Instancia.CerrarConFaltanteAsync(orden.OrdenId, detalle.Version, motivo, ctsFormulario.Token);
+                MostrarResultado(r, "Cerrar con faltante");
+                await Task.WhenAll(CargarOrdenesAsync(orden.OrdenId), CargarInventarioAsync());
+            }, "No se pudo cerrar la orden.");
         }
 
         #endregion
@@ -682,9 +730,7 @@ namespace Vista
             MessageBox.Show(string.IsNullOrEmpty(r.Mensaje) ? (r.Exito ? "Operación realizada." : "No se pudo completar la operación.") : r.Mensaje,
                 titulo, MessageBoxButtons.OK, r.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
 
-        private void MostrarError(string mensaje, Exception ex) =>
-            MessageBox.Show($"{mensaje}\n\nDetalle técnico: {ex.GetBaseException().Message}", "Error",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        private void MostrarError(string mensaje, Exception ex) => ManejadorErrores.Mostrar(this, ex, mensaje);
 
         private void Salir()
         {

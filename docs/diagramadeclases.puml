@@ -436,14 +436,21 @@ class OrdenReposicion {
     +OR_FechaCancelacion: DateTime
     +OR_UsuarioCancelacion: string
     +OR_MotivoCancelacion: string
+    +OR_MotivoCierre: string
+    +OR_FechaEnvioCorreo: DateTime
+    +OR_Version: int
+    +/Estado: EstadoOrdenBase
     +OR_Detalles: List<DetalleOrdenReposicion>
+    +OR_Recepciones: List<RecepcionOrden>
     --
     +Guardar(s: GuardarOrdenSolicitud): ResultadoOperacion
-    +GenerarBorradores(libroIds: List<int>, usuario: string): List<int>
+    +GenerarBorradores(libroIds: List<int>): ResultadoBorradores
     +SugerirItems(libroIds: List<int>, proveedorId: int): List<ItemOrdenDTO>
-    +Emitir(ordenId: int, enviarEmail: bool): ResultadoOperacion
+    +Emitir(ordenId: int, version: int, enviarEmail: bool): ResultadoOperacion
     +Recibir(s: RecepcionOrdenSolicitud): ResultadoOperacion
-    +Cancelar(ordenId: int, motivo: string, usuario: string): ResultadoOperacion
+    +Cancelar(ordenId: int, version: int, motivo: string): ResultadoOperacion
+    +CerrarConFaltante(ordenId: int, version: int, motivo: string): ResultadoOperacion
+    +ObtenerRecepciones(ordenId: int): List<RecepcionDTO>
     +{static} FormatearNumero(ordenId: int): string
 }
 
@@ -455,13 +462,42 @@ class DetalleOrdenReposicion {
     +DOR_Libro: Libro[1]
     +DOR_CantidadPedida: int
     +DOR_CostoUnitario: decimal
-    +DOR_CantidadRecibida: int
-    +DOR_CostoRecibido: decimal
+    +DOR_Recepciones: List<DetalleRecepcion>
+    --
+    +{static} Pendiente(pedida: int, recibida: int): int
+}
+
+class RecepcionOrden {
+    +REC_ID: int
+    +OR_ID: int
+    +REC_Orden: OrdenReposicion[1]
+    +REC_Fecha: DateTime
+    +REC_Usuario: string
+    +REC_Remito: string
+    +REC_Detalles: List<DetalleRecepcion>
+}
+
+class DetalleRecepcion {
+    +DRE_ID: int
+    +REC_ID: int
+    +DRE_Recepcion: RecepcionOrden[1]
+    +DOR_ID: int
+    +DRE_Item: DetalleOrdenReposicion[1]
+    +DRE_Cantidad: int
+    +DRE_Costo: decimal
+}
+
+' Los estados concretos y sus operaciones están en diagrama-patron-state.puml
+abstract class EstadoOrdenBase <<State>> {
+    +{abstract} Codigo: string
+    +{abstract} Descripcion: string
+    +EsActiva: bool
 }
 
 class EstadoOrden <<constantes>> {
     +Pendiente: string
     +Solicitada: string
+    +RecibidaParcial: string
     +Recibida: string
     +Cancelada: string
     --
@@ -518,6 +554,10 @@ MovimientoCaja ..> ConceptoMovimientoCaja
 OrdenReposicion "1" *-- "1..*" DetalleOrdenReposicion
 OrdenReposicion "0..*" -- "1" Proveedor
 DetalleOrdenReposicion "0..*" -- "1" Libro
+OrdenReposicion "1" *-- "0..*" RecepcionOrden
+RecepcionOrden "1" *-- "1..*" DetalleRecepcion
+DetalleRecepcion "0..*" -- "1" DetalleOrdenReposicion
+OrdenReposicion ..> EstadoOrdenBase : delega
 OrdenReposicion ..> EstadoOrden
 
 @enduml

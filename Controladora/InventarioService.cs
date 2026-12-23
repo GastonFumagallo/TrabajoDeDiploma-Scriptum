@@ -27,7 +27,9 @@ namespace Controladora
         #region Consultas
 
         /// <summary>Productos del inventario con estado, proveedor habitual y unidades ya pedidas. Ordena los más urgentes primero.</summary>
-        public async Task<List<ProductoInventarioDTO>> ObtenerInventarioAsync(FiltroInventario filtro, CancellationToken ct = default)
+        /// <param name="excluirOrdenId">Orden cuyas unidades no se cuentan como pedidas (la que se está editando).</param>
+        public async Task<List<ProductoInventarioDTO>> ObtenerInventarioAsync(FiltroInventario filtro, int? excluirOrdenId = null,
+            CancellationToken ct = default)
         {
             await using var db = new Libreria();
             var query = db.Libros.AsNoTracking().Where(l => l.LIB_Activo);   // los libros dados de baja no se gestionan
@@ -56,7 +58,7 @@ namespace Controladora
                 _ => query,
             };
 
-            return await query
+            var productos = await query
                 // Primero lo más urgente: agotados, críticos, a reponer, normales.
                 .OrderBy(l => l.LIB_Stock <= 0 ? 0 : l.LIB_Stock <= l.LIB_StockMinimo ? 1 : l.LIB_Stock <= l.LIB_PuntoReposicion ? 2 : 3)
                 .ThenBy(l => l.LIB_Titulo)
@@ -78,12 +80,12 @@ namespace Controladora
                     StockOptimo = l.LIB_StockOptimo,
                     PrecioCosto = l.LIB_PrecioCosto,
                     PrecioVenta = l.LIB_PrecioVenta,
-                    EnPedido = db.DetallesOrdenReposicion
-                        .Where(d => d.LIB_ID == l.LIB_ID
-                                 && (d.DOR_Orden.OR_Estado == EstadoOrden.Pendiente || d.DOR_Orden.OR_Estado == EstadoOrden.Solicitada))
-                        .Sum(d => (int?)d.DOR_CantidadPedida) ?? 0,
                 })
                 .ToListAsync(ct);
+
+            var enPedido = await StockEnPedido.PorLibroAsync(db, libroIds: null, excluirOrdenId, ct);
+            foreach (var p in productos) p.EnPedido = enPedido.GetValueOrDefault(p.LibroId);
+            return productos;
         }
 
         /// <summary>Indicadores de todo el catálogo, en una sola consulta agregada.</summary>

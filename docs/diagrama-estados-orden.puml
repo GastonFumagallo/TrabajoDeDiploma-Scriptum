@@ -1,0 +1,34 @@
+@startuml EstadosOrdenReposicion
+' Scriptum - Estados de una orden de reposición. Extraído de Modelo/EstadosOrden.
+
+title Estados de la orden de reposición
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam monochrome true
+skinparam defaultFontName Arial
+hide empty description
+
+state "Pendiente (borrador)" as Pendiente
+state "Solicitada" as Solicitada
+state "Recibida parcialmente" as RecibidaParcial
+state "Recibida" as Recibida
+state "Cancelada" as Cancelada
+
+[*] --> Pendiente : guardar / generar borradores
+Pendiente --> Pendiente : editar
+Pendiente --> Solicitada : emitir
+Solicitada --> Pendiente : revertir emisión\n[el correo no salió]
+Pendiente --> RecibidaParcial : recibir [falta algo]
+Pendiente --> Recibida : recibir [no falta nada]
+Solicitada --> RecibidaParcial : recibir [falta algo]
+Solicitada --> Recibida : recibir [no falta nada]
+RecibidaParcial --> RecibidaParcial : recibir [falta algo]
+RecibidaParcial --> Recibida : recibir [no falta nada]
+RecibidaParcial --> Recibida : cerrar con faltante [motivo]
+Pendiente --> Cancelada : cancelar [motivo]
+Solicitada --> Cancelada : cancelar [motivo]
+Recibida --> [*]
+Cancelada --> [*]
+
+@enduml

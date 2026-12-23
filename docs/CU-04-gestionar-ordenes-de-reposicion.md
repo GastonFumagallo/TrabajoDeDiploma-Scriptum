@@ -1,0 +1,183 @@
+# CU-04 — Gestionar Órdenes de Reposición
+
+Especificación detallada del pedido de libros a un proveedor y de su recepción en **Scriptum** (Sistema de Gestión de Librería).
+Redactada a partir del código real: `Vista/FrmGestionarInventario.cs`, `Vista/FrmOrdenReposicion.cs`,
+`Vista/FrmRecepcionesOrden.cs`, `Controladora/OrdenReposicionService.cs` y `Modelo/EstadosOrden`.
+
+---
+
+## 1. Identificación
+
+| Campo | Valor |
+|---|---|
+| **Código** | CU-04 |
+| **Nombre** | Gestionar Órdenes de Reposición |
+| **Prioridad / Criticidad** | Alta: suma stock y actualiza los costos |
+| **Actor principal** | Encargado, o quien tenga el permiso de cada operación |
+| **Actores secundarios** | Proveedor (recibe el pedido por correo) y servidor de correo. |
+| **Disparador** | El actor detecta libros con stock bajo en *Inventario*, o crea una orden desde la pestaña *Órdenes de reposición*. |
+
+**Permisos requeridos:**
+
+| Permiso | Tipo | Efecto |
+|---|---|---|
+| `FrmGestionarInventario` | Formulario | Habilita la sección *Inventario* del menú. |
+| `GenerarOrdenReposicion` | Acción | Crear, editar, generar borradores y emitir. |
+| `RegistrarRecepcionOrden` | Acción | Registrar las entregas del proveedor. |
+| `CancelarOrden` | Acción | Cancelar una orden o cerrarla con faltante. |
+
+Las acciones se controlan dos veces: la pantalla oculta lo que no corresponde y `OrdenReposicionService` lo vuelve a exigir.
+
+**Descripción / Objetivo:**
+Permite pedir libros a un proveedor, registrar lo que llega en una o en varias entregas y sumar ese stock. La orden queda abierta
+mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, cantidades y costos.
+
+---
+
+## 2. Precondiciones
+
+1. El actor tiene una sesión iniciada, con el formulario `FrmGestionarInventario` y el permiso de la operación.
+2. Para pedir: el proveedor y los libros están activos.
+3. Para emitir por correo: el proveedor tiene un email cargado.
+
+---
+
+## 3. Postcondiciones
+
+### 3.1 De éxito
+
+1. La orden queda en el estado que corresponde (ver sección 8) y con su versión aumentada en 1.
+2. Por cada entrega se persiste una **`RecepcionOrden`** con sus renglones, el stock de cada libro sube por lo que llegó y se
+   registra un `MovimientoStock` con la referencia de la orden (`OC-000123`).
+3. Si se eligió actualizar costos, cambian el último costo del libro y el precio pactado con ese proveedor.
+
+### 3.2 De fallo
+
+1. Si se rechaza por una regla o falla técnicamente, se hace **rollback**: no cambian ni la orden, ni el stock, ni los costos.
+2. Si el correo no sale, la orden vuelve a borrador y se informa el motivo.
+
+---
+
+## 4. Flujo principal
+
+| # | Actor | Sistema |
+|---|---|---|
+| 1 | En *Inventario*, marca los libros con stock bajo y pide generar las órdenes. | |
+| 2 | | Agrupa los libros por proveedor (el de menor precio pactado), sugiere cantidades y crea un borrador por cada uno. |
+| 3 | Abre un borrador, ajusta cantidades y costos y presiona **"Emitir al proveedor"**. | |
+| 4 | | Guarda los cambios y pregunta si se envía por correo. |
+| 5 | Responde **Sí**. | |
+| 6 | | Marca la orden como *Solicitada*, envía el correo y guarda la fecha de envío. |
+| 7 | Cuando llega la mercadería, presiona **"Registrar recepción"**. | |
+| 8 | | Muestra lo pedido, lo recibido y lo pendiente, y propone que llegó todo lo que faltaba, al costo de la última entrega (o al pactado, si es la primera). |
+| 9 | Corrige lo que llegó y su costo, escribe el remito y presiona **"Confirmar recepción"**. | |
+| 10 | | Avisa si llega de más, si cambió algún costo y si la orden queda abierta, y pide confirmación. |
+| 11 | Confirma. | |
+| 12 | | En una transacción, bloquea la orden, compara la versión, guarda la entrega y suma el stock. |
+| 13 | | No falta nada: la orden queda *Recibida*. Fin del caso de uso. |
+
+---
+
+## 5. Flujos alternativos
+
+**A1 — Entrega parcial** (paso 13)
+1. Todavía falta mercadería: la orden queda *Recibida parcialmente* e informa cuántas unidades faltan.
+2. Cada nueva entrega repite los pasos 7 a 12, hasta completar la orden.
+
+**A2 — Cerrar con faltante** (después de A1)
+1. El proveedor avisa que no va a mandar el resto. El actor presiona "Cerrar con faltante" y escribe el motivo.
+2. La orden queda *Recibida*, con el motivo a la vista. No se mueve stock.
+
+**A3 — Orden manual** (paso 1)
+1. El actor presiona "Nueva orden", elige el proveedor y agrega los libros. Sigue en el paso 3.
+
+**A4 — Emitir sin correo** (paso 5)
+1. El actor responde **No** porque el pedido se hizo por otro medio. La orden queda *Solicitada* y sin fecha de envío.
+
+**A5 — Recibir un borrador** (paso 7)
+1. Se pidió sin emitirla. La orden se recibe igual desde *Pendiente*, aunque el actor no pueda editarla.
+
+**A6 — Cancelar** (antes de la primera entrega)
+1. El actor presiona "Cancelar orden" y escribe el motivo. La orden queda *Cancelada*.
+
+**A7 — Ver las entregas**
+1. El actor presiona "Recepciones" y ve cada entrega con su remito y sus libros.
+
+---
+
+## 6. Flujos de excepción
+
+| # | Paso | Condición | Mensaje / respuesta |
+|---|---|---|---|
+| E1 | 2 | Un borrador no se puede crear. | Informa el proveedor y el motivo. No se crea ninguno. |
+| E2 | 2 | Un libro no tiene proveedor asociado. | Lo informa y genera los demás. |
+| E3 | 6 | El proveedor no tiene email. | *"El proveedor no tiene un email cargado."* La orden sigue en borrador. |
+| E4 | 6 | El correo no sale. | La orden vuelve a borrador y se ofrece marcarla como solicitada igual. |
+| E5 | 6 | El correo salió, pero se cortó la conexión con la base. | Avisa que el correo se envió y que no hay que repetir el pedido. |
+| E6 | 3–12 | Otro puesto cambió la orden. | *"Otro usuario modificó la orden. Se cargaron los datos actuales."* No se guarda nada. |
+| E7 | 9 | No se cargó ninguna unidad. | *"Cargue al menos una unidad recibida. …"* |
+| E8 | A2, A6 | El motivo tiene menos de 5 caracteres. | Pide completarlo. |
+| E9 | A6 | Ya entró mercadería. | *"La orden está recibida parcialmente y no se puede cancelar."* Corresponde A2. |
+| E10 | 12 | Error técnico. | *"No se pudo registrar la recepción. No se modificó el stock."* |
+
+---
+
+## 7. Reglas de negocio
+
+| ID | Regla |
+|---|---|
+| RN-01 | `Sugerido = Stock óptimo − Stock actual − Pendiente de otras órdenes activas`, con un mínimo de 1. |
+| RN-02 | `Pendiente = Pedido − Recibido`, por libro y nunca menor a cero: lo que sobra de uno no compensa lo que falta de otro. |
+| RN-03 | Lo recibido no se guarda en la orden: se calcula siempre sumando sus entregas. |
+| RN-04 | Se puede recibir más de lo pedido. La pantalla lo advierte antes de confirmar. |
+| RN-05 | Sólo se edita y se emite una orden en borrador. |
+| RN-06 | Una orden con mercadería recibida no se cancela: se cierra con faltante, con motivo. |
+| RN-07 | Los borradores automáticos se crean todos o ninguno. |
+| RN-08 | Una orden se recibe aunque su proveedor o uno de sus libros se haya dado de baja después de pedirla. |
+| RN-09 | El costo que se propone al recibir es el de la última entrega de ese libro en la orden. Si es la primera, el pactado. |
+| RN-10 | El usuario de cada operación es el de la sesión, no uno que informe la pantalla. |
+
+---
+
+## 8. Estados de la orden
+
+| Estado | Editar | Emitir | Recibir | Cancelar | Cerrar con faltante |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Pendiente (borrador) | Sí | Sí | Sí | Sí | — |
+| Solicitada | — | — | Sí | Sí | — |
+| Recibida parcialmente | — | — | Sí | — | Sí |
+| Recibida | — | — | — | — | — |
+| Cancelada | — | — | — | — | — |
+
+Diagramas: `docs/diagrama-estados-orden.puml` y `docs/diagrama-patron-state.puml`.
+
+---
+
+## 9. Requisitos especiales
+
+- **Doble envío:** mientras se guarda, la pantalla queda bloqueada. Si la misma entrega se carga desde dos puestos, entra una sola vez.
+- **Concurrencia:** se bloquea primero la orden y después los libros, siempre por número. Dos recepciones no se traban entre sí.
+- **Correo:** se envía fuera de la transacción y después de confirmar el cambio, porque un correo enviado no se puede deshacer.
+
+---
+
+## 10. Casos de prueba
+
+Cada uno tiene su prueba automática en `Pruebas` o `Pruebas.Integracion`. Los de pantalla (CP-12 y CP-13) se recorrieron con el
+programa contra una base de prueba.
+
+| ID | Caso | Datos | Resultado esperado |
+|---|---|---|---|
+| CP-01 | Operación no permitida por el estado | Cada estado con cada operación | Se rechaza con el motivo y la orden no cambia. |
+| CP-02 | Sin permiso | Usuario sin la acción correspondiente | Acceso denegado y sin cambios. |
+| CP-03 | Dos ediciones de la misma orden | Dos puestos con la misma versión | Se guarda la primera; la segunda recibe el aviso. |
+| CP-04 | Entrega parcial | Pedido 10, llegan 6 | Stock +6, *Recibida parcialmente*, faltan 4. |
+| CP-05 | Se completa la orden | Llegan los 4 restantes, a otro costo | Stock +4, *Recibida*, monto con los dos costos. |
+| CP-06 | Costo de la segunda entrega | Pactado $100, la última llegó a $120 | Propone $120. |
+| CP-07 | La misma entrega desde dos puestos | Dos recepciones simultáneas de 6 | Stock +6, una sola recepción. |
+| CP-08 | Falla el correo | El servidor no responde | Vuelve a borrador e informa el motivo. |
+| CP-09 | Falla el correo y otro ya canceló | Cancelación durante el envío | Sigue *Cancelada*. |
+| CP-10 | Se envía el correo y falla la base | Error al guardar la fecha | Avisa que el correo salió. |
+| CP-11 | Borradores con un proveedor que falla | Un costo inválido | No se crea ninguno. |
+| CP-12 | Recibir de más | Faltan 24, llegan 26 | Lo advierte antes de confirmar. |
+| CP-13 | Cerrar con faltante | Faltan 10, con motivo | *Recibida*, motivo a la vista, stock igual. |

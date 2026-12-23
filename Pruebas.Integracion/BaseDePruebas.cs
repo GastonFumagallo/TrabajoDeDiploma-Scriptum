@@ -23,6 +23,7 @@ namespace Pruebas.Integracion
     public sealed class BaseDePruebas
     {
         public const string NombreUsuario = "cajero.pruebas";
+        public static readonly string[] PermisosOrden = { "GenerarOrdenReposicion", "RegistrarRecepcionOrden", "CancelarOrden" };
         private int usuarioId;
 
         public BaseDePruebas()
@@ -56,6 +57,13 @@ namespace Pruebas.Integracion
             await db.MovimientosCaja.ExecuteDeleteAsync();
             await db.Cajas.ExecuteDeleteAsync();
             await db.AuditoriaSeguridad.ExecuteDeleteAsync();
+            await db.DetallesRecepcion.ExecuteDeleteAsync();
+            await db.RecepcionesOrden.ExecuteDeleteAsync();
+            await db.DetallesOrdenReposicion.ExecuteDeleteAsync();
+            await db.OrdenesReposicion.ExecuteDeleteAsync();
+            await db.ProveedoresLibros.ExecuteDeleteAsync();
+            await db.Proveedores.ExecuteDeleteAsync();
+            await db.AuditoriaLibros.ExecuteDeleteAsync();
             await db.Libros.ExecuteDeleteAsync();
             await db.MetodosPago.ExecuteDeleteAsync();
 
@@ -142,6 +150,29 @@ namespace Pruebas.Integracion
             return cliente.CLI_ID;
         }
 
+        /// <summary>Proveedor activo con correo y los precios pactados indicados.</summary>
+        public async Task<int> CrearProveedorAsync(string empresa, params (int LibroId, decimal Precio)[] libros)
+        {
+            await using var db = new Libreria();
+            var proveedor = new Proveedor
+            {
+                PROV_Empresa = empresa,
+                PER_Proveedor = new Persona { PER_Nombre = "Contacto de " + empresa, PER_Mail = "proveedor@pruebas.local", PER_Telefono = "" },
+                PROV_Libros = libros.Select(l => new ProveedorLibro { LIB_ID = l.LibroId, PL_PrecioCompra = l.Precio }).ToList(),
+            };
+            db.Proveedores.Add(proveedor);
+            await db.SaveChangesAsync();
+            return proveedor.PROV_ID;
+        }
+
+        /// <summary>Orden en borrador, creada por el servicio. Requiere sesión con permiso para generar órdenes.</summary>
+        public async Task<int> CrearOrdenAsync(int proveedorId, params (int LibroId, int Cantidad, decimal Costo)[] items)
+        {
+            var r = await OrdenReposicionService.Instancia.GuardarAsync(new GuardarOrdenSolicitud { ProveedorId = proveedorId, Items = items });
+            Assert.True(r.Exito, r.Mensaje);
+            return r.Id;
+        }
+
         /// <summary>Registra una venta con recibido de sobra y devuelve su Id. Requiere caja abierta y sesión.</summary>
         public async Task<int> VenderAsync(int libroId, int cantidad, int medioId)
         {
@@ -192,7 +223,7 @@ namespace Pruebas.Integracion
             Base.IniciarSesion(PermisosVenta);
         }
 
-        public Task DisposeAsync()
+        public virtual Task DisposeAsync()
         {
             Base.CerrarSesion();
             return Task.CompletedTask;

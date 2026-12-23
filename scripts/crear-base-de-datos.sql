@@ -2971,3 +2971,160 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223000205_OrdenesControles'
+)
+BEGIN
+    ALTER TABLE [OrdenesReposicion] ADD [OR_FechaEnvioCorreo] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223000205_OrdenesControles'
+)
+BEGIN
+    ALTER TABLE [OrdenesReposicion] ADD [OR_Version] int NOT NULL DEFAULT 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223000205_OrdenesControles'
+)
+BEGIN
+
+    DECLARE @inv int = (SELECT TOP 1 FORM_ID FROM Formularios WHERE FORM_Nombre = N'FrmGestionarInventario');
+    INSERT INTO Acciones (ACC_Nombre, FORM_ID)
+    SELECT n.Nombre, @inv FROM (VALUES (N'GenerarOrdenReposicion'), (N'RegistrarRecepcionOrden'), (N'CancelarOrden')) AS n(Nombre)
+    WHERE NOT EXISTS (SELECT 1 FROM Acciones a WHERE a.ACC_Nombre = n.Nombre);
+    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+    SELECT a.ACC_ID, g.GRU_ID FROM Acciones a CROSS JOIN Grupos g
+    WHERE a.ACC_Nombre IN (N'GenerarOrdenReposicion', N'RegistrarRecepcionOrden', N'CancelarOrden') AND g.GRU_Nombre = N'Administrador'
+      AND NOT EXISTS (SELECT 1 FROM AccionGrupo ag WHERE ag.AccionesACC_ID = a.ACC_ID AND ag.GruposGRU_ID = g.GRU_ID);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223000205_OrdenesControles'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261223000205_OrdenesControles', N'10.0.8');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223001027_OrdenesEntregasParciales'
+)
+BEGIN
+    ALTER TABLE [OrdenesReposicion] ADD [OR_MotivoCierre] nvarchar(250) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223001027_OrdenesEntregasParciales'
+)
+BEGIN
+    CREATE TABLE [RecepcionesOrden] (
+        [REC_ID] int NOT NULL IDENTITY,
+        [OR_ID] int NOT NULL,
+        [REC_Fecha] datetime2 NOT NULL,
+        [REC_Usuario] nvarchar(100) NULL,
+        [REC_Remito] nvarchar(30) NULL,
+        CONSTRAINT [PK_RecepcionesOrden] PRIMARY KEY ([REC_ID]),
+        CONSTRAINT [FK_RecepcionesOrden_OrdenesReposicion_OR_ID] FOREIGN KEY ([OR_ID]) REFERENCES [OrdenesReposicion] ([OR_ID]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223001027_OrdenesEntregasParciales'
+)
+BEGIN
+    CREATE TABLE [DetallesRecepcion] (
+        [DRE_ID] int NOT NULL IDENTITY,
+        [REC_ID] int NOT NULL,
+        [DOR_ID] int NOT NULL,
+        [DRE_Cantidad] int NOT NULL,
+        [DRE_Costo] decimal(18,2) NOT NULL,
+        CONSTRAINT [PK_DetallesRecepcion] PRIMARY KEY ([DRE_ID]),
+        CONSTRAINT [CK_DetallesRecepcion_Cantidad] CHECK ([DRE_Cantidad] > 0),
+        CONSTRAINT [CK_DetallesRecepcion_Costo] CHECK ([DRE_Costo] >= 0),
+        CONSTRAINT [FK_DetallesRecepcion_DetallesOrdenReposicion_DOR_ID] FOREIGN KEY ([DOR_ID]) REFERENCES [DetallesOrdenReposicion] ([DOR_ID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_DetallesRecepcion_RecepcionesOrden_REC_ID] FOREIGN KEY ([REC_ID]) REFERENCES [RecepcionesOrden] ([REC_ID]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223001027_OrdenesEntregasParciales'
+)
+BEGIN
+    CREATE INDEX [IX_DetallesRecepcion_DOR_ID] ON [DetallesRecepcion] ([DOR_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223001027_OrdenesEntregasParciales'
+)
+BEGIN
+    CREATE INDEX [IX_DetallesRecepcion_REC_ID] ON [DetallesRecepcion] ([REC_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223001027_OrdenesEntregasParciales'
+)
+BEGIN
+    CREATE INDEX [IX_RecepcionesOrden_OR_ID] ON [RecepcionesOrden] ([OR_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223001027_OrdenesEntregasParciales'
+)
+BEGIN
+    EXEC(N'
+    UPDATE OrdenesReposicion SET OR_MotivoCierre = N''Cerrada con faltante (versión anterior)''
+    WHERE OR_Estado = N''RECIBIDA'' AND EXISTS (SELECT 1 FROM DetallesOrdenReposicion d
+        WHERE d.OR_ID = OrdenesReposicion.OR_ID AND ISNULL(d.DOR_CantidadRecibida, 0) < d.DOR_CantidadPedida);
+
+    INSERT INTO RecepcionesOrden (OR_ID, REC_Fecha, REC_Usuario)
+    SELECT o.OR_ID, ISNULL(o.OR_FechaRecepcion, o.OR_Fecha), o.OR_UsuarioRecepcion FROM OrdenesReposicion o
+    WHERE EXISTS (SELECT 1 FROM DetallesOrdenReposicion d WHERE d.OR_ID = o.OR_ID AND d.DOR_CantidadRecibida > 0)
+    ORDER BY ISNULL(o.OR_FechaRecepcion, o.OR_Fecha), o.OR_ID;
+
+    INSERT INTO DetallesRecepcion (REC_ID, DOR_ID, DRE_Cantidad, DRE_Costo)
+    SELECT r.REC_ID, d.DOR_ID, d.DOR_CantidadRecibida, ISNULL(d.DOR_CostoRecibido, d.DOR_CostoUnitario)
+    FROM DetallesOrdenReposicion d JOIN RecepcionesOrden r ON r.OR_ID = d.OR_ID
+    WHERE d.DOR_CantidadRecibida > 0;
+
+    -- Una entrega parcial que quedó como solicitada al volver a la versión anterior.
+    UPDATE OrdenesReposicion SET OR_Estado = N''RECIBIDA_PARCIAL''
+    WHERE OR_Estado = N''SOLICITADA'' AND EXISTS (SELECT 1 FROM RecepcionesOrden r WHERE r.OR_ID = OrdenesReposicion.OR_ID);
+
+    IF (SELECT ISNULL(SUM(DOR_CantidadRecibida), 0) FROM DetallesOrdenReposicion) <> (SELECT ISNULL(SUM(DRE_Cantidad), 0) FROM DetallesRecepcion)
+       OR (SELECT ISNULL(SUM(DOR_CantidadRecibida * ISNULL(DOR_CostoRecibido, DOR_CostoUnitario)), 0) FROM DetallesOrdenReposicion)
+          <> (SELECT ISNULL(SUM(DRE_Cantidad * DRE_Costo), 0) FROM DetallesRecepcion)
+        THROW 50000, N''Las recepciones copiadas no coinciden con las unidades o los montos originales: no se modificó nada.'', 1;
+
+    ALTER TABLE DetallesOrdenReposicion DROP COLUMN DOR_CantidadRecibida, DOR_CostoRecibido;');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223001027_OrdenesEntregasParciales'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261223001027_OrdenesEntregasParciales', N'10.0.8');
+END;
+
+COMMIT;
+GO
+

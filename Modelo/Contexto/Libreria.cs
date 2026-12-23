@@ -41,6 +41,10 @@ namespace Modelo.Contexto
         public virtual DbSet<OrdenReposicion> OrdenesReposicion { get; set; }
         public virtual DbSet<PagoVenta> PagosVenta { get; set; }
         public virtual DbSet<DetalleOrdenReposicion> DetallesOrdenReposicion { get; set; }
+
+        public virtual DbSet<RecepcionOrden> RecepcionesOrden { get; set; }
+
+        public virtual DbSet<DetalleRecepcion> DetallesRecepcion { get; set; }
         public virtual DbSet<MovimientoStock> MovimientosStock { get; set; }
         public virtual DbSet<AuditoriaSeguridad> AuditoriaSeguridad { get; set; }
         public virtual DbSet<Caja> Cajas { get; set; }
@@ -328,6 +332,24 @@ namespace Modelo.Contexto
                 .WithMany()
                 .HasForeignKey(d => d.LIB_ID)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // Entregas: una orden o un ítem con mercadería recibida no se borra.
+            modelBuilder.Entity<RecepcionOrden>()
+                .HasOne(r => r.REC_Orden)
+                .WithMany(o => o.OR_Recepciones)
+                .HasForeignKey(r => r.OR_ID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<DetalleRecepcion>(detalle =>
+            {
+                detalle.HasOne(d => d.DRE_Recepcion).WithMany(r => r.REC_Detalles).HasForeignKey(d => d.REC_ID).OnDelete(DeleteBehavior.Cascade);
+                detalle.HasOne(d => d.DRE_Item).WithMany(i => i.DOR_Recepciones).HasForeignKey(d => d.DOR_ID).OnDelete(DeleteBehavior.Restrict);
+                detalle.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_DetallesRecepcion_Cantidad", "[DRE_Cantidad] > 0");
+                    t.HasCheckConstraint("CK_DetallesRecepcion_Costo", "[DRE_Costo] >= 0");
+                });
+            });
 
             // Historial de stock: nunca se borra junto con el libro.
             modelBuilder.Entity<MovimientoStock>()

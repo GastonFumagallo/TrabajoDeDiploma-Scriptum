@@ -55,6 +55,8 @@ namespace Vista
             colCantidad = new DataGridViewTextBoxColumn();
             colCosto = new DataGridViewTextBoxColumn();
             colSubtotal = new DataGridViewTextBoxColumn();
+            colYaRecibido = new DataGridViewTextBoxColumn();
+            colPendiente = new DataGridViewTextBoxColumn();
             colRecibido = new DataGridViewTextBoxColumn();
             colCostoRecibido = new DataGridViewTextBoxColumn();
             colQuitar = new DataGridViewButtonColumn();
@@ -62,11 +64,15 @@ namespace Vista
             lblObservacionesTitulo = new Label();
             txtObservaciones = new TextBox();
             lblInfoEstado = new Label();
+            lblRemito = new Label();
+            txtRemito = new TextBox();
             chkActualizarCostos = new CheckBox();
             lblTotalTitulo = new Label();
             lblTotal = new Label();
             btnGuardar = new Button();
             btnEmitir = new Button();
+            btnRecepciones = new Button();
+            btnCerrarFaltante = new Button();
             btnRecibir = new Button();
             btnCerrar = new Button();
             lstSugerencias = new ListBox();
@@ -277,7 +283,7 @@ namespace Vista
             dgvItems.AllowUserToResizeRows = false;
             dgvItems.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             dgvItems.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            dgvItems.Columns.AddRange(new DataGridViewColumn[] { colLibroId, colCodigo, colTitulo, colStock, colOptimo, colCantidad, colCosto, colSubtotal, colRecibido, colCostoRecibido, colQuitar });
+            dgvItems.Columns.AddRange(new DataGridViewColumn[] { colLibroId, colCodigo, colTitulo, colStock, colOptimo, colCantidad, colYaRecibido, colPendiente, colRecibido, colCosto, colCostoRecibido, colSubtotal, colQuitar });
             dgvItems.Dock = DockStyle.Fill;
             dgvItems.Location = new Point(0, 212);
             dgvItems.MultiSelect = false;
@@ -359,20 +365,40 @@ namespace Vista
             colSubtotal.Name = "colSubtotal";
             colSubtotal.ReadOnly = true;
             //
+            // colYaRecibido
+            //
+            colYaRecibido.DataPropertyName = "YaRecibida";
+            colYaRecibido.FillWeight = 65F;
+            colYaRecibido.HeaderText = "Recibido";
+            colYaRecibido.MinimumWidth = 6;
+            colYaRecibido.Name = "colYaRecibido";
+            colYaRecibido.ReadOnly = true;
+            colYaRecibido.Visible = false;
+            //
+            // colPendiente
+            //
+            colPendiente.DataPropertyName = "Pendiente";
+            colPendiente.FillWeight = 65F;
+            colPendiente.HeaderText = "Pendiente";
+            colPendiente.MinimumWidth = 6;
+            colPendiente.Name = "colPendiente";
+            colPendiente.ReadOnly = true;
+            colPendiente.Visible = false;
+            //
             // colRecibido
             //
-            colRecibido.DataPropertyName = "CantidadRecibida";
+            colRecibido.DataPropertyName = "CantidadARecibir";
             colRecibido.FillWeight = 65F;
-            colRecibido.HeaderText = "Recibido";
+            colRecibido.HeaderText = "Llega";
             colRecibido.MinimumWidth = 6;
             colRecibido.Name = "colRecibido";
             colRecibido.Visible = false;
             //
             // colCostoRecibido
             //
-            colCostoRecibido.DataPropertyName = "CostoRecibido";
+            colCostoRecibido.DataPropertyName = "CostoARecibir";
             colCostoRecibido.FillWeight = 75F;
-            colCostoRecibido.HeaderText = "Costo real";
+            colCostoRecibido.HeaderText = "Facturado";
             colCostoRecibido.MinimumWidth = 6;
             colCostoRecibido.Name = "colCostoRecibido";
             colCostoRecibido.Visible = false;
@@ -392,11 +418,15 @@ namespace Vista
             panelPie.Controls.Add(lblObservacionesTitulo);
             panelPie.Controls.Add(txtObservaciones);
             panelPie.Controls.Add(lblInfoEstado);
+            panelPie.Controls.Add(lblRemito);
+            panelPie.Controls.Add(txtRemito);
             panelPie.Controls.Add(chkActualizarCostos);
             panelPie.Controls.Add(lblTotalTitulo);
             panelPie.Controls.Add(lblTotal);
             panelPie.Controls.Add(btnGuardar);
             panelPie.Controls.Add(btnEmitir);
+            panelPie.Controls.Add(btnRecepciones);
+            panelPie.Controls.Add(btnCerrarFaltante);
             panelPie.Controls.Add(btnRecibir);
             panelPie.Controls.Add(btnCerrar);
             panelPie.Dock = DockStyle.Bottom;
@@ -434,16 +464,36 @@ namespace Vista
             lblInfoEstado.TabIndex = 2;
             lblInfoEstado.Tag = "BLANCO";
             //
+            // lblRemito
+            //
+            lblRemito.AutoSize = true;
+            lblRemito.Location = new Point(590, 77);
+            lblRemito.Name = "lblRemito";
+            lblRemito.Size = new Size(58, 20);
+            lblRemito.TabIndex = 6;
+            lblRemito.Tag = "BLANCO";
+            lblRemito.Text = "Remito";
+            lblRemito.Visible = false;
+            //
+            // txtRemito
+            //
+            txtRemito.Location = new Point(656, 73);
+            txtRemito.MaxLength = 30;
+            txtRemito.Name = "txtRemito";
+            txtRemito.Size = new Size(200, 27);
+            txtRemito.TabIndex = 1;
+            txtRemito.Visible = false;
+            //
             // chkActualizarCostos
             //
             chkActualizarCostos.AutoSize = true;
             chkActualizarCostos.Checked = true;
             chkActualizarCostos.CheckState = CheckState.Checked;
-            chkActualizarCostos.Location = new Point(590, 76);
+            chkActualizarCostos.Location = new Point(872, 76);
             chkActualizarCostos.Name = "chkActualizarCostos";
-            chkActualizarCostos.Size = new Size(419, 24);
+            chkActualizarCostos.Size = new Size(300, 24);
             chkActualizarCostos.TabIndex = 1;
-            chkActualizarCostos.Text = "Actualizar el costo del libro y el precio del proveedor si varió";
+            chkActualizarCostos.Text = "Actualizar costos del libro y del proveedor";
             chkActualizarCostos.UseVisualStyleBackColor = true;
             chkActualizarCostos.Visible = false;
             //
@@ -486,6 +536,26 @@ namespace Vista
             btnEmitir.TabIndex = 3;
             btnEmitir.Text = "Emitir al proveedor";
             btnEmitir.UseVisualStyleBackColor = true;
+            //
+            // btnRecepciones (ocupa el lugar de Guardar: un borrador no tiene entregas)
+            //
+            btnRecepciones.Location = new Point(590, 116);
+            btnRecepciones.Name = "btnRecepciones";
+            btnRecepciones.Size = new Size(130, 46);
+            btnRecepciones.TabIndex = 2;
+            btnRecepciones.Text = "Recepciones";
+            btnRecepciones.UseVisualStyleBackColor = true;
+            btnRecepciones.Visible = false;
+            //
+            // btnCerrarFaltante
+            //
+            btnCerrarFaltante.Location = new Point(726, 116);
+            btnCerrarFaltante.Name = "btnCerrarFaltante";
+            btnCerrarFaltante.Size = new Size(170, 46);
+            btnCerrarFaltante.TabIndex = 3;
+            btnCerrarFaltante.Text = "Cerrar con faltante";
+            btnCerrarFaltante.UseVisualStyleBackColor = true;
+            btnCerrarFaltante.Visible = false;
             //
             // btnRecibir
             //
@@ -572,6 +642,8 @@ namespace Vista
         private DataGridViewTextBoxColumn colCantidad;
         private DataGridViewTextBoxColumn colCosto;
         private DataGridViewTextBoxColumn colSubtotal;
+        private DataGridViewTextBoxColumn colYaRecibido;
+        private DataGridViewTextBoxColumn colPendiente;
         private DataGridViewTextBoxColumn colRecibido;
         private DataGridViewTextBoxColumn colCostoRecibido;
         private DataGridViewButtonColumn colQuitar;
@@ -579,11 +651,15 @@ namespace Vista
         private Label lblObservacionesTitulo;
         private TextBox txtObservaciones;
         private Label lblInfoEstado;
+        private Label lblRemito;
+        private TextBox txtRemito;
         private CheckBox chkActualizarCostos;
         private Label lblTotalTitulo;
         private Label lblTotal;
         private Button btnGuardar;
         private Button btnEmitir;
+        private Button btnRecepciones;
+        private Button btnCerrarFaltante;
         private Button btnRecibir;
         private Button btnCerrar;
         private ListBox lstSugerencias;

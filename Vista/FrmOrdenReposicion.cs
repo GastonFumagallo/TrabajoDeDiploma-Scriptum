@@ -1,6 +1,7 @@
 using Vista.Comun;
 using Controladora;
 using Modelo;
+using Modelo.EstadosOrden;
 using Servicios;
 using System;
 using System.Collections.Generic;
@@ -11,6 +12,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
+using Vista.Inventario;
 using Vista.Theme;
 
 namespace Vista
@@ -19,7 +21,8 @@ namespace Vista
     /// Orden de reposición (compra a proveedor): cabecera con número, fecha, proveedor y contacto,
     /// solicitante y estado; ítems con cantidad y costo editables; total y observaciones.
     ///
-    /// Flujo: Pendiente (borrador editable) → Emitir (email al proveedor) → Solicitada → Registrar recepción → Recibida.
+    /// Flujo: Pendiente (borrador editable) → Emitir (email al proveedor) → Solicitada → Registrar recepción → Recibida
+    /// (o Recibida parcialmente, y se registra cada entrega que falte). Qué se puede hacer lo dice el estado de la orden.
     /// La recepción es un modo de la misma pantalla: se cargan cantidad y costo realmente recibidos y
     /// <see cref="OrdenReposicionService.RecibirAsync"/> impacta stock, costos e historial en una transacción.
     /// </summary>
@@ -51,6 +54,8 @@ namespace Vista
         private bool modoRecepcion;
         private bool modificado;
         private bool ocupado;
+        private int version;
+        private decimal montoRecibido;   // de las entregas ya registradas
         private bool cargando = true;
 
         /// <summary>Id de la orden (null mientras es una orden nueva sin guardar). Lo usa el inventario para re-seleccionarla.</summary>
@@ -83,9 +88,14 @@ namespace Vista
             Disposed += (_, _) => { timerBusqueda.Dispose(); cts.Dispose(); };
         }
 
-        private static string Usuario => PermisoService.Instancia.UsuarioActual?.USU_Nombre ?? "desconocido";
+        /// <summary>Color de las órdenes recibidas en parte, acá y en el listado.</summary>
+        internal static readonly Color ColorParcial = Color.FromArgb(15, 118, 110);
 
-        private bool Editable => estado == EstadoOrden.Pendiente && !modoRecepcion;
+        private static string Usuario => PermisoService.Instancia.UsuarioActual?.USU_Nombre ?? "desconocido";
+        private static bool PuedeGenerar => PermisoService.Instancia.TienePermiso(OrdenReposicionService.PermisoGenerar);
+
+        private EstadoOrdenBase Estado => EstadosOrdenFactory.Obtener(estado);
+        private bool Editable => Estado.PuedeEditar && !modoRecepcion && PuedeGenerar;
 
         #region Carga
 
@@ -97,7 +107,7 @@ namespace Vista
                 Enabled = false;
 
                 var proveedoresTask = OrdenReposicionService.Instancia.ObtenerProveedoresAsync(incluirInactivos: true, cts.Token);
-                var catalogoTask = InventarioService.Instancia.ObtenerInventarioAsync(new FiltroInventario(), cts.Token);
+                var catalogoTask = InventarioService.Instancia.ObtenerInventarioAsync(new FiltroInventario(), ordenIdInicial, cts.Token);
                 await Task.WhenAll(proveedoresTask, catalogoTask);
                 proveedores = proveedoresTask.Result;
                 catalogo = catalogoTask.Result;
@@ -140,7 +150,7 @@ namespace Vista
 
             ActualizarContacto();
             AplicarModo();
-            if (iniciarRecepcion && EstadoOrden.EsActiva(estado))
+            if (iniciarRecepcion && Estado.PuedeRecibir)
                 await RecibirAsync();
             else if (Editable)
                 txtBuscar.Focus();
@@ -158,6 +168,8 @@ namespace Vista
 
             OrdenId = orden.OrdenId;
             estado = orden.EstadoCodigo;
+            version = orden.Version;
+            montoRecibido = orden.MontoRecibido;
             modoRecepcion = false;
             cargando = true;
             cbProveedor.SelectedItem = proveedores.FirstOrDefault(p => p.ProveedorId == orden.ProveedorId);
@@ -167,8 +179,12 @@ namespace Vista
             lblUsuario.Text = $"Solicitante: {orden.Usuario ?? "—"}";
             lblInfoEstado.Text = orden.EstadoCodigo switch
             {
-                EstadoOrden.Recibida => $"Recibida el {orden.FechaRecepcion:dd/MM/yyyy HH:mm} por {orden.UsuarioRecepcion}.",
+                EstadoOrden.Recibida => $"Recibida el {orden.FechaRecepcion:dd/MM/yyyy HH:mm} por {orden.UsuarioRecepcion}." +
+                                        (orden.MotivoCierre == null ? "" : $"\nCerrada con faltante: {orden.MotivoCierre}"),
+                EstadoOrden.RecibidaParcial => $"Última entrega el {orden.FechaRecepcion:dd/MM/yyyy HH:mm}, por {orden.UsuarioRecepcion}. " +
+                                               $"Faltan {orden.Items.Sum(i => i.Pendiente)} unidad(es).",
                 EstadoOrden.Cancelada => $"Cancelada: {orden.MotivoCancelacion}",
+                EstadoOrden.Solicitada => orden.FechaEnvioCorreo is DateTime envio ? $"Enviada por correo el {envio:dd/MM/yyyy HH:mm}." : "Solicitada. Sin envío de correo registrado.",
                 _ => string.Empty,
             };
 
@@ -204,6 +220,8 @@ namespace Vista
             btnGuardar.Click += async (_, _) => await GuardarAsync(mostrarMensaje: true);
             btnEmitir.Click += async (_, _) => await EmitirAsync();
             btnRecibir.Click += async (_, _) => await RecibirAsync();
+            btnRecepciones.Click += async (_, _) => await VerRecepcionesAsync();
+            btnCerrarFaltante.Click += async (_, _) => await CerrarConFaltanteAsync();
             btnCerrar.Click += (_, _) => Close();
         }
 
@@ -248,17 +266,17 @@ namespace Vista
         private void AplicarModo()
         {
             bool editable = Editable;
-            bool activa = EstadoOrden.EsActiva(estado);
-            bool mostrarRecibido = modoRecepcion || estado == EstadoOrden.Recibida;
+            bool hayEntregas = items.Any(i => i.YaRecibida > 0);
 
             lblNumero.Text = OrdenId is int id
                 ? $"Orden {OrdenReposicion.FormatearNumero(id)}"
                 : "Nueva orden de reposición";
             // El modo va en la línea de estado: en el título no entra sin tapar el combo de proveedor.
-            lblEstadoOrden.Text = $"Estado: {EstadoOrden.Descripcion(estado)}" + (modoRecepcion ? " · Recepción de mercadería" : "");
+            lblEstadoOrden.Text = $"Estado: {Estado.Descripcion}" + (modoRecepcion ? " · Recepción de mercadería" : "");
             lblEstadoOrden.ForeColor = estado switch
             {
                 EstadoOrden.Solicitada => ScriptumTheme.Primario,
+                EstadoOrden.RecibidaParcial => ColorParcial,
                 EstadoOrden.Recibida => ScriptumTheme.Exito,
                 EstadoOrden.Cancelada => ScriptumTheme.TextoSuave,
                 _ => ScriptumTheme.Advertencia,
@@ -270,19 +288,25 @@ namespace Vista
 
             colQuitar.Visible = editable;
             colCantidad.ReadOnly = colCosto.ReadOnly = !editable;
-            colRecibido.Visible = colCostoRecibido.Visible = mostrarRecibido;
+            colCantidad.HeaderText = editable ? "A pedir" : "Pedido";
+            colYaRecibido.Visible = colPendiente.Visible = modoRecepcion || hayEntregas;
+            colRecibido.Visible = colCostoRecibido.Visible = modoRecepcion;
             colRecibido.ReadOnly = colCostoRecibido.ReadOnly = !modoRecepcion;
-            chkActualizarCostos.Visible = modoRecepcion;
+            // Al recibir importa lo que llega: se dejan sólo las columnas que ayudan a controlarlo.
+            colLibroId.Visible = colStock.Visible = colOptimo.Visible = colSubtotal.Visible = !modoRecepcion;
+            chkActualizarCostos.Visible = lblRemito.Visible = txtRemito.Visible = modoRecepcion;
 
+            var permisos = PermisoService.Instancia;
             btnGuardar.Visible = editable;
-            btnEmitir.Visible = editable;
-            btnRecibir.Visible = activa && PermisoService.Instancia.TienePermiso("RegistrarRecepcionOrden");
+            btnEmitir.Visible = editable && Estado.PuedeEmitir;
+            btnRecibir.Visible = Estado.PuedeRecibir && permisos.TienePermiso(OrdenReposicionService.PermisoRecibir);
             btnRecibir.Text = modoRecepcion ? "Confirmar recepción" : "Registrar recepción";
+            btnRecepciones.Visible = hayEntregas;
+            btnCerrarFaltante.Visible = Estado.PuedeCerrarConFaltante && !modoRecepcion && permisos.TienePermiso(OrdenReposicionService.PermisoCancelar);
             btnCerrar.Text = modoRecepcion ? "Cancelar" : "Cerrar";
 
-            lblInfoEstado.Text = modoRecepcion
-                ? "Cargue lo que llegó realmente. Lo que no se reciba queda registrado como diferencia y la orden se cierra."
-                : lblInfoEstado.Text;
+            if (modoRecepcion)
+                lblInfoEstado.Text = "Cargue lo que llegó en esta entrega. Si todavía falta algo, la orden queda abierta.";
 
             dgvItems.Invalidate();
             Recalcular();
@@ -290,10 +314,15 @@ namespace Vista
 
         private void Recalcular()
         {
-            if (modoRecepcion || estado == EstadoOrden.Recibida)
+            if (modoRecepcion)
             {
-                lblTotalTitulo.Text = "Total recibido";
-                lblTotal.Text = $"${items.Sum(i => (i.CantidadRecibida ?? 0) * (i.CostoRecibido ?? i.CostoUnitario)):N2}";
+                lblTotalTitulo.Text = $"Esta entrega ({items.Sum(i => i.CantidadARecibir ?? 0)} u.)";
+                lblTotal.Text = $"${items.Sum(i => (i.CantidadARecibir ?? 0) * (i.CostoARecibir ?? i.CostoEsperado)):N2}";
+            }
+            else if (items.Any(i => i.YaRecibida > 0))
+            {
+                lblTotalTitulo.Text = $"Total recibido ({items.Sum(i => i.YaRecibida)} u.)";
+                lblTotal.Text = $"${montoRecibido:N2}";
             }
             else
             {
@@ -315,7 +344,7 @@ namespace Vista
 
             foreach (var col in new DataGridViewColumn[] { colCosto, colSubtotal, colCostoRecibido })
                 col.DefaultCellStyle.Format = "N2";
-            foreach (var col in new DataGridViewColumn[] { colStock, colOptimo, colCantidad, colCosto, colSubtotal, colRecibido, colCostoRecibido })
+            foreach (var col in new DataGridViewColumn[] { colStock, colOptimo, colCantidad, colCosto, colSubtotal, colYaRecibido, colPendiente, colRecibido, colCostoRecibido })
                 col.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
 
             dgvItems.CellValidating += dgvItems_CellValidating;
@@ -341,7 +370,7 @@ namespace Vista
                 }
             };
 
-            // Resalta las celdas editables y, en recepción, las diferencias contra lo pedido.
+            // Resalta las celdas editables y, en recepción, las diferencias contra lo que falta.
             dgvItems.CellFormatting += (_, e) =>
             {
                 if (e.RowIndex < 0 || e.CellStyle == null || dgvItems.Rows[e.RowIndex].DataBoundItem is not ItemOrdenDTO item) return;
@@ -349,8 +378,13 @@ namespace Vista
                 bool editableCelda = !columna.ReadOnly && columna != colQuitar && !dgvItems.ReadOnly;
                 if (editableCelda)
                     e.CellStyle.BackColor = Color.FromArgb(255, 252, 225);
-                if (columna == colRecibido && item.CantidadRecibida is int recibido && recibido != item.CantidadPedida)
+                if (columna == colRecibido && item.CantidadARecibir is int llega && llega != item.Pendiente)
                     e.CellStyle.ForeColor = Color.Firebrick;
+                if (columna == colPendiente && !Estado.EsActiva)
+                {
+                    e.Value = "—";   // la orden terminó: ya no se espera nada
+                    e.FormattingApplied = true;
+                }
             };
         }
 
@@ -579,9 +613,9 @@ namespace Vista
             var solicitud = new GuardarOrdenSolicitud
             {
                 OrdenId = OrdenId,
+                Version = version,
                 ProveedorId = ProveedorSeleccionado!.ProveedorId,
                 Observaciones = txtObservaciones.Text,
-                Usuario = Usuario,
                 Items = items.Select(i => (i.LibroId, i.CantidadPedida, i.CostoUnitario)).ToList(),
             };
 
@@ -592,10 +626,11 @@ namespace Vista
                 if (!r.Exito)
                 {
                     MessageBox.Show(r.Mensaje, "No se pudo guardar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    await RecargarSiCambioAsync(r);
                     return;
                 }
-                await CargarOrdenAsync(r.Id);
-                AplicarModo();
+                OrdenId = r.Id;   // aunque falle la recarga, volver a guardar no tiene que crear otra orden
+                if (!await RecargarAsync(r.Id, "La orden se guardó.")) return;
                 ok = true;
                 if (mostrarMensaje)
                     MessageBox.Show($"Orden {OrdenReposicion.FormatearNumero(r.Id)} guardada como borrador.", "Orden guardada",
@@ -623,34 +658,34 @@ namespace Vista
 
             await EjecutarAsync(async () =>
             {
-                var r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, enviarEmail, cts.Token);
-                if (!r.Exito && enviarEmail &&
+                var r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail, cts.Token);
+                if (!await RecargarAsync(ordenId, r.Mensaje)) return;   // también trae la versión nueva, por si se marca igual
+
+                if (!r.Exito && !r.Desactualizada && enviarEmail && Editable &&
                     MessageBox.Show($"{r.Mensaje}\n\nLa orden sigue pendiente. ¿Marcarla como solicitada igual?",
                         "No se pudo enviar el email", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                 {
-                    r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, enviarEmail: false, cts.Token);
+                    r = await OrdenReposicionService.Instancia.EmitirAsync(ordenId, version, enviarEmail: false, cts.Token);
+                    if (!await RecargarAsync(ordenId, r.Mensaje)) return;
                 }
-                else if (!r.Exito && !enviarEmail)
+                else if (!r.Exito && (r.Desactualizada || !enviarEmail || !Editable))
                 {
                     MessageBox.Show(r.Mensaje, "Emitir orden", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
 
                 if (r.Exito)
                     MessageBox.Show(r.Mensaje, "Orden emitida", MessageBoxButtons.OK, MessageBoxIcon.Information);
-
-                await CargarOrdenAsync(ordenId);
-                AplicarModo();
             }, "No se pudo emitir la orden.");
         }
 
         /// <summary>Primer clic: entra en modo recepción. Segundo clic: confirma y registra todo en una transacción.</summary>
         private async Task RecibirAsync()
         {
-            if (ocupado || !EstadoOrden.EsActiva(estado)) return;
+            if (ocupado || !Estado.PuedeRecibir) return;
 
             if (!modoRecepcion)
             {
-                if (estado == EstadoOrden.Pendiente && (modificado || OrdenId == null))
+                if (Editable && (modificado || OrdenId == null))
                 {
                     if (MessageBox.Show("Hay cambios sin guardar. Se guardará la orden antes de registrar la recepción. ¿Continuar?",
                             "Registrar recepción", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
@@ -658,11 +693,11 @@ namespace Vista
                     if (!await GuardarAsync(mostrarMensaje: false)) return;
                 }
 
-                // Por defecto se asume que llegó exactamente lo pedido, al costo pactado.
+                // Por defecto se asume que llegó todo lo que faltaba, al último costo conocido.
                 foreach (var item in items)
                 {
-                    item.CantidadRecibida ??= item.CantidadPedida;
-                    item.CostoRecibido ??= item.CostoUnitario;
+                    item.CantidadARecibir ??= item.Pendiente;
+                    item.CostoARecibir ??= item.CostoEsperado;
                 }
                 items.ResetBindings();
                 modoRecepcion = true;
@@ -675,18 +710,30 @@ namespace Vista
             if (dgvItems.IsCurrentCellInEditMode && !dgvItems.EndEdit()) return;
             if (OrdenId is not int ordenId) return;
 
-            int recibidas = items.Sum(i => i.CantidadRecibida ?? 0);
-            int pedidas = items.Sum(i => i.CantidadPedida);
-            var diferencias = items.Where(i => (i.CantidadRecibida ?? 0) != i.CantidadPedida).ToList();
-            var cambiosCosto = items.Where(i => i.CostoRecibido is decimal c && c != i.CostoUnitario).ToList();
+            int llegan = items.Sum(i => i.CantidadARecibir ?? 0);
+            if (llegan == 0)
+            {
+                MessageBox.Show("Cargue al menos una unidad recibida. Si lo que falta no va a llegar, cancele la recepción y " +
+                                "cierre la orden con faltante o cancélela.", "Registrar recepción", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            int faltan = items.Sum(i => DetalleOrdenReposicion.Pendiente(i.Pendiente, i.CantidadARecibir ?? 0));
+            var deMas = items.Where(i => i.CantidadARecibir > i.Pendiente).ToList();
+            int cambiosCosto = items.Count(i => i.CantidadARecibir > 0 && i.CostoARecibir is decimal c && c != i.CostoEsperado);
 
             string resumen =
-                $"Se ingresarán {recibidas} unidad(es) al stock (pedidas: {pedidas}).\n" +
-                (diferencias.Count > 0 ? $"• {diferencias.Count} ítem(s) con diferencia de cantidad.\n" : "") +
-                (cambiosCosto.Count > 0
-                    ? $"• {cambiosCosto.Count} ítem(s) con costo distinto al pactado" + (chkActualizarCostos.Checked ? " (se actualizará el costo).\n" : " (no se actualizará).\n")
+                $"Se ingresarán {llegan} unidad(es) al stock.\n" +
+                (deMas.Count > 0
+                    ? $"• ¡Atención! Llega más de lo pedido: {string.Join(", ", deMas.Take(3).Select(i => $"{i.Titulo} (+{i.CantidadARecibir - i.Pendiente})"))}" +
+                      (deMas.Count > 3 ? $" y {deMas.Count - 3} más.\n" : ".\n")
                     : "") +
-                "\nLa orden quedará como RECIBIDA y no se podrá modificar. ¿Confirmar la recepción?";
+                (cambiosCosto > 0
+                    ? $"• {cambiosCosto} ítem(s) con costo distinto al esperado" + (chkActualizarCostos.Checked ? " (se actualizará el costo).\n" : " (no se actualizará).\n")
+                    : "") +
+                (faltan > 0
+                    ? $"\nLa orden queda abierta: faltan {faltan} unidad(es)."
+                    : "\nLa orden quedará RECIBIDA y no se podrá modificar.") +
+                " ¿Confirmar la recepción?";
 
             if (MessageBox.Show(resumen, "Confirmar recepción", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                     MessageBoxDefaultButton.Button2) != DialogResult.Yes)
@@ -695,10 +742,11 @@ namespace Vista
             var solicitud = new RecepcionOrdenSolicitud
             {
                 OrdenId = ordenId,
-                Usuario = Usuario,
+                Version = version,
+                Remito = txtRemito.Text,
                 ActualizarCostos = chkActualizarCostos.Checked,
                 Lineas = items.Where(i => i.DetalleId != null)
-                              .Select(i => (i.DetalleId!.Value, i.CantidadRecibida ?? 0, i.CostoRecibido ?? i.CostoUnitario))
+                              .Select(i => (i.DetalleId!.Value, i.CantidadARecibir ?? 0, i.CostoARecibir ?? i.CostoEsperado))
                               .ToList(),
             };
 
@@ -707,13 +755,41 @@ namespace Vista
                 var r = await OrdenReposicionService.Instancia.RecibirAsync(solicitud, cts.Token);
                 MessageBox.Show(r.Mensaje, r.Exito ? "Recepción registrada" : "No se pudo registrar la recepción",
                     MessageBoxButtons.OK, r.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-                if (r.Exito || r.Mensaje.Contains("otro usuario"))
+                if (r.Exito || r.Desactualizada)
                 {
-                    await CargarOrdenAsync(ordenId);
-                    AplicarModo();
+                    if (r.Exito) txtRemito.Clear();
+                    await RecargarAsync(ordenId, r.Exito ? "La recepción quedó registrada." : r.Mensaje);
                 }
             }, "No se pudo registrar la recepción. No se modificó el stock.");
         }
+
+        private async Task VerRecepcionesAsync()
+        {
+            if (OrdenId is not int ordenId) return;
+            await EjecutarAsync(async () =>
+            {
+                var recepciones = await OrdenReposicionService.Instancia.ObtenerRecepcionesAsync(ordenId, cts.Token);
+                using var frm = new FrmRecepcionesOrden(OrdenReposicion.FormatearNumero(ordenId), recepciones);
+                frm.ShowDialog(this);
+            }, "No se pudieron cargar las recepciones.");
+        }
+
+        private async Task CerrarConFaltanteAsync()
+        {
+            if (ocupado || OrdenId is not int ordenId) return;
+            if (PedirMotivoFaltante(this, OrdenReposicion.FormatearNumero(ordenId), items.Sum(i => i.Pendiente)) is not string motivo) return;
+
+            await EjecutarAsync(async () =>
+            {
+                var r = await OrdenReposicionService.Instancia.CerrarConFaltanteAsync(ordenId, version, motivo, cts.Token);
+                MessageBox.Show(r.Mensaje, "Cerrar con faltante", MessageBoxButtons.OK, r.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                await RecargarAsync(ordenId, r.Mensaje);
+            }, "No se pudo cerrar la orden.");
+        }
+
+        /// <summary>Pide el motivo para cerrar una orden sin esperar lo que falta. También lo usa el listado de órdenes.</summary>
+        internal static string? PedirMotivoFaltante(IWin32Window owner, string numero, int faltan) =>
+            DlgTexto.Pedir(owner, $"Cerrar {numero} con faltante", $"Faltan {faltan} unidad(es) que ya no se esperan. Motivo (obligatorio):");
 
         #endregion
 
@@ -772,9 +848,36 @@ namespace Vista
             }
         }
 
-        private void MostrarError(string mensaje, Exception ex) =>
-            MessageBox.Show($"{mensaje}\n\nDetalle técnico: {ex.GetBaseException().Message}", "Error",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        /// <summary>
+        /// Muestra los datos actuales después de una operación. Si no se pueden leer, repite qué pasó con la operación, para que
+        /// el error de lectura no se confunda con que no se hizo. Devuelve false en ese caso.
+        /// </summary>
+        private async Task<bool> RecargarAsync(int ordenId, string? resultado)
+        {
+            try
+            {
+                await CargarOrdenAsync(ordenId);
+                AplicarModo();
+                return true;
+            }
+            catch (Exception ex) when (!ManejadorErrores.EsCancelacion(ex, cts.Token))
+            {
+                MostrarError($"{resultado}\n\nNo se pudieron leer los datos actuales. Se va a cerrar la orden: vuelva a abrirla.", ex);
+                modoRecepcion = modificado = false;   // lo que quedó en pantalla es viejo: no hay nada que confirmar
+                ocupado = false;
+                Close();
+                return false;
+            }
+        }
+
+        /// <summary>Si otro usuario modificó la orden, muestra los datos actuales en lugar de los que quedaron viejos.</summary>
+        private async Task RecargarSiCambioAsync(ResultadoOperacion r)
+        {
+            if (!r.Desactualizada || OrdenId is not int id) return;
+            await RecargarAsync(id, r.Mensaje);
+        }
+
+        private void MostrarError(string mensaje, Exception ex) => ManejadorErrores.Mostrar(this, ex, mensaje);
 
         #endregion
     }

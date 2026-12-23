@@ -405,12 +405,6 @@ namespace Modelo.Migrations
                     b.Property<int>("DOR_CantidadPedida")
                         .HasColumnType("int");
 
-                    b.Property<int?>("DOR_CantidadRecibida")
-                        .HasColumnType("int");
-
-                    b.Property<decimal?>("DOR_CostoRecibido")
-                        .HasColumnType("decimal(18,2)");
-
                     b.Property<decimal>("DOR_CostoUnitario")
                         .HasColumnType("decimal(18,2)");
 
@@ -427,6 +421,40 @@ namespace Modelo.Migrations
                     b.HasIndex("OR_ID");
 
                     b.ToTable("DetallesOrdenReposicion");
+                });
+
+            modelBuilder.Entity("Modelo.DetalleRecepcion", b =>
+                {
+                    b.Property<int>("DRE_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("DRE_ID"));
+
+                    b.Property<int>("DOR_ID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DRE_Cantidad")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("DRE_Costo")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("REC_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("DRE_ID");
+
+                    b.HasIndex("DOR_ID");
+
+                    b.HasIndex("REC_ID");
+
+                    b.ToTable("DetallesRecepcion", t =>
+                        {
+                            t.HasCheckConstraint("CK_DetallesRecepcion_Cantidad", "[DRE_Cantidad] > 0");
+
+                            t.HasCheckConstraint("CK_DetallesRecepcion_Costo", "[DRE_Costo] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Modelo.DetalleVenta", b =>
@@ -771,6 +799,9 @@ namespace Modelo.Migrations
                     b.Property<DateTime?>("OR_FechaCancelacion")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("OR_FechaEnvioCorreo")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("OR_FechaRecepcion")
                         .HasColumnType("datetime2");
 
@@ -778,6 +809,10 @@ namespace Modelo.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<string>("OR_MotivoCancelacion")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("OR_MotivoCierre")
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
 
@@ -799,6 +834,10 @@ namespace Modelo.Migrations
                     b.Property<string>("OR_UsuarioRecepcion")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("OR_Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
 
                     b.HasKey("OR_ID");
 
@@ -912,6 +951,35 @@ namespace Modelo.Migrations
                     b.HasIndex("LIB_ID");
 
                     b.ToTable("ProveedoresLibros");
+                });
+
+            modelBuilder.Entity("Modelo.RecepcionOrden", b =>
+                {
+                    b.Property<int>("REC_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("REC_ID"));
+
+                    b.Property<int>("OR_ID")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("REC_Fecha")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("REC_Remito")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("REC_Usuario")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("REC_ID");
+
+                    b.HasIndex("OR_ID");
+
+                    b.ToTable("RecepcionesOrden");
                 });
 
             modelBuilder.Entity("Modelo.ReintegroDevolucion", b =>
@@ -1479,6 +1547,25 @@ namespace Modelo.Migrations
                     b.Navigation("DOR_Orden");
                 });
 
+            modelBuilder.Entity("Modelo.DetalleRecepcion", b =>
+                {
+                    b.HasOne("Modelo.DetalleOrdenReposicion", "DRE_Item")
+                        .WithMany("DOR_Recepciones")
+                        .HasForeignKey("DOR_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Modelo.RecepcionOrden", "DRE_Recepcion")
+                        .WithMany("REC_Detalles")
+                        .HasForeignKey("REC_ID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DRE_Item");
+
+                    b.Navigation("DRE_Recepcion");
+                });
+
             modelBuilder.Entity("Modelo.DetalleVenta", b =>
                 {
                     b.HasOne("Modelo.Libro", "DV_Libro")
@@ -1610,6 +1697,17 @@ namespace Modelo.Migrations
                     b.Navigation("PL_Proveedor");
                 });
 
+            modelBuilder.Entity("Modelo.RecepcionOrden", b =>
+                {
+                    b.HasOne("Modelo.OrdenReposicion", "REC_Orden")
+                        .WithMany("OR_Recepciones")
+                        .HasForeignKey("OR_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("REC_Orden");
+                });
+
             modelBuilder.Entity("Modelo.ReintegroDevolucion", b =>
                 {
                     b.HasOne("Modelo.Devolucion", "RDV_Devolucion")
@@ -1725,6 +1823,11 @@ namespace Modelo.Migrations
                     b.Navigation("CAJ_Ventas");
                 });
 
+            modelBuilder.Entity("Modelo.DetalleOrdenReposicion", b =>
+                {
+                    b.Navigation("DOR_Recepciones");
+                });
+
             modelBuilder.Entity("Modelo.Devolucion", b =>
                 {
                     b.Navigation("DEV_Detalles");
@@ -1745,11 +1848,18 @@ namespace Modelo.Migrations
             modelBuilder.Entity("Modelo.OrdenReposicion", b =>
                 {
                     b.Navigation("OR_Detalles");
+
+                    b.Navigation("OR_Recepciones");
                 });
 
             modelBuilder.Entity("Modelo.Proveedor", b =>
                 {
                     b.Navigation("PROV_Libros");
+                });
+
+            modelBuilder.Entity("Modelo.RecepcionOrden", b =>
+                {
+                    b.Navigation("REC_Detalles");
                 });
 
             modelBuilder.Entity("Modelo.Seguridad.Formulario", b =>

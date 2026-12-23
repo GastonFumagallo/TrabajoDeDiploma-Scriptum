@@ -1,0 +1,82 @@
+@startuml PatronStateOrdenReposicion
+' Scriptum - Patrón State en las órdenes de reposición. Extraído de Modelo/OrdenReposicion.cs y Modelo/EstadosOrden.
+
+title Patrón State - Orden de reposición
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam monochrome true
+skinparam classAttributeIconSize 0
+skinparam defaultFontName Arial
+hide circle
+hide empty members
+
+class OrdenReposicion <<Contexto>> {
+    +OR_Estado: string
+    +/Estado: EstadoOrdenBase
+    --
+    +Editar(): string
+    +Emitir(ahora: DateTime): string
+    +RevertirEmision(): string
+    +Recibir(ahora: DateTime, usuario: string, quedaPendiente: bool): string
+    +Cancelar(ahora: DateTime, usuario: string, motivo: string): string
+    +CerrarConFaltante(ahora: DateTime, usuario: string, motivo: string): string
+}
+
+abstract class EstadoOrdenBase <<Estado>> {
+    +{abstract} Codigo: string
+    +{abstract} Descripcion: string
+    +EsActiva: bool
+    +PuedeEditar: bool
+    +PuedeEmitir: bool
+    +PuedeRecibir: bool
+    +PuedeCancelar: bool
+    +PuedeCerrarConFaltante: bool
+    --
+    +Editar(orden): string
+    +Emitir(orden, ahora): string
+    +RevertirEmision(orden): string
+    +Recibir(orden, ahora, usuario, quedaPendiente): string
+    +Cancelar(orden, ahora, usuario, motivo): string
+    +CerrarConFaltante(orden, ahora, usuario, motivo): string
+}
+
+class EstadoPendiente <<Estado concreto>> {
+    +Editar()
+    +Emitir()
+    +Recibir()
+    +Cancelar()
+}
+class EstadoSolicitada <<Estado concreto>> {
+    +RevertirEmision()
+    +Recibir()
+    +Cancelar()
+}
+class EstadoRecibidaParcial <<Estado concreto>> {
+    +Recibir()
+    +CerrarConFaltante()
+}
+class EstadoRecibida <<Estado concreto>>
+class EstadoCancelada <<Estado concreto>>
+
+class EstadosOrdenFactory {
+    +{static} Todos: List<EstadoOrdenBase>
+    +{static} Obtener(codigo: string): EstadoOrdenBase
+}
+
+OrdenReposicion --> EstadoOrdenBase : delega
+EstadoOrdenBase <|-- EstadoPendiente
+EstadoOrdenBase <|-- EstadoSolicitada
+EstadoOrdenBase <|-- EstadoRecibidaParcial
+EstadoOrdenBase <|-- EstadoRecibida
+EstadoOrdenBase <|-- EstadoCancelada
+OrdenReposicion ..> EstadosOrdenFactory
+EstadosOrdenFactory ..> EstadoOrdenBase : obtiene
+
+note bottom of EstadoOrdenBase
+  Rechaza toda operación por defecto.
+  Cada estado redefine sólo lo que permite.
+  Devuelve null si se hizo, o el motivo del rechazo.
+end note
+
+@enduml

@@ -68,6 +68,7 @@ namespace Vista
             btnAbrirOrden = new Button();
             btnRegistrarRecepcion = new Button();
             btnCancelarOrden = new Button();
+            btnCerrarFaltante = new Button();
             lblEstadoOrden = new Label();
             cbEstadoOrden = new ComboBox();
             lblProveedorOrden = new Label();
@@ -458,6 +459,7 @@ namespace Vista
             panelAccionesOrdenes.Controls.Add(btnAbrirOrden);
             panelAccionesOrdenes.Controls.Add(btnRegistrarRecepcion);
             panelAccionesOrdenes.Controls.Add(btnCancelarOrden);
+            panelAccionesOrdenes.Controls.Add(btnCerrarFaltante);
             panelAccionesOrdenes.Controls.Add(lblEstadoOrden);
             panelAccionesOrdenes.Controls.Add(cbEstadoOrden);
             panelAccionesOrdenes.Controls.Add(lblProveedorOrden);
@@ -504,10 +506,19 @@ namespace Vista
             btnCancelarOrden.Text = "Cancelar orden";
             btnCancelarOrden.UseVisualStyleBackColor = true;
             //
+            // btnCerrarFaltante
+            //
+            btnCerrarFaltante.Location = new Point(616, 8);
+            btnCerrarFaltante.Name = "btnCerrarFaltante";
+            btnCerrarFaltante.Size = new Size(160, 56);
+            btnCerrarFaltante.TabIndex = 4;
+            btnCerrarFaltante.Text = "Cerrar con faltante";
+            btnCerrarFaltante.UseVisualStyleBackColor = true;
+            //
             // lblEstadoOrden
             //
             lblEstadoOrden.AutoSize = true;
-            lblEstadoOrden.Location = new Point(640, 6);
+            lblEstadoOrden.Location = new Point(790, 6);
             lblEstadoOrden.Name = "lblEstadoOrden";
             lblEstadoOrden.Size = new Size(63, 23);
             lblEstadoOrden.TabIndex = 4;
@@ -517,7 +528,7 @@ namespace Vista
             // cbEstadoOrden
             //
             cbEstadoOrden.DropDownStyle = ComboBoxStyle.DropDownList;
-            cbEstadoOrden.Location = new Point(640, 31);
+            cbEstadoOrden.Location = new Point(790, 31);
             cbEstadoOrden.Name = "cbEstadoOrden";
             cbEstadoOrden.Size = new Size(220, 31);
             cbEstadoOrden.TabIndex = 4;
@@ -525,7 +536,7 @@ namespace Vista
             // lblProveedorOrden
             //
             lblProveedorOrden.AutoSize = true;
-            lblProveedorOrden.Location = new Point(874, 6);
+            lblProveedorOrden.Location = new Point(1024, 6);
             lblProveedorOrden.Name = "lblProveedorOrden";
             lblProveedorOrden.Size = new Size(90, 23);
             lblProveedorOrden.TabIndex = 6;
@@ -535,7 +546,7 @@ namespace Vista
             // cbProveedorOrden
             //
             cbProveedorOrden.DropDownStyle = ComboBoxStyle.DropDownList;
-            cbProveedorOrden.Location = new Point(874, 31);
+            cbProveedorOrden.Location = new Point(1024, 31);
             cbProveedorOrden.Name = "cbProveedorOrden";
             cbProveedorOrden.Size = new Size(260, 31);
             cbProveedorOrden.TabIndex = 5;
@@ -609,6 +620,7 @@ namespace Vista
         private Button btnAbrirOrden;
         private Button btnRegistrarRecepcion;
         private Button btnCancelarOrden;
+        private Button btnCerrarFaltante;
         private Label lblEstadoOrden;
         private ComboBox cbEstadoOrden;
         private Label lblProveedorOrden;
