@@ -532,7 +532,7 @@ namespace Vista
             //
             btnEmitir.Location = new Point(746, 116);
             btnEmitir.Name = "btnEmitir";
-            btnEmitir.Size = new Size(150, 46);
+            btnEmitir.Size = new Size(170, 46);
             btnEmitir.TabIndex = 3;
             btnEmitir.Text = "Emitir al proveedor";
             btnEmitir.UseVisualStyleBackColor = true;
@@ -541,7 +541,7 @@ namespace Vista
             //
             btnRecepciones.Location = new Point(590, 116);
             btnRecepciones.Name = "btnRecepciones";
-            btnRecepciones.Size = new Size(130, 46);
+            btnRecepciones.Size = new Size(150, 46);
             btnRecepciones.TabIndex = 2;
             btnRecepciones.Text = "Recepciones";
             btnRecepciones.UseVisualStyleBackColor = true;
@@ -549,7 +549,7 @@ namespace Vista
             //
             // btnCerrarFaltante
             //
-            btnCerrarFaltante.Location = new Point(726, 116);
+            btnCerrarFaltante.Location = new Point(746, 116);
             btnCerrarFaltante.Name = "btnCerrarFaltante";
             btnCerrarFaltante.Size = new Size(170, 46);
             btnCerrarFaltante.TabIndex = 3;
@@ -559,7 +559,7 @@ namespace Vista
             //
             // btnRecibir
             //
-            btnRecibir.Location = new Point(902, 116);
+            btnRecibir.Location = new Point(922, 116);
             btnRecibir.Name = "btnRecibir";
             btnRecibir.Size = new Size(170, 46);
             btnRecibir.TabIndex = 4;
@@ -568,9 +568,9 @@ namespace Vista
             //
             // btnCerrar
             //
-            btnCerrar.Location = new Point(1078, 116);
+            btnCerrar.Location = new Point(1098, 116);
             btnCerrar.Name = "btnCerrar";
-            btnCerrar.Size = new Size(110, 46);
+            btnCerrar.Size = new Size(90, 46);
             btnCerrar.TabIndex = 5;
             btnCerrar.Text = "Cerrar";
             btnCerrar.UseVisualStyleBackColor = true;
