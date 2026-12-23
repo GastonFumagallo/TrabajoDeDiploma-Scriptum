@@ -19,7 +19,8 @@ Guía para explicar qué se profesionalizó y por qué. El detalle funcional est
 - **Patrón State:** cada estado es una clase que dice qué permite y a cuál pasa.
 - **Permisos y usuario en el servicio:** cada operación exige su permiso y toma el usuario de la sesión.
 - **Versión y bloqueo:** si otro cambió la orden, no se guarda nada y se cargan los datos actuales.
-- **Correo:** primero se confirma el cambio, después se envía. Si no sale, la orden vuelve a borrador.
+- **Correo:** primero se confirma el cambio, después se envía. Si no sale, la orden vuelve a borrador. El pedido va con su PDF.
+- **Reenvío y reclamo:** se puede repetir el pedido o reclamar sólo lo que falta de una orden atrasada. Cada correo queda en un historial.
 - **Anular una entrega mal cargada:** no se borra. Queda marcada con usuario y motivo, su stock sale y la orden puede reabrirse.
 - **Fecha prometida:** se propone según el plazo del proveedor y se confirma al emitir. La lista muestra las atrasadas y el reporte, quién cumple.
 - **Borradores todo o nada:** se crean todos en un solo guardado, o ninguno.
@@ -93,8 +94,8 @@ Porque no se puede deshacer, y porque mantendría la orden bloqueada mientras re
 la orden a borrador, salvo que otro ya la haya cambiado.
 
 **8. ¿Y si el programa se corta justo después de confirmar y antes de enviar?**
-La orden queda *Solicitada* y sin fecha de envío, y la pantalla muestra "Sin envío de correo registrado". Es una limitación conocida: evitarla
-requiere una cola de correos pendientes.
+La orden queda *Solicitada* y la pantalla muestra "Sin envío de correo registrado". Desde ahí se manda con "Enviar correo". Que salga solo
+requeriría una cola de correos pendientes.
 
 **9. ¿Por qué se controlan los permisos dos veces?**
 La pantalla los usa por comodidad, para no mostrar lo que no corresponde. El servicio los exige por seguridad.
@@ -109,3 +110,10 @@ que se puede hacer con la orden. Se calcula comparando la fecha prometida con la
 
 **12. ¿Por qué se guardan dos fechas prometidas?**
 La actual dice cuándo reclamar. La original mide al proveedor: si se midiera con la actual, alcanzaría con reprogramar para cumplir siempre.
+
+**13. ¿Por qué el reclamo no lleva el PDF?**
+Porque el PDF es el pedido completo y el reclamo pide una sola cosa: lo que falta. Al reenviar un pedido recibido en parte sí va, y muestra
+lo recibido y lo que falta para que no manden todo de nuevo.
+
+**14. ¿Por qué un historial y no la fecha del último correo?**
+Porque la fecha se pisaba: después de reclamar ya no se sabía cuándo se pidió ni cuántas veces se insistió.

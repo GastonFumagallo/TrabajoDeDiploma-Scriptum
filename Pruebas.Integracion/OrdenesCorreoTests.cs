@@ -36,12 +36,15 @@ namespace Pruebas.Integracion
             Assert.True((await EnviarAsync(orden)).Exito);
 
             Assert.Equal(EstadoOrden.Solicitada, estadoAlEnviar);
-            Assert.Equal((OrdenReposicion.FormatearNumero(orden), "proveedor@pruebas.local", ("Rayuela", (string?)null, 10)),
+            Assert.Equal((OrdenReposicion.FormatearNumero(orden), "proveedor@pruebas.local", ("Rayuela", (string?)null, 10, 0)),
                 (correo!.NumeroOrden, correo.EmailProveedor, correo.Items.Single()));
             var fila = await FilaAsync(orden);
             Assert.Equal(EstadoOrden.Solicitada, fila.OR_Estado);
             Assert.NotNull(fila.OR_FechaSolicitud);
-            Assert.NotNull((await LeerAsync(orden)).FechaEnvioCorreo);
+            var envio = Assert.Single(await Servicio.ObtenerEnviosAsync(orden));
+            Assert.Equal((TipoEnvioOrden.Pedido, BaseDePruebas.NombreUsuario, "proveedor@pruebas.local", null), (envio.Tipo, envio.Usuario, envio.Email, envio.Nota));
+            Assert.InRange(envio.Fecha, DateTime.Now.AddMinutes(-1), DateTime.Now);
+            Assert.Equal(envio.Fecha, (await LeerAsync(orden)).UltimoEnvio!.Fecha);
         }
 
         [Fact(DisplayName = "Si el correo falla, la orden vuelve a borrador y se puede marcar igual")]
@@ -53,7 +56,8 @@ namespace Pruebas.Integracion
             Assert.False(r.Exito);
             Assert.Contains("Sin conexión", r.Mensaje);
             var fila = await FilaAsync(orden);
-            Assert.Equal((EstadoOrden.Pendiente, (DateTime?)null, (DateTime?)null), (fila.OR_Estado, fila.OR_FechaSolicitud, fila.OR_FechaEnvioCorreo));
+            Assert.Equal((EstadoOrden.Pendiente, (DateTime?)null), (fila.OR_Estado, fila.OR_FechaSolicitud));
+            Assert.Empty(await Servicio.ObtenerEnviosAsync(orden));
 
             await EmitirAsync(orden);
             Assert.Equal(EstadoOrden.Solicitada, (await FilaAsync(orden)).OR_Estado);
@@ -88,13 +92,14 @@ namespace Pruebas.Integracion
             {
                 await using var db = new Libreria();
                 await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER TR_Caida ON OrdenesReposicion AFTER UPDATE AS THROW 50000, 'base caída', 1;");
+                await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER TR_CaidaEnvios ON EnviosOrden AFTER INSERT AS THROW 50000, 'base caída', 1;");
                 return envio();
             });
             try { await prueba(); }
             finally
             {
                 await using var db = new Libreria();
-                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS TR_Caida;");
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS TR_Caida, TR_CaidaEnvios;");
             }
         }
 
@@ -135,7 +140,21 @@ namespace Pruebas.Integracion
             int orden = await CrearOrdenAsync();
             AlEnviar(_ => Task.FromResult<string?>(null));
             await EmitirAsync(orden);
-            Assert.Equal((0, (DateTime?)null), (envios, (await FilaAsync(orden)).OR_FechaEnvioCorreo));
+            Assert.Equal(0, envios);
+            Assert.Null((await LeerAsync(orden)).UltimoEnvio);
+        }
+
+        [Fact(DisplayName = "El PDF sale de los datos guardados y lleva el número de la orden")]
+        public async Task GenerarPdf()
+        {
+            int orden = await CrearOrdenAsync();
+            var (nombre, contenido) = (await Servicio.GenerarPdfAsync(orden))!.Value;
+            Assert.Equal($"{OrdenReposicion.FormatearNumero(orden)}.pdf", nombre);
+            var lector = new iTextSharp.text.pdf.PdfReader(contenido);
+            string texto = iTextSharp.text.pdf.parser.PdfTextExtractor.GetTextFromPage(lector, 1);
+            foreach (string esperado in new[] { "Distribuidora Sur", "Rayuela", "Total: 10 unidades", "BORRADOR" })
+                Assert.Contains(esperado, texto);
+            Assert.Null(await Servicio.GenerarPdfAsync(orden + 1000));
         }
 
         [Fact(DisplayName = "Sin correo del proveedor no se envía ni cambia el estado")]

@@ -7,20 +7,28 @@ using System.Text;
 
 namespace Servicios
 {
-    /// <summary>Datos que necesita el correo de solicitud de reposición (independiente de EF).</summary>
+    /// <summary>Datos que necesita el correo al proveedor, sea el pedido o un reclamo (independiente de EF).</summary>
     public sealed class SolicitudReposicionEmail
     {
         public string NumeroOrden { get; init; } = string.Empty;
         public string EmailProveedor { get; init; } = string.Empty;
         public string NombreProveedor { get; init; } = string.Empty;
         public string? Observaciones { get; init; }
-        public IReadOnlyList<(string Titulo, string? Codigo, int Cantidad)> Items { get; init; } = Array.Empty<(string, string?, int)>();
+        public IReadOnlyList<(string Titulo, string? Codigo, int Cantidad, int Recibido)> Items { get; init; } = Array.Empty<(string, string?, int, int)>();
+        /// <summary>Ver <see cref="TipoEnvioOrden"/>.</summary>
+        public string Tipo { get; init; } = TipoEnvioOrden.Pedido;
+        /// <summary>Ya se le había mandado este pedido por correo.</summary>
+        public bool EsReenvio { get; init; }
+        public DateTime? FechaPrometida { get; init; }
+        public int DiasAtraso { get; init; }
+        public string? Nota { get; init; }
+        public (string Nombre, byte[] Contenido)? Adjunto { get; init; }
     }
 
     public static class ServiciosOrdenReposicion
     {
         /// <summary>
-        /// Envía al proveedor el pedido de reposición. Las credenciales SMTP se leen de configuración
+        /// Envía al proveedor el pedido de reposición o el reclamo. Las credenciales SMTP se leen de configuración
         /// (ver <see cref="ConfiguracionSmtp"/>); nunca deben estar en el código.
         /// Devuelve null si se envió, o un mensaje de error apto para el usuario.
         /// </summary>
@@ -38,11 +46,13 @@ namespace Servicios
                 using var mail = new MailMessage
                 {
                     From = new MailAddress(remitente, ConfiguracionSmtp.NombreRemitente),
-                    Subject = $"Solicitud de reposición {solicitud.NumeroOrden} - Librería SCRIPTUM",
+                    Subject = Asunto(solicitud),
                     Body = ArmarCuerpo(solicitud),
                     IsBodyHtml = true,
                 };
                 mail.To.Add(solicitud.EmailProveedor);
+                if (solicitud.Adjunto is var (nombre, contenido))
+                    mail.Attachments.Add(new Attachment(new MemoryStream(contenido), nombre, "application/pdf"));
 
                 await client.SendMailAsync(mail, ct);
                 return null;
@@ -57,37 +67,62 @@ namespace Servicios
             }
         }
 
-        private static string ArmarCuerpo(SolicitudReposicionEmail s)
+        internal static string Asunto(SolicitudReposicionEmail s) => (s.Tipo, s.EsReenvio) switch
         {
-            var filas = new StringBuilder();
+            (TipoEnvioOrden.Reclamo, _) => $"Reclamo de entrega {s.NumeroOrden}",
+            (_, true) => $"Reenvío: solicitud de reposición {s.NumeroOrden}",
+            _ => $"Solicitud de reposición {s.NumeroOrden}",
+        } + " - Librería SCRIPTUM";
+
+        internal static string ArmarCuerpo(SolicitudReposicionEmail s)
+        {
+            bool reclamo = s.Tipo == TipoEnvioOrden.Reclamo;
+            // Si ya llegó una parte hay que decirlo: con las cantidades del pedido solas, el proveedor mandaría todo de nuevo.
+            bool conRecibido = !reclamo && s.Items.Any(i => i.Recibido > 0);
+
+            var filas = new StringBuilder("<tr>").Append(Celda("th", "Libro")).Append(Celda("th", "ISBN"));
+            foreach (string titulo in reclamo ? ["Falta"] : conRecibido ? ["Cantidad", "Recibido", "Falta"] : new[] { "Cantidad" })
+                filas.Append(Celda("th", titulo));
+            filas.Append("</tr>");
             foreach (var item in s.Items)
             {
-                filas.Append("<tr>")
-                     .Append($"<td style='padding:4px 12px;border:1px solid #ccc'>{WebUtility.HtmlEncode(item.Titulo)}</td>")
-                     .Append($"<td style='padding:4px 12px;border:1px solid #ccc'>{WebUtility.HtmlEncode(item.Codigo ?? "-")}</td>")
-                     .Append($"<td style='padding:4px 12px;border:1px solid #ccc;text-align:right'>{item.Cantidad}</td>")
-                     .Append("</tr>");
+                int falta = Math.Max(0, item.Cantidad - item.Recibido);
+                filas.Append("<tr>").Append(Celda("td", item.Titulo)).Append(Celda("td", item.Codigo ?? "-"));
+                foreach (int cantidad in reclamo ? [falta] : conRecibido ? [item.Cantidad, item.Recibido, falta] : new[] { item.Cantidad })
+                    filas.Append(Celda("td", cantidad.ToString(), ";text-align:right"));
+                filas.Append("</tr>");
             }
 
-            string observaciones = string.IsNullOrWhiteSpace(s.Observaciones)
-                ? string.Empty
-                : $"<p><b>Observaciones:</b> {WebUtility.HtmlEncode(s.Observaciones)}</p>";
+            string encabezado = reclamo ? "Reclamo de entrega" : "Solicitud de reposición";
+            string introduccion = reclamo
+                ? $"Todavía no recibimos los siguientes libros. La entrega estaba prometida para el {s.FechaPrometida:dd/MM/yyyy}: lleva {s.DiasAtraso} {(s.DiasAtraso == 1 ? "día" : "días")} de atraso."
+                : conRecibido ? $"Les {(s.EsReenvio ? "reenviamos" : "enviamos")} el pedido. Ya recibimos una parte: sólo esperamos lo que figura como «Falta»."
+                : s.EsReenvio ? "Les reenviamos el pedido de los siguientes libros:"
+                : "Necesitamos reponer stock de los siguientes libros:";
+            string fecha = !reclamo && s.FechaPrometida is DateTime prometida ? $"<p><b>Entrega prometida:</b> {prometida:dd/MM/yyyy}</p>" : string.Empty;
+            string cierre = reclamo ? "Les pedimos que nos confirmen cuándo entregan." : "Quedamos atentos a su confirmación.";
 
             return $@"
 <div style='font-family:Segoe UI;padding:20px'>
-    <h2>Solicitud de reposición {WebUtility.HtmlEncode(s.NumeroOrden)} - SCRIPTUM</h2>
+    <h2>{encabezado} {WebUtility.HtmlEncode(s.NumeroOrden)} - SCRIPTUM</h2>
     <p>Estimados {WebUtility.HtmlEncode(s.NombreProveedor)},</p>
-    <p>Necesitamos reponer stock de los siguientes libros:</p>
+    <p>{introduccion}</p>
+    {Parrafo("Nota", s.Nota)}
     <table style='border-collapse:collapse'>
-        <tr><th style='padding:4px 12px;border:1px solid #ccc'>Libro</th>
-            <th style='padding:4px 12px;border:1px solid #ccc'>ISBN</th>
-            <th style='padding:4px 12px;border:1px solid #ccc'>Cantidad</th></tr>
         {filas}
     </table>
-    {observaciones}
-    <p>Quedamos atentos a su confirmación.</p>
+    {fecha}
+    {(reclamo ? string.Empty : Parrafo("Observaciones", s.Observaciones))}
+    <p>{cierre}</p>
     <br><b>Librería SCRIPTUM</b>
 </div>";
         }
+
+        private static string Celda(string etiqueta, string texto, string estilo = "") =>
+            $"<{etiqueta} style='padding:4px 12px;border:1px solid #ccc{estilo}'>{WebUtility.HtmlEncode(texto)}</{etiqueta}>";
+
+        private static string Parrafo(string titulo, string? texto) => string.IsNullOrWhiteSpace(texto)
+            ? string.Empty
+            : $"<p><b>{titulo}:</b> {WebUtility.HtmlEncode(texto).ReplaceLineEndings("<br>")}</p>";
     }
 }

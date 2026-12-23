@@ -68,6 +68,7 @@ BEGIN TRY
     DELETE FROM Ventas;
     DELETE FROM Cajas;
     DELETE FROM MovimientosStock;
+    DELETE FROM EnviosOrden;
     DELETE FROM DetallesRecepcion;
     DELETE FROM RecepcionesOrden;
     DELETE FROM DetallesOrdenReposicion;
@@ -86,7 +87,7 @@ BEGIN TRY
     DECLARE @tabla sysname;
     DECLARE c CURSOR LOCAL FAST_FORWARD FOR
         SELECT t FROM (VALUES (N'CajaTotalesMedio'), (N'PagosVenta'), (N'DetallesVenta'), (N'Ventas'), (N'Cajas'),
-                              (N'MovimientosStock'), (N'DetallesRecepcion'), (N'RecepcionesOrden'),
+                              (N'MovimientosStock'), (N'EnviosOrden'), (N'DetallesRecepcion'), (N'RecepcionesOrden'),
                               (N'DetallesOrdenReposicion'), (N'OrdenesReposicion'),
                               (N'Libros'), (N'Generos'), (N'Clientes'), (N'Proveedores')) AS x(t);
     OPEN c;
@@ -417,6 +418,17 @@ BEGIN TRY
     JOIN Libros l ON l.LIB_ID = o.Lib
     JOIN OrdenesReposicion r ON r.OR_ID = o.OrdenId
     JOIN ProveedoresLibros pl ON pl.PROV_ID = r.OR_PROV_ID AND pl.LIB_ID = o.Lib;
+
+    -- Correos al proveedor: la 1 y la 4 se pidieron por correo, y de la 4 ya se reclamó lo que falta. La 2 se pidió por teléfono.
+    INSERT INTO EnviosOrden (OR_ID, ENV_Fecha, ENV_Tipo, ENV_Usuario, ENV_Email, ENV_Nota)
+    SELECT o.OR_ID, e.Fecha, e.Tipo, e.Usuario, p.PER_Mail, e.Nota
+    FROM (VALUES (1, DATEADD(MINUTE, 630, DATEADD(DAY, -14, @hoy)), N'PEDIDO',  @nA, NULL),
+                 (4, DATEADD(MINUTE, 620, DATEADD(DAY, -6, @hoy)),  N'PEDIDO',  @nA, NULL),
+                 (4, DATEADD(MINUTE, 600, @b2),                     N'RECLAMO', @nB, N'Los necesitamos antes del fin de semana.')) e(OrdenId, Fecha, Tipo, Usuario, Nota)
+    JOIN OrdenesReposicion o ON o.OR_ID = e.OrdenId
+    JOIN Proveedores pr ON pr.PROV_ID = o.OR_PROV_ID
+    JOIN Personas p ON p.PER_ID = pr.PER_ID
+    ORDER BY e.Fecha;
 
     -- Una entrega por orden: la 1 llegó completa; de la 4 faltan 4 ejemplares del libro 15.
     INSERT INTO RecepcionesOrden (OR_ID, REC_Fecha, REC_Usuario, REC_Remito)

@@ -9,7 +9,7 @@ namespace Vista
     /// </summary>
     internal static class DlgFechaOrden
     {
-        private const int Ancho = 520, Margen = 16;
+        internal const int Ancho = 520, Margen = 16;
 
         /// <summary>Confirma la emisión: por correo o por otro medio, con la fecha propuesta según el plazo del proveedor.</summary>
         public static (bool EnviarEmail, DateTime? Fecha)? Emitir(IWin32Window owner, string numero, ProveedorContactoDTO proveedor)
@@ -74,7 +74,7 @@ namespace Vista
             return dlg.ShowDialog(owner) == DialogResult.OK ? (fecha.Value.Date, primera ? null : motivo.Text.Trim()) : null;
         }
 
-        private static Form Ventana(string titulo, int alto) => new()
+        internal static Form Ventana(string titulo, int alto) => new()
         {
             Text = titulo,
             FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -85,7 +85,7 @@ namespace Vista
             ClientSize = new Size(Ancho, alto),
         };
 
-        private static Label Texto(string texto, int y, int alto) => new()
+        internal static Label Texto(string texto, int y, int alto) => new()
         {
             Text = texto, Location = new Point(Margen, y), Size = new Size(Ancho - 2 * Margen, alto), AutoEllipsis = true,
         };
@@ -95,12 +95,12 @@ namespace Vista
             Format = DateTimePickerFormat.Short, MinDate = minima, Value = valor, Location = new Point(Margen, y), Size = new Size(170, 27),
         };
 
-        private static Button Boton(string texto, DialogResult resultado, int ancho) => new()
+        internal static Button Boton(string texto, DialogResult resultado, int ancho) => new()
         {
             Text = texto, DialogResult = resultado, Size = new Size(ancho, 38),
         };
 
-        private static void Pie(Form dlg, Button[] botones)
+        internal static void Pie(Form dlg, Button[] botones)
         {
             var cancelar = Boton("Cancelar", DialogResult.Cancel, 100);
             var pie = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 56, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };

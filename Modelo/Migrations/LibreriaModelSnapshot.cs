@@ -553,6 +553,47 @@ namespace Modelo.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Modelo.EnvioOrden", b =>
+                {
+                    b.Property<int>("ENV_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ENV_ID"));
+
+                    b.Property<string>("ENV_Email")
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<DateTime>("ENV_Fecha")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ENV_Nota")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ENV_Tipo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("ENV_Usuario")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("OR_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("ENV_ID");
+
+                    b.HasIndex("OR_ID");
+
+                    b.ToTable("EnviosOrden", t =>
+                        {
+                            t.HasCheckConstraint("CK_EnviosOrden_Tipo", "[ENV_Tipo] IN (N'PEDIDO', N'RECLAMO')");
+                        });
+                });
+
             modelBuilder.Entity("Modelo.Genero", b =>
                 {
                     b.Property<int>("GEN_ID")
@@ -797,9 +838,6 @@ namespace Modelo.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("OR_FechaCancelacion")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("OR_FechaEnvioCorreo")
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("OR_FechaPrometida")
@@ -1638,6 +1676,17 @@ namespace Modelo.Migrations
                     b.Navigation("DEV_Venta");
                 });
 
+            modelBuilder.Entity("Modelo.EnvioOrden", b =>
+                {
+                    b.HasOne("Modelo.OrdenReposicion", "ENV_Orden")
+                        .WithMany("OR_Envios")
+                        .HasForeignKey("OR_ID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ENV_Orden");
+                });
+
             modelBuilder.Entity("Modelo.Libro", b =>
                 {
                     b.HasOne("Modelo.Genero", "LIB_Genero")
@@ -1882,6 +1931,8 @@ namespace Modelo.Migrations
             modelBuilder.Entity("Modelo.OrdenReposicion", b =>
                 {
                     b.Navigation("OR_Detalles");
+
+                    b.Navigation("OR_Envios");
 
                     b.Navigation("OR_Recepciones");
                 });

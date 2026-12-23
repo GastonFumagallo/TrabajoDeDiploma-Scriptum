@@ -35,6 +35,7 @@ namespace Controladora
         public const string PermisoCancelar = "CancelarOrden";
         public const string PermisoAnularRecepcion = "AnularRecepcionOrden";
         public const string MensajeVersion = "Otro usuario modificó la orden. Se cargaron los datos actuales.";
+        private const string SinEmail = "El proveedor no tiene un email cargado.";
 
         #region Consultas
 
@@ -104,7 +105,11 @@ namespace Controladora
                     MotivoCancelacion = o.OR_MotivoCancelacion,
                     MotivoCierre = o.OR_MotivoCierre,
                     MontoRecibido = o.OR_Recepciones.Where(r => !r.REC_Anulada).SelectMany(r => r.REC_Detalles).Sum(d => (decimal?)(d.DRE_Cantidad * d.DRE_Costo)) ?? 0m,
-                    FechaEnvioCorreo = o.OR_FechaEnvioCorreo,
+                    UltimoEnvio = o.OR_Envios.OrderByDescending(e => e.ENV_ID).Select(e => new EnvioOrdenDTO
+                    {
+                        Fecha = e.ENV_Fecha, Tipo = e.ENV_Tipo, Usuario = e.ENV_Usuario, Email = e.ENV_Email, Nota = e.ENV_Nota,
+                    }).FirstOrDefault(),
+                    PedidoEnviado = o.OR_Envios.Any(e => e.ENV_Tipo == TipoEnvioOrden.Pedido),
                     TieneRecepciones = o.OR_Recepciones.Any(),
                     FechaPedido = o.OR_FechaSolicitud ?? o.OR_Fecha,
                     FechaPrometida = o.OR_FechaPrometida,
@@ -156,6 +161,60 @@ namespace Controladora
                 })
                 .ToListAsync(ct);
         }
+
+        /// <summary>Correos que salieron por la orden, el más nuevo primero.</summary>
+        public async Task<List<EnvioOrdenDTO>> ObtenerEnviosAsync(int ordenId, CancellationToken ct = default)
+        {
+            await using var db = new Libreria();
+            return await db.EnviosOrden.AsNoTracking()
+                .Where(e => e.OR_ID == ordenId)
+                .OrderByDescending(e => e.ENV_ID)
+                .Select(e => new EnvioOrdenDTO { Fecha = e.ENV_Fecha, Tipo = e.ENV_Tipo, Usuario = e.ENV_Usuario, Email = e.ENV_Email, Nota = e.ENV_Nota })
+                .ToListAsync(ct);
+        }
+
+        /// <summary>El pedido en PDF, con los datos guardados. null si la orden ya no existe.</summary>
+        public async Task<(string NombreArchivo, byte[] Contenido)?> GenerarPdfAsync(int ordenId, CancellationToken ct = default)
+        {
+            await using var db = new Libreria();
+            return await LeerPedidoAsync(db, ordenId, ct) is { } pedido ? ArmarPdf(pedido) : null;
+        }
+
+        /// <summary>Lo que se le comunica al proveedor, en el PDF o por correo.</summary>
+        private sealed record PedidoGuardado(string Numero, int Version, string Estado, DateTime Fecha, DateTime? FechaPrometida, string? Observaciones,
+            string Proveedor, string? Cuit, string Email, bool YaEnviado, List<(string Titulo, string? Codigo, int Cantidad, int Recibido)> Items);
+
+        private static async Task<PedidoGuardado?> LeerPedidoAsync(Libreria db, int ordenId, CancellationToken ct)
+        {
+            var o = await db.OrdenesReposicion.AsNoTracking()
+                .Where(x => x.OR_ID == ordenId)
+                .Select(x => new
+                {
+                    x.OR_Version,
+                    x.OR_Estado,
+                    Fecha = x.OR_FechaSolicitud ?? x.OR_Fecha,
+                    x.OR_FechaPrometida,
+                    x.OR_Observaciones,
+                    Proveedor = x.OR_Proveedor.PROV_Empresa != "" ? x.OR_Proveedor.PROV_Empresa : x.OR_Proveedor.PER_Proveedor.PER_Nombre,
+                    Cuit = x.OR_Proveedor.PROV_CUIT,
+                    Email = x.OR_Proveedor.PER_Proveedor.PER_Mail,
+                    YaEnviado = x.OR_Envios.Any(e => e.ENV_Tipo == TipoEnvioOrden.Pedido),
+                    Items = x.OR_Detalles.OrderBy(d => d.DOR_ID).Select(d => new
+                    {
+                        d.DOR_Libro.LIB_Titulo,
+                        d.DOR_Libro.LIB_ISBN,
+                        d.DOR_CantidadPedida,
+                        Recibido = d.DOR_Recepciones.Where(r => !r.DRE_Recepcion.REC_Anulada).Sum(r => (int?)r.DRE_Cantidad) ?? 0,
+                    }).ToList(),
+                })
+                .SingleOrDefaultAsync(ct);
+            return o == null ? null : new PedidoGuardado(OrdenReposicion.FormatearNumero(ordenId), o.OR_Version, o.OR_Estado, o.Fecha, o.OR_FechaPrometida,
+                o.OR_Observaciones, o.Proveedor, o.Cuit, o.Email, o.YaEnviado,
+                o.Items.Select(i => (i.LIB_Titulo, i.LIB_ISBN, i.DOR_CantidadPedida, i.Recibido)).ToList());
+        }
+
+        private static (string NombreArchivo, byte[] Contenido) ArmarPdf(PedidoGuardado p) =>
+            ($"{p.Numero}.pdf", PedidoPdf.Crear(new DatosPedidoPdf(p.Numero, p.Fecha, p.Estado, p.Proveedor, p.Cuit, p.Observaciones, p.FechaPrometida, p.Items)));
 
         public async Task<List<ProveedorContactoDTO>> ObtenerProveedoresAsync(bool incluirInactivos, CancellationToken ct = default)
         {
@@ -366,7 +425,7 @@ namespace Controladora
 
         /// <summary>
         /// Emite la orden. Sin correo, sólo la pasa a Solicitada. Con correo son tres pasos: la marca Solicitada y lo confirma,
-        /// envía el correo fuera de toda transacción (no se puede deshacer) y guarda la fecha de envío. Así el proveedor nunca
+        /// envía el correo fuera de toda transacción (no se puede deshacer) y lo guarda en el historial. Así el proveedor nunca
         /// recibe un pedido que otro usuario acaba de cancelar. Si el correo no sale, la orden vuelve a borrador y se
         /// devuelve el motivo (la pantalla ofrece marcarla igual).
         /// </summary>
@@ -375,6 +434,7 @@ namespace Controladora
             CancellationToken ct = default)
         {
             PermisoService.Instancia.Exigir(PermisoGenerar);
+            string usuario = UsuarioDeSesion();
             SolicitudReposicionEmail? correo = null;
 
             await using (var db = new Libreria())
@@ -383,13 +443,12 @@ namespace Controladora
                 var (orden, rechazo) = await BloquearAsync(db, ordenId, version, ct);
                 if (orden == null) return rechazo!;
                 if (orden.Emitir(DateTime.Now, fechaPrometida) is string motivo) return ResultadoOperacion.Error(motivo);
+                await db.SaveChangesAsync(ct);
                 if (enviarEmail)
                 {
-                    correo = await ArmarCorreoAsync(db, ordenId, ct);
-                    if (string.IsNullOrWhiteSpace(correo.EmailProveedor))
-                        return ResultadoOperacion.Error("El proveedor no tiene un email cargado.");
+                    correo = ArmarCorreo((await LeerPedidoAsync(db, ordenId, ct))!, TipoEnvioOrden.Pedido, null);   // ya con lo que se acaba de emitir
+                    if (string.IsNullOrWhiteSpace(correo.EmailProveedor)) return ResultadoOperacion.Error(SinEmail);
                 }
-                await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
             }
             if (correo == null) return ResultadoOperacion.Ok(ordenId, "Orden marcada como solicitada.");
@@ -415,15 +474,57 @@ namespace Controladora
             }
 
             // Es sólo un dato informativo: no cambia la versión, para no rechazarle la recepción a quien ya abrió la orden.
-            bool fechaGuardada = await IntentarAsync(async () =>
-            {
-                await using var db = new Libreria();
-                await db.OrdenesReposicion.Where(o => o.OR_ID == ordenId)
-                    .ExecuteUpdateAsync(u => u.SetProperty(o => o.OR_FechaEnvioCorreo, DateTime.Now), CancellationToken.None);
-            });
-            return ResultadoOperacion.Ok(ordenId, fechaGuardada
+            bool registrado = await IntentarAsync(() => RegistrarEnvioAsync(ordenId, TipoEnvioOrden.Pedido, usuario, correo.EmailProveedor, null));
+            return ResultadoOperacion.Ok(ordenId, registrado
                 ? "Orden emitida y enviada al proveedor."
-                : "El correo se envió al proveedor: no hace falta repetir el pedido. No se pudo guardar la fecha de envío.");
+                : "El correo se envió al proveedor: no hace falta repetir el pedido. No se pudo guardar el envío en el historial.");
+        }
+
+        /// <summary>
+        /// Le manda otro correo al proveedor por una orden que espera mercadería: el pedido de nuevo, o el reclamo de lo que
+        /// falta si está atrasada. No cambia la orden. Sólo queda en el historial si salió.
+        /// </summary>
+        /// <param name="tipo">Ver <see cref="TipoEnvioOrden"/>.</param>
+        public async Task<ResultadoOperacion> EnviarCorreoAsync(int ordenId, int version, string tipo, string? nota, CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoGenerar);
+            string usuario = UsuarioDeSesion();
+            nota = string.IsNullOrWhiteSpace(nota) ? null : nota.Trim();
+            if (nota?.Length > EnvioOrden.MaximoNota)
+                return ResultadoOperacion.Error($"La nota puede tener hasta {EnvioOrden.MaximoNota} caracteres.");
+
+            PedidoGuardado? pedido;
+            await using (var db = new Libreria())
+                pedido = await LeerPedidoAsync(db, ordenId, ct);
+            if (pedido == null) return ResultadoOperacion.Error("La orden ya no existe.");
+            if (pedido.Version != version) return ResultadoOperacion.Conflicto(MensajeVersion);
+            if (!EstadoOrden.EnEspera.Contains(pedido.Estado))
+                return ResultadoOperacion.Error($"La orden está {EstadoOrden.Descripcion(pedido.Estado).ToLower()} y no espera mercadería.");
+            var correo = ArmarCorreo(pedido, tipo, nota);
+            if (tipo == TipoEnvioOrden.Reclamo && correo.DiasAtraso == 0) return ResultadoOperacion.Error("La orden no está atrasada.");
+            if (string.IsNullOrWhiteSpace(correo.EmailProveedor)) return ResultadoOperacion.Error(SinEmail);
+
+            // Desde acá no se cancela: hay que saber si el correo salió.
+            if (await EnviarCorreo(correo, CancellationToken.None) is string error) return ResultadoOperacion.Error(error);
+            bool registrado = await IntentarAsync(() => RegistrarEnvioAsync(ordenId, tipo, usuario, correo.EmailProveedor, nota));
+            return ResultadoOperacion.Ok(ordenId, !registrado
+                ? "El correo se envió al proveedor: no hace falta repetirlo. No se pudo guardar el envío en el historial."
+                : tipo == TipoEnvioOrden.Reclamo ? $"Reclamo enviado a {correo.EmailProveedor}." : $"Pedido enviado a {correo.EmailProveedor}.");
+        }
+
+        private static async Task RegistrarEnvioAsync(int ordenId, string tipo, string usuario, string email, string? nota)
+        {
+            await using var db = new Libreria();
+            db.EnviosOrden.Add(new EnvioOrden
+            {
+                OR_ID = ordenId,
+                ENV_Fecha = DateTime.Now,
+                ENV_Tipo = tipo,
+                ENV_Usuario = usuario,
+                ENV_Email = email.Length > EnvioOrden.MaximoEmail ? email[..EnvioOrden.MaximoEmail] : email,
+                ENV_Nota = nota,
+            });
+            await db.SaveChangesAsync();
         }
 
         /// <summary>
@@ -446,25 +547,23 @@ namespace Controladora
         internal Func<SolicitudReposicionEmail, CancellationToken, Task<string?>> EnviarCorreo { get; set; } =
             ServiciosOrdenReposicion.EnviarSolicitudReposicionAsync;
 
-        private static async Task<SolicitudReposicionEmail> ArmarCorreoAsync(Libreria db, int ordenId, CancellationToken ct)
+        /// <summary>El pedido va con el PDF. El reclamo lleva sólo lo que falta y sin PDF, que lista el pedido completo.</summary>
+        private static SolicitudReposicionEmail ArmarCorreo(PedidoGuardado p, string tipo, string? nota)
         {
-            var orden = await db.OrdenesReposicion.AsNoTracking()
-                .Where(o => o.OR_ID == ordenId)
-                .Select(o => new
-                {
-                    Email = o.OR_Proveedor.PER_Proveedor.PER_Mail,
-                    Nombre = o.OR_Proveedor.PROV_Empresa != "" ? o.OR_Proveedor.PROV_Empresa : o.OR_Proveedor.PER_Proveedor.PER_Nombre,
-                    o.OR_Observaciones,
-                    Items = o.OR_Detalles.Select(d => new { d.DOR_Libro.LIB_Titulo, d.DOR_Libro.LIB_ISBN, d.DOR_CantidadPedida }).ToList(),
-                })
-                .SingleAsync(ct);
+            bool reclamo = tipo == TipoEnvioOrden.Reclamo;
             return new SolicitudReposicionEmail
             {
-                NumeroOrden = OrdenReposicion.FormatearNumero(ordenId),
-                EmailProveedor = orden.Email,
-                NombreProveedor = orden.Nombre,
-                Observaciones = orden.OR_Observaciones,
-                Items = orden.Items.Select(i => (i.LIB_Titulo, i.LIB_ISBN, i.DOR_CantidadPedida)).ToList(),
+                NumeroOrden = p.Numero,
+                EmailProveedor = p.Email,
+                NombreProveedor = p.Proveedor,
+                Observaciones = p.Observaciones,
+                Tipo = tipo,
+                EsReenvio = p.YaEnviado,
+                FechaPrometida = p.FechaPrometida,
+                DiasAtraso = OrdenReposicion.DiasDeAtraso(p.Estado, p.FechaPrometida, DateTime.Today),
+                Nota = nota,
+                Items = reclamo ? p.Items.Where(i => i.Recibido < i.Cantidad).ToList() : p.Items,
+                Adjunto = reclamo ? null : ArmarPdf(p),
             };
         }
 

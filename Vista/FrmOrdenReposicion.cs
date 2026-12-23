@@ -60,6 +60,8 @@ namespace Vista
         private bool cerradaConFaltante;
         private OrdenReposicionDetalleDTO? guardada;   // lo último que se leyó de la base
         private readonly ToolTip ayuda = new();
+        private readonly ContextMenuStrip menuCorreo = new();
+        private readonly ToolStripMenuItem miReenviar = new(), miReclamar = new("Reclamar lo pendiente");
         private bool cargando = true;
 
         /// <summary>Id de la orden (null mientras es una orden nueva sin guardar). Lo usa el inventario para re-seleccionarla.</summary>
@@ -189,9 +191,9 @@ namespace Vista
                 EstadoOrden.Recibida => $"Recibida el {orden.FechaRecepcion:dd/MM/yyyy HH:mm} por {orden.UsuarioRecepcion}." +
                                         (orden.MotivoCierre == null ? "" : $"\nCerrada con faltante: {orden.MotivoCierre}"),
                 EstadoOrden.RecibidaParcial => $"Última entrega el {orden.FechaRecepcion:dd/MM/yyyy HH:mm}, por {orden.UsuarioRecepcion}. " +
-                                               $"Faltan {orden.Items.Sum(i => i.Pendiente)} unidad(es).",
+                                               $"Faltan {orden.Items.Sum(i => i.Pendiente)} unidad(es).\n{UltimoCorreo(orden)}",
                 EstadoOrden.Cancelada => $"Cancelada: {orden.MotivoCancelacion}",
-                EstadoOrden.Solicitada => orden.FechaEnvioCorreo is DateTime envio ? $"Enviada por correo el {envio:dd/MM/yyyy HH:mm}." : "Solicitada. Sin envío de correo registrado.",
+                EstadoOrden.Solicitada => UltimoCorreo(orden),
                 _ => string.Empty,
             };
 
@@ -204,6 +206,10 @@ namespace Vista
             await CargarPreciosProveedorAsync();
             modificado = false;
         }
+
+        private static string UltimoCorreo(OrdenReposicionDetalleDTO orden) => orden.UltimoEnvio is { } envio
+            ? $"Último correo: {envio.TipoTexto.ToLower()}, {envio.Fecha:dd/MM/yyyy HH:mm} ({envio.Usuario ?? "—"})."
+            : "Sin envío de correo registrado.";
 
         private async Task CargarPreciosProveedorAsync()
         {
@@ -226,7 +232,13 @@ namespace Vista
 
             btnGuardar.Click += async (_, _) => await GuardarAsync(mostrarMensaje: true);
             lnkEntrega.LinkClicked += async (_, _) => await CambiarFechaAsync();
-            Disposed += (_, _) => ayuda.Dispose();
+            Disposed += (_, _) => { ayuda.Dispose(); menuCorreo.Dispose(); };
+            btnPdf.Click += async (_, _) => await GuardarPdfAsync();
+            btnEnvios.Click += async (_, _) => await VerEnviosAsync();
+            btnCorreo.Click += (_, _) => menuCorreo.Show(btnCorreo, new Point(0, btnCorreo.Height));
+            miReenviar.Click += async (_, _) => await EnviarCorreoAsync(TipoEnvioOrden.Pedido);
+            miReclamar.Click += async (_, _) => await EnviarCorreoAsync(TipoEnvioOrden.Reclamo);
+            menuCorreo.Items.AddRange([miReenviar, miReclamar]);
             btnEmitir.Click += async (_, _) => await EmitirAsync();
             btnRecibir.Click += async (_, _) => await RecibirAsync();
             btnRecepciones.Click += async (_, _) => await VerRecepcionesAsync();
@@ -315,6 +327,13 @@ namespace Vista
             btnCerrar.Text = modoRecepcion ? "Cancelar" : "Cerrar";
 
             MostrarEntrega();
+            // Lo que va al proveedor se arma con lo guardado; mientras se carga una entrega no tiene lugar.
+            btnPdf.Visible = !modoRecepcion && (OrdenId != null || editable);
+            btnCorreo.Visible = !modoRecepcion && PuedeGenerar && EstadoOrden.EnEspera.Contains(estado);
+            btnEnvios.Visible = !modoRecepcion && guardada?.UltimoEnvio != null;
+            miReenviar.Text = guardada?.PedidoEnviado == true ? "Reenviar el pedido" : "Enviar el pedido";
+            miReclamar.Enabled = guardada?.DiasAtraso > 0;
+            miReclamar.Text = miReclamar.Enabled ? "Reclamar lo pendiente" : "Reclamar lo pendiente (no está atrasada)";
 
             if (modoRecepcion)
                 lblInfoEstado.Text = "Cargue lo que llegó en esta entrega. Si todavía falta algo, la orden queda abierta.";
@@ -719,6 +738,93 @@ namespace Vista
                 if (!r.Exito) MessageBox.Show(r.Mensaje, "Fecha prometida", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 await RecargarAsync(orden.OrdenId, r.Mensaje);
             }, "No se pudo cambiar la fecha prometida.");
+        }
+
+        /// <summary>Guarda el pedido en PDF. Sale de la base: si hay cambios sin guardar, primero los guarda.</summary>
+        private async Task GuardarPdfAsync()
+        {
+            if (ocupado || modoRecepcion) return;
+            if (Editable && (modificado || OrdenId == null))
+            {
+                if (MessageBox.Show("Hay cambios sin guardar. Se guardará la orden antes de crear el PDF. ¿Continuar?",
+                        "Guardar PDF", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    return;
+                if (!await GuardarAsync(mostrarMensaje: false)) return;
+            }
+            if (OrdenId is not int ordenId) return;
+
+            using var dialogo = new SaveFileDialog { Filter = "PDF|*.pdf", FileName = $"{OrdenReposicion.FormatearNumero(ordenId)}.pdf" };
+            if (dialogo.ShowDialog(this) != DialogResult.OK) return;
+
+            await EjecutarAsync(async () =>
+            {
+                if (await OrdenReposicionService.Instancia.GenerarPdfAsync(ordenId, cts.Token) is not var (_, contenido))
+                {
+                    MessageBox.Show("La orden ya no existe.", "Guardar PDF", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                try
+                {
+                    await File.WriteAllBytesAsync(dialogo.FileName, contenido, cts.Token);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    MessageBox.Show($"No se pudo escribir {dialogo.FileName}.\n\nSi está abierto en otro programa, ciérrelo; si no, elija otra carpeta.",
+                        "Guardar PDF", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                if (MessageBox.Show("El PDF se guardó. ¿Abrirlo?", "Guardar PDF", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dialogo.FileName) { UseShellExecute = true });
+                }
+                catch (Win32Exception)
+                {
+                    MessageBox.Show("El PDF se guardó, pero Windows no pudo abrirlo.", "Guardar PDF", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }, "No se pudo crear el PDF.");
+        }
+
+        private async Task EnviarCorreoAsync(string tipo)
+        {
+            if (ocupado || modoRecepcion || guardada is not { } orden) return;
+            string? email = ProveedorSeleccionado?.Email;
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                MessageBox.Show("El proveedor no tiene un email cargado. Cárguelo en la ficha del proveedor y vuelva a abrir la orden.",
+                    "Enviar correo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            var (enviar, nota) = DlgEnviarCorreo.Pedir(this, orden, email, tipo);
+            if (!enviar) return;
+
+            await EjecutarAsync(async () =>
+            {
+                var r = await OrdenReposicionService.Instancia.EnviarCorreoAsync(orden.OrdenId, version, tipo, nota, cts.Token);
+                MessageBox.Show(r.Mensaje, r.Exito ? "Correo enviado" : "No se envió el correo",
+                    MessageBoxButtons.OK, r.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                if (r.Exito || r.Desactualizada) await RecargarAsync(orden.OrdenId, r.Mensaje);
+            }, "No se pudo enviar el correo.");
+        }
+
+        private async Task VerEnviosAsync()
+        {
+            if (OrdenId is not int ordenId) return;
+            await EjecutarAsync(async () =>
+            {
+                var envios = await OrdenReposicionService.Instancia.ObtenerEnviosAsync(ordenId, cts.Token);
+                using var dlg = new DlgGrilla($"Correos enviados por {OrdenReposicion.FormatearNumero(ordenId)}",
+                    envios.Select(e => new { e.Fecha, Tipo = e.TipoTexto, Usuario = e.Usuario ?? "—", Email = e.Email ?? "—", e.Nota }).ToList(), g =>
+                    {
+                        g.Columns["Fecha"]!.DefaultCellStyle.Format = "dd/MM/yyyy HH:mm";
+                        g.Columns["Email"]!.HeaderText = "Destinatario";
+                        foreach (var (columna, ancho) in new[] { ("Fecha", 105), ("Tipo", 60), ("Usuario", 70), ("Email", 175), ("Nota", 200) })
+                            g.Columns[columna]!.FillWeight = ancho;
+                        g.Columns["Nota"]!.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+                        g.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
+                    }, new Size(1100, 340));
+                dlg.ShowDialog(this);
+            }, "No se pudieron cargar los envíos.");
         }
 
         /// <summary>Primer clic: entra en modo recepción. Segundo clic: confirma y registra todo en una transacción.</summary>

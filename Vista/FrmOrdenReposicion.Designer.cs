@@ -37,6 +37,10 @@ namespace Vista
             cbProveedor = new ComboBox();
             lblContacto = new Label();
             lnkEntrega = new LinkLabel();
+            panelEnvios = new FlowLayoutPanel();
+            btnPdf = new Button();
+            btnCorreo = new Button();
+            btnEnvios = new Button();
             panelCarga = new Panel();
             lblBuscarTitulo = new Label();
             txtBuscar = new TextBox();
@@ -95,6 +99,7 @@ namespace Vista
             panelCabecera.Controls.Add(cbProveedor);
             panelCabecera.Controls.Add(lblContacto);
             panelCabecera.Controls.Add(lnkEntrega);
+            panelCabecera.Controls.Add(panelEnvios);
             panelCabecera.Dock = DockStyle.Top;
             panelCabecera.Location = new Point(0, 0);
             panelCabecera.Name = "panelCabecera";
@@ -180,6 +185,44 @@ namespace Vista
             lnkEntrega.Size = new Size(0, 20);
             lnkEntrega.TabIndex = 7;
             lnkEntrega.Visible = false;
+            //
+            // panelEnvios
+            //
+            panelEnvios.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            panelEnvios.Controls.Add(btnEnvios);
+            panelEnvios.Controls.Add(btnCorreo);
+            panelEnvios.Controls.Add(btnPdf);
+            panelEnvios.FlowDirection = FlowDirection.RightToLeft;
+            panelEnvios.Location = new Point(780, 112);
+            panelEnvios.Name = "panelEnvios";
+            panelEnvios.Size = new Size(412, 29);
+            panelEnvios.TabIndex = 8;
+            panelEnvios.WrapContents = false;
+            //
+            // btnEnvios
+            //
+            btnEnvios.Margin = new Padding(4, 0, 4, 0);
+            btnEnvios.Name = "btnEnvios";
+            btnEnvios.Size = new Size(110, 28);
+            btnEnvios.TabIndex = 2;
+            btnEnvios.Text = "Ver envíos";
+            //
+            // btnCorreo
+            //
+            btnCorreo.Margin = new Padding(4, 0, 4, 0);
+            btnCorreo.Name = "btnCorreo";
+            btnCorreo.Size = new Size(140, 28);
+            btnCorreo.TabIndex = 1;
+            btnCorreo.Text = "Enviar correo ▾";
+            //
+            // btnPdf
+            //
+            btnPdf.Margin = new Padding(4, 0, 4, 0);
+            btnPdf.Name = "btnPdf";
+            btnPdf.Size = new Size(120, 28);
+            btnPdf.TabIndex = 0;
+            btnPdf.Tag = "Neutro";
+            btnPdf.Text = "Guardar PDF";
             //
             // panelCarga
             //
@@ -663,6 +706,10 @@ namespace Vista
         private Panel panelPie;
         private Label lblObservacionesTitulo;
         private TextBox txtObservaciones;
+        private FlowLayoutPanel panelEnvios;
+        private Button btnPdf;
+        private Button btnCorreo;
+        private Button btnEnvios;
         private Label lblInfoEstado;
         private Label lblRemito;
         private TextBox txtRemito;
