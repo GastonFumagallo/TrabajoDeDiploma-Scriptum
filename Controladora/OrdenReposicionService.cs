@@ -509,7 +509,7 @@ namespace Controladora
             bool registrado = await IntentarAsync(() => RegistrarEnvioAsync(ordenId, tipo, usuario, correo.EmailProveedor, nota));
             return ResultadoOperacion.Ok(ordenId, !registrado
                 ? "El correo se envió al proveedor: no hace falta repetirlo. No se pudo guardar el envío en el historial."
-                : tipo == TipoEnvioOrden.Reclamo ? "Reclamo enviado al proveedor." : "Pedido enviado al proveedor.");
+                : tipo == TipoEnvioOrden.Reclamo ? $"Reclamo enviado a {correo.EmailProveedor}." : $"Pedido enviado a {correo.EmailProveedor}.");
         }
 
         private static async Task RegistrarEnvioAsync(int ordenId, string tipo, string usuario, string email, string? nota)
