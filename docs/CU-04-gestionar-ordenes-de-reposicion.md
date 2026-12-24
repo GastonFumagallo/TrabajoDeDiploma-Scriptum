@@ -55,7 +55,8 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 1. La orden queda en el estado que corresponde (ver sección 8) y con su versión aumentada en 1.
 2. Por cada entrega se persiste una **`RecepcionOrden`** con sus renglones, el stock de cada libro sube por lo que llegó y se
    registra un `MovimientoStock` con la referencia de la orden (`OC-000123`).
-3. Si se eligió actualizar costos, cambian el último costo del libro y el precio pactado con ese proveedor.
+3. Si se eligió actualizar costos, cambian el último costo del libro y el precio pactado con ese proveedor. Los dos
+   quedan en la trazabilidad del libro, con el número de orden.
    Si algún costo cambió, la entrega guarda el costo y el precio de venta anteriores.
 4. Si se anula una entrega, queda marcada con fecha, usuario y motivo. Su stock sale con un movimiento *Anulación de recepción*
    y la orden se recalcula con las que siguen vigentes.
@@ -322,3 +323,4 @@ programa contra una base de prueba.
 | CP-46 | Revisar dos veces la misma entrega | Precio ya cambiado de $ 200 a $ 240 | No propone ni cambia otra vez. |
 | CP-47 | Ficha abierta antes de cambiar el precio | Se guarda la ficha con el precio viejo | Se rechaza y queda el precio nuevo. |
 | CP-48 | Recibir con costos distintos y revisar los precios | Tres aumentos, una baja y un costo igual | Muestra cuatro libros, con tres marcados; el que igualó el costo no aparece. |
+| CP-49 | Trazabilidad de lo que cambia una entrega | Costo y proveedor de $ 100 a $ 120; proveedor que no figuraba en el libro | Registra los dos valores juntos, con la orden; registra que se agregó. |
