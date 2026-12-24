@@ -16,14 +16,14 @@ namespace Controladora
     /// <summary>Pedido al proveedor en PDF, para imprimir, guardar o adjuntar al correo.</summary>
     public static class PedidoPdf
     {
-        private static readonly BaseColor Azul = new(52, 73, 94);
+        internal static readonly BaseColor Azul = new(52, 73, 94);
 
         /// <summary>iTextSharp lee los nombres de las fuentes en windows-1252, que .NET no trae registrada.</summary>
         static PedidoPdf() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
         public static byte[] Crear(DatosPedidoPdf datos)
         {
-            BaseFont normal = Fuente("arial.ttf", BaseFont.HELVETICA), negrita = Fuente("arialbd.ttf", BaseFont.HELVETICA_BOLD);
+            var (normal, negrita) = Fuentes();
             var texto = new Font(normal, 10);
             var encabezado = new Font(negrita, 10, Font.NORMAL, BaseColor.WHITE);
 
@@ -78,6 +78,9 @@ namespace Controladora
             _ => null,
         };
 
+        internal static (BaseFont Normal, BaseFont Negrita) Fuentes() =>
+            (Fuente("arial.ttf", BaseFont.HELVETICA), Fuente("arialbd.ttf", BaseFont.HELVETICA_BOLD));
+
         /// <summary>Arial incrustada: la Helvetica del PDF no tiene letras como la «ř» y las omite sin avisar.</summary>
         private static BaseFont Fuente(string archivo, string alternativa)
         {
@@ -88,7 +91,7 @@ namespace Controladora
         }
 
         /// <summary>Pie numerado y, si corresponde, la marca arriba a la derecha de cada página.</summary>
-        private sealed class Pagina(BaseFont normal, BaseFont negrita, string pie, string? marca) : PdfPageEventHelper
+        internal sealed class Pagina(BaseFont normal, BaseFont negrita, string pie, string? marca) : PdfPageEventHelper
         {
             public override void OnEndPage(PdfWriter writer, Document document)
             {

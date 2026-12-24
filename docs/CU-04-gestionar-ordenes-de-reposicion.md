@@ -110,6 +110,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 
 **A7 — Ver las entregas**
 1. El actor presiona "Recepciones" y ve cada entrega con su remito y sus libros. Las anuladas figuran en gris, con el motivo.
+2. Desde ahí puede devolver libros de una entrega al proveedor (CU-05).
 
 **A8 — Anular una entrega mal cargada** (desde A7)
 1. El actor elige la entrega y presiona "Anular entrega".
@@ -182,6 +183,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | E19 | A14 | El archivo está abierto en otro programa. | Lo informa y no lo modifica. La orden queda igual. |
 | E20 | 6, A12, A13 | El servidor de correo no responde en 30 segundos. | Avisa que el correo pudo haber salido igual y que hay que confirmarlo con el proveedor antes de repetirlo. Sigue como E4 o E16. |
 | E21 | A16 | Otro usuario cambió o dio de baja un libro después de abrir la lista. | Ese libro no se toca y se nombra en el aviso. Los demás se guardan. |
+| E22 | A8 | De esa entrega ya se devolvieron libros al proveedor (CU-05). | Nombra la devolución. No se anula nada. |
 
 ---
 

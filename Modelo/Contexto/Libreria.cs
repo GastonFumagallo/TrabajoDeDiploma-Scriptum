@@ -44,6 +44,8 @@ namespace Modelo.Contexto
 
         public virtual DbSet<RecepcionOrden> RecepcionesOrden { get; set; }
         public virtual DbSet<EnvioOrden> EnviosOrden { get; set; }
+        public virtual DbSet<DevolucionProveedor> DevolucionesProveedor { get; set; }
+        public virtual DbSet<DetalleDevolucionProveedor> DetallesDevolucionProveedor { get; set; }
 
         public virtual DbSet<DetalleRecepcion> DetallesRecepcion { get; set; }
         public virtual DbSet<MovimientoStock> MovimientosStock { get; set; }
@@ -366,6 +368,30 @@ namespace Modelo.Contexto
                     t.HasCheckConstraint("CK_DetallesRecepcion_Cantidad", "[DRE_Cantidad] > 0");
                     t.HasCheckConstraint("CK_DetallesRecepcion_Costo", "[DRE_Costo] >= 0");
                 });
+            });
+
+            // Devoluciones a proveedores: salen de renglones de entregas, que no se borran mientras tengan alguna.
+            modelBuilder.Entity<DevolucionProveedor>(devolucion =>
+            {
+                devolucion.HasOne(d => d.DPR_Proveedor).WithMany().HasForeignKey(d => d.PROV_ID).OnDelete(DeleteBehavior.Restrict);
+                devolucion.HasIndex(d => d.DPR_Estado);
+                devolucion.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_DevolucionesProveedor_Motivo", "[DPR_Motivo] IN (N'FALLADO', N'EQUIVOCADO', N'SIN_VENDER')");
+                    t.HasCheckConstraint("CK_DevolucionesProveedor_Estado",
+                        "[DPR_Estado] IN (N'PENDIENTE', N'REPUESTA', N'ACREDITADA', N'RECHAZADA', N'ANULADA')");
+                    t.HasCheckConstraint("CK_DevolucionesProveedor_Credito",
+                        "([DPR_Estado] = N'ACREDITADA' AND [DPR_NotaCredito] IS NOT NULL AND [DPR_ImporteAcreditado] IS NOT NULL AND [DPR_ImporteAcreditado] > 0) " +
+                        "OR ([DPR_Estado] <> N'ACREDITADA' AND [DPR_NotaCredito] IS NULL AND [DPR_ImporteAcreditado] IS NULL)");
+                });
+            });
+
+            modelBuilder.Entity<DetalleDevolucionProveedor>(detalle =>
+            {
+                detalle.HasOne(d => d.DDP_Devolucion).WithMany(d => d.DPR_Detalles).HasForeignKey(d => d.DPR_ID).OnDelete(DeleteBehavior.Cascade);
+                detalle.HasOne(d => d.DDP_Recibido).WithMany(r => r.DRE_Devoluciones).HasForeignKey(d => d.DRE_ID).OnDelete(DeleteBehavior.Restrict);
+                detalle.HasIndex(d => new { d.DPR_ID, d.DRE_ID }).IsUnique();
+                detalle.ToTable(t => t.HasCheckConstraint("CK_DetallesDevolucionProveedor_Cantidad", "[DDP_Cantidad] > 0"));
             });
 
             // Historial de stock: nunca se borra junto con el libro.
