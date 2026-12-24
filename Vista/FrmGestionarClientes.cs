@@ -112,11 +112,13 @@ namespace Vista
             {
                 string? actual = cbFiltroExtra.SelectedItem as string;
                 var localidades = await servicio.ObtenerLocalidadesAsync(listado.Token);
+                listado.Token.ThrowIfCancellationRequested();   // la sección se cerró mientras esperaba
                 cbFiltroExtra.Items.Clear();
                 cbFiltroExtra.Items.Add(TodasLasLocalidades);
                 cbFiltroExtra.Items.AddRange(localidades.ToArray());
                 cbFiltroExtra.SelectedItem = actual != null && localidades.Contains(actual) ? actual : TodasLasLocalidades;
             }
+            catch (Exception cancelada) when (ManejadorErrores.EsCancelacion(cancelada, listado.Token)) { return; }
             catch (Exception ex)
             {
                 ManejadorErrores.Mostrar(this, ex, "No se pudieron cargar las localidades.");

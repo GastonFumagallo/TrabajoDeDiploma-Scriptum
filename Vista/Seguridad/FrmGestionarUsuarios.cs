@@ -117,10 +117,12 @@ namespace Vista.Seguridad
             try
             {
                 var grupos = await servicio.ObtenerGruposAsignablesAsync(listado.Token);
+                listado.Token.ThrowIfCancellationRequested();   // la sección se cerró mientras esperaba
                 cbFiltroExtra.Items.Add(TodosLosGrupos);
                 cbFiltroExtra.Items.AddRange(grupos.Cast<object>().ToArray());
                 cbFiltroExtra.SelectedIndex = 0;
             }
+            catch (Exception cancelada) when (ManejadorErrores.EsCancelacion(cancelada, listado.Token)) { return; }
             catch (Exception ex)
             {
                 ManejadorErrores.Mostrar(this, ex, "No se pudieron cargar los grupos.");
