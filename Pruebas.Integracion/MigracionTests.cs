@@ -420,6 +420,50 @@ namespace Pruebas.Integracion
             }
         }
 
+        [Fact(DisplayName = "Facturas de proveedores: permiso a los grupos que registran entregas, lo ya recibido no se reclama, y no se vuelve atrás con facturas")]
+        public async Task FacturasProveedor_Migracion()
+        {
+            await using var db = await BaseVaciaAsync();
+            try
+            {
+                var migrador = db.GetService<IMigrator>();
+                string anterior = db.Database.GetMigrations().Single(m => m.EndsWith("_DevolucionesProveedor"));
+                await migrador.MigrateAsync(anterior);
+                await db.Database.ExecuteSqlRawAsync(@"
+                    DECLARE @estado int = (SELECT TOP 1 EST_GRU_ID FROM Estados_Grupos WHERE EST_GRU_Nombre = N'Activo');
+                    INSERT INTO Grupos (GRU_Nombre, GRU_Descripcion, EST_GRU_ID) VALUES (N'Prueba recibe', N'', @estado), (N'Prueba vende', N'', @estado);
+                    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+                    SELECT a.ACC_ID, g.GRU_ID FROM Acciones a CROSS JOIN Grupos g WHERE a.ACC_Nombre = N'RegistrarRecepcionOrden' AND g.GRU_Nombre = N'Prueba recibe';
+                    INSERT INTO Personas (PER_Nombre, PER_Mail, PER_Telefono, PER_DNI) VALUES (N'x', N'', N'', 0);
+                    INSERT INTO Proveedores (PER_ID, PROV_Empresa, PROV_Activo, PROV_Version) VALUES (SCOPE_IDENTITY(), N'Sur', 1, 0);
+                    INSERT INTO OrdenesReposicion (OR_PROV_ID, OR_Fecha, OR_Estado, OR_Version) VALUES (SCOPE_IDENTITY(), GETDATE(), N'RECIBIDA', 0);
+                    INSERT INTO RecepcionesOrden (OR_ID, REC_Fecha, REC_Anulada) VALUES (SCOPE_IDENTITY(), GETDATE(), 0);");
+
+                await migrador.MigrateAsync();
+                Task<List<string>> GruposAsync(string accion) => db.Grupos.Where(g => g.Acciones.Any(a => a.ACC_Nombre == accion))
+                    .Select(g => g.GRU_Nombre).OrderBy(n => n).ToListAsync();
+                var esperados = await GruposAsync("RegistrarRecepcionOrden");
+                Assert.Contains("Prueba recibe", esperados);
+                Assert.DoesNotContain("Prueba vende", esperados);
+                Assert.Equal(esperados, await GruposAsync("RegistrarFacturaProveedor"));
+                Assert.True((await db.RecepcionesOrden.AsNoTracking().SingleAsync()).REC_PreviaAFacturas);
+
+                await migrador.MigrateAsync(anterior);
+                await migrador.MigrateAsync();
+                Assert.Equal(1, await db.Acciones.CountAsync(a => a.ACC_Nombre == "RegistrarFacturaProveedor"));
+                Assert.Equal(esperados, await GruposAsync("RegistrarFacturaProveedor"));
+
+                await db.Database.ExecuteSqlRawAsync(@"INSERT INTO FacturasProveedor (PROV_ID, FAP_Numero, FAP_Fecha, FAP_Total, FAP_OtrosImportes, FAP_FechaRegistro, FAP_Usuario, FAP_Anulada)
+                    SELECT PROV_ID, N'A 0001-00000001', GETDATE(), 1, 0, GETDATE(), N'x', 0 FROM Proveedores;");
+                Assert.Contains("hay facturas", (await Assert.ThrowsAsync<SqlException>(() => migrador.MigrateAsync(anterior))).Message);
+                Assert.Equal(1, await db.FacturasProveedor.CountAsync());
+            }
+            finally
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+
         [Fact(DisplayName = "Entregas parciales: las órdenes recibidas se convierten sin cambiar unidades, montos ni stock, y se puede volver")]
         public async Task OrdenesEntregasParciales_Conversion()
         {

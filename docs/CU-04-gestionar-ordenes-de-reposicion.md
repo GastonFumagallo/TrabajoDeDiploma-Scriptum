@@ -188,6 +188,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | E20 | 6, A12, A13 | El servidor de correo no responde en 30 segundos. | Avisa que el correo pudo haber salido igual y que hay que confirmarlo con el proveedor antes de repetirlo. Sigue como E4 o E16. |
 | E21 | A16 | Otro usuario cambió o dio de baja un libro después de abrir la lista. | Ese libro no se toca y se nombra en el aviso. Los demás se guardan. |
 | E22 | A8 | De esa entrega ya se devolvieron libros al proveedor (CU-05). | Nombra la devolución. No se anula nada. |
+| E23 | A8 | La entrega está en una factura del proveedor (CU-06). | Nombra la factura. No se anula nada. |
 
 ---
 

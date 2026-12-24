@@ -3446,3 +3446,114 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224134615_FacturasProveedor'
+)
+BEGIN
+    ALTER TABLE [RecepcionesOrden] ADD [REC_PreviaAFacturas] bit NOT NULL DEFAULT CAST(0 AS bit);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224134615_FacturasProveedor'
+)
+BEGIN
+    CREATE TABLE [FacturasProveedor] (
+        [FAP_ID] int NOT NULL IDENTITY,
+        [PROV_ID] int NOT NULL,
+        [FAP_Numero] nvarchar(20) NOT NULL,
+        [FAP_Fecha] date NOT NULL,
+        [FAP_Vencimiento] date NULL,
+        [FAP_Total] decimal(18,2) NOT NULL,
+        [FAP_OtrosImportes] decimal(18,2) NOT NULL,
+        [FAP_Observaciones] nvarchar(250) NULL,
+        [FAP_FechaRegistro] datetime2 NOT NULL,
+        [FAP_Usuario] nvarchar(100) NOT NULL,
+        [FAP_Anulada] bit NOT NULL,
+        [FAP_FechaAnulacion] datetime2 NULL,
+        [FAP_UsuarioAnulacion] nvarchar(100) NULL,
+        [FAP_MotivoAnulacion] nvarchar(250) NULL,
+        CONSTRAINT [PK_FacturasProveedor] PRIMARY KEY ([FAP_ID]),
+        CONSTRAINT [CK_FacturasProveedor_Total] CHECK ([FAP_Total] > 0),
+        CONSTRAINT [CK_FacturasProveedor_Vencimiento] CHECK ([FAP_Vencimiento] IS NULL OR [FAP_Vencimiento] >= [FAP_Fecha]),
+        CONSTRAINT [FK_FacturasProveedor_Proveedores_PROV_ID] FOREIGN KEY ([PROV_ID]) REFERENCES [Proveedores] ([PROV_ID]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224134615_FacturasProveedor'
+)
+BEGIN
+    CREATE TABLE [EntregasFacturadas] (
+        [EFA_ID] int NOT NULL IDENTITY,
+        [FAP_ID] int NOT NULL,
+        [REC_ID] int NOT NULL,
+        CONSTRAINT [PK_EntregasFacturadas] PRIMARY KEY ([EFA_ID]),
+        CONSTRAINT [FK_EntregasFacturadas_FacturasProveedor_FAP_ID] FOREIGN KEY ([FAP_ID]) REFERENCES [FacturasProveedor] ([FAP_ID]) ON DELETE CASCADE,
+        CONSTRAINT [FK_EntregasFacturadas_RecepcionesOrden_REC_ID] FOREIGN KEY ([REC_ID]) REFERENCES [RecepcionesOrden] ([REC_ID]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224134615_FacturasProveedor'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_EntregasFacturadas_FAP_ID_REC_ID] ON [EntregasFacturadas] ([FAP_ID], [REC_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224134615_FacturasProveedor'
+)
+BEGIN
+    CREATE INDEX [IX_EntregasFacturadas_REC_ID] ON [EntregasFacturadas] ([REC_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224134615_FacturasProveedor'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_FacturasProveedor_PROV_ID_FAP_Numero] ON [FacturasProveedor] ([PROV_ID], [FAP_Numero]) WHERE [FAP_Anulada] = 0');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224134615_FacturasProveedor'
+)
+BEGIN
+    EXEC(N'UPDATE RecepcionesOrden SET REC_PreviaAFacturas = 1');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224134615_FacturasProveedor'
+)
+BEGIN
+
+    DECLARE @inv int = (SELECT TOP 1 FORM_ID FROM Formularios WHERE FORM_Nombre = N'FrmGestionarInventario');
+    INSERT INTO Acciones (ACC_Nombre, FORM_ID)
+    SELECT N'RegistrarFacturaProveedor', @inv WHERE NOT EXISTS (SELECT 1 FROM Acciones WHERE ACC_Nombre = N'RegistrarFacturaProveedor');
+    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+    SELECT nueva.ACC_ID, ag.GruposGRU_ID
+    FROM Acciones nueva CROSS JOIN Acciones recibir INNER JOIN AccionGrupo ag ON ag.AccionesACC_ID = recibir.ACC_ID
+    WHERE nueva.ACC_Nombre = N'RegistrarFacturaProveedor' AND recibir.ACC_Nombre = N'RegistrarRecepcionOrden'
+      AND NOT EXISTS (SELECT 1 FROM AccionGrupo ya WHERE ya.AccionesACC_ID = nueva.ACC_ID AND ya.GruposGRU_ID = ag.GruposGRU_ID);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224134615_FacturasProveedor'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261224134615_FacturasProveedor', N'10.0.8');
+END;
+
+COMMIT;
+GO
+

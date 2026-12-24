@@ -32,7 +32,7 @@ Severidad: 🔴 crítica · 🟠 alta · 🟡 media.
 | 6 | 🔴 | **Borrar un usuario borraba su historial de sesiones** (FK en cascada). | ✅ Baja lógica (estado "Inactivo") y FK `Restrict`. |
 | 7 | 🟠 | El **hash se mostraba en la grilla** de usuarios (`UsuarioDTO.Clave`) y quedaba en memoria toda la sesión. | ✅ Se quitó del DTO. Los usuarios que devuelve la controladora salen sin hashes. |
 | 8 | 🟠 | Las **altas y los reseteos no exigían cambiar la clave** temporal recibida por email. | ✅ `USU_DebeCambiarClave`: no se entra sin elegir una clave propia. |
-| 9 | 🟠 | **Autorización solo en la UI**: los métodos de negocio no verificaban permisos. | 🟡 Parcial: usuarios, grupos, caja (incluidos sus ingresos y egresos), ventas, devoluciones (`RegistrarDevolucion`), cuenta corriente (`VenderCuentaCorriente`, `CobrarCuentaCorriente`), medios de pago y órdenes de reposición (`GenerarOrdenReposicion`, `RegistrarRecepcionOrden`, `CancelarOrden`, `AnularRecepcionOrden`), devoluciones a proveedores (`DevolverProveedor`) e inventario (`AjustarStock`) ya llaman a `PermisoService.Exigir(...)`. Falta en los ABM (ver pendientes). |
+| 9 | 🟠 | **Autorización solo en la UI**: los métodos de negocio no verificaban permisos. | 🟡 Parcial: usuarios, grupos, caja (incluidos sus ingresos y egresos), ventas, devoluciones (`RegistrarDevolucion`), cuenta corriente (`VenderCuentaCorriente`, `CobrarCuentaCorriente`), medios de pago y órdenes de reposición (`GenerarOrdenReposicion`, `RegistrarRecepcionOrden`, `CancelarOrden`, `AnularRecepcionOrden`), devoluciones a proveedores (`DevolverProveedor`), facturas de proveedores (`RegistrarFacturaProveedor`) e inventario (`AjustarStock`) ya llaman a `PermisoService.Exigir(...)`. Falta en los ABM (ver pendientes). |
 | 10 | 🟠 | Un usuario con permiso para editar usuarios o grupos podía **ampliarse sus propios permisos**. | ✅ Nadie modifica sus propios grupos o acciones, ni las acciones de un grupo al que pertenece. |
 | 11 | 🟠 | **Sin auditoría** de logins fallidos ni de cambios de permisos. | ✅ Tabla `AuditoriaSeguridad`: logins (correctos, fallidos, bloqueos), recuperación, reseteo, cambio de clave y altas, cambios y bajas de usuarios y grupos (con la lista de permisos). |
 | 12 | 🟡 | `AuditoriaSesiones.AS_USU_ID` guardaba el **ID de la persona** en lugar del ID del usuario. | ✅ Corregido, y la migración arregla los registros existentes. |
@@ -132,6 +132,9 @@ dotnet ef database update --project Modelo --startup-project Vista
 
 `20261224003058_DevolucionesProveedor`:
 - Crea la acción `DevolverProveedor` y se la da a los grupos que ya tenían `RegistrarRecepcionOrden`.
+
+`20261224134615_FacturasProveedor`:
+- Crea la acción `RegistrarFacturaProveedor` y se la da a los grupos que ya tenían `RegistrarRecepcionOrden`.
 
 ## Gestión de grupos
 
