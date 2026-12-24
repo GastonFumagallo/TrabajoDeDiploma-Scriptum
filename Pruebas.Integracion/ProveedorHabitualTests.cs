@@ -18,7 +18,7 @@ namespace Pruebas.Integracion
         public override async Task InitializeAsync()
         {
             await base.InitializeAsync();
-            Base.IniciarSesion([.. PermisosVenta, "AjustarStock", "GenerarOrdenReposicion", "RegistrarRecepcionOrden"]);
+            Base.IniciarSesion([.. PermisosVenta, "AjustarStock", "GenerarOrdenReposicion", "RegistrarRecepcionOrden", "AgregarLibro", "ModificarLibro", "EliminarProveedor"]);
             libro = await Base.CrearLibroAsync(1_000m, 0);
             caro = await Base.CrearProveedorAsync("Caro", (libro, 100m));
             barato = await Base.CrearProveedorAsync("Barato", (libro, 90m));
@@ -32,7 +32,7 @@ namespace Pruebas.Integracion
         {
             var dto = (await LibroService.Instancia.ObtenerPorIdAsync(libro))!;
             foreach (var p in dto.Proveedores) p.Habitual = p.ProveedorId == proveedor;
-            await LibroService.Instancia.GuardarAsync(dto, "ana");
+            await LibroService.Instancia.GuardarAsync(dto);
         }
 
         private static async Task ActivarAsync(int proveedor, bool activo) =>
@@ -90,7 +90,7 @@ namespace Pruebas.Integracion
             var dto = (await LibroService.Instancia.ObtenerPorIdAsync(libro))!;
             dto.Proveedores.RemoveAll(p => p.ProveedorId == caro);
             dto.Proveedores.Add(new ProveedorPrecioDTO { ProveedorId = nuevo, PrecioCompra = 120m, Habitual = true });
-            await LibroService.Instancia.GuardarAsync(dto, "ana");
+            await LibroService.Instancia.GuardarAsync(dto);
 
             Assert.Equal([nuevo], await MarcadosAsync());
             Assert.Equal(nuevo, await EnInventarioAsync());
@@ -102,7 +102,7 @@ namespace Pruebas.Integracion
             var dto = (await LibroService.Instancia.ObtenerPorIdAsync(libro))!;
             dto.Id = null;
             foreach (var p in dto.Proveedores) p.Habitual = p.ProveedorId == caro;
-            int id = await LibroService.Instancia.GuardarAsync(dto, "ana");
+            int id = await LibroService.Instancia.GuardarAsync(dto);
 
             var leido = (await LibroService.Instancia.ObtenerPorIdAsync(id))!;
             Assert.Equal(caro, leido.Proveedores.Single(p => p.Habitual).ProveedorId);
@@ -140,7 +140,7 @@ namespace Pruebas.Integracion
         {
             var dto = (await LibroService.Instancia.ObtenerPorIdAsync(libro))!;
             dto.Proveedores.ForEach(p => p.Habitual = true);
-            await Assert.ThrowsAsync<ValidacionException>(() => LibroService.Instancia.GuardarAsync(dto, "ana"));
+            await Assert.ThrowsAsync<ValidacionException>(() => LibroService.Instancia.GuardarAsync(dto));
 
             await using var db = new Libreria();
             await Assert.ThrowsAnyAsync<Exception>(() => db.ProveedoresLibros.ExecuteUpdateAsync(s => s.SetProperty(pl => pl.PL_Habitual, true)));
@@ -165,7 +165,7 @@ namespace Pruebas.Integracion
             var vieja = (await LibroService.Instancia.ObtenerPorIdAsync(libro))!;
             await MarcarAsync(caro);
             vieja.Proveedores.ForEach(p => p.Habitual = p.ProveedorId == barato);
-            await Assert.ThrowsAsync<ConcurrenciaException>(() => LibroService.Instancia.GuardarAsync(vieja, "beto"));
+            await Assert.ThrowsAsync<ConcurrenciaException>(() => LibroService.Instancia.GuardarAsync(vieja));
             Assert.Equal([caro], await MarcadosAsync());
         }
 

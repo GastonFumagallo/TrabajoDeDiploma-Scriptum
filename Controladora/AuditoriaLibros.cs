@@ -55,15 +55,8 @@ namespace Controladora
         {
             var lote = Guid.NewGuid();
             var filas = new List<AuditoriaLibro>();
-            foreach (var campo in Campos)
+            foreach (var (campo, anterior, nuevo) in Diferencias(antes, despues, Campos))
             {
-                despues.TryGetValue(campo, out var nuevo);
-                string? anterior = null;
-                if (antes != null) antes.TryGetValue(campo, out anterior);
-
-                bool cambio = antes == null ? nuevo != null : !string.Equals(anterior, nuevo, StringComparison.Ordinal);
-                if (!cambio) continue;
-
                 filas.Add(new AuditoriaLibro
                 {
                     AUL_Fecha = fecha,
@@ -77,6 +70,21 @@ namespace Controladora
                 });
             }
             return filas;
+        }
+
+        /// <summary>Campos cuyo valor cambió. En un alta (<paramref name="antes"/> null), todos los que tienen valor.</summary>
+        internal static IEnumerable<(string Campo, string? Anterior, string? Nuevo)> Diferencias(
+            IReadOnlyDictionary<string, string?>? antes, IReadOnlyDictionary<string, string?> despues, IEnumerable<string> campos)
+        {
+            foreach (var campo in campos)
+            {
+                despues.TryGetValue(campo, out var nuevo);
+                string? anterior = null;
+                if (antes != null) antes.TryGetValue(campo, out anterior);
+
+                if (antes == null ? nuevo != null : !string.Equals(anterior, nuevo, StringComparison.Ordinal))
+                    yield return (campo, anterior, nuevo);
+            }
         }
 
         /// <summary>Agrega al contexto las filas de auditoría de <paramref name="libro"/> (sirve también para un alta sin ID todavía).</summary>
@@ -121,10 +129,10 @@ namespace Controladora
 
         /// <summary>
         /// Estado original y actual de cada campo a partir del historial (ordenado del más antiguo al más reciente).
-        /// Si el alta está registrada, el original es el valor del alta; si no (libros cargados antes de activar la
+        /// Si el alta está registrada, el original es el valor del alta; si no (registros cargados antes de activar la
         /// auditoría), es el valor anterior del primer cambio del campo, o el actual si nunca cambió.
         /// </summary>
-        public static List<EstadoCampoDTO> ReconstruirEstado(IReadOnlyList<CambioLibroDTO> historialAscendente,
+        public static List<EstadoCampoDTO> ReconstruirEstado(IReadOnlyList<CambioAuditoriaDTO> historialAscendente,
             IReadOnlyDictionary<string, string?> actual, IEnumerable<string> campos)
         {
             bool altaRegistrada = historialAscendente.Any(c => c.Operacion == OperacionAuditoriaLibro.Alta);
@@ -158,8 +166,10 @@ namespace Controladora
 
         public static string Moneda(decimal valor) => valor.ToString("C2", Cultura);
 
-        private static string? Vacio(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        internal static string Estado(bool activo) => activo ? "Activo" : "Inactivo";
 
-        private static string? Recortar(string? s, int maximo = 500) => s == null || s.Length <= maximo ? s : s[..(maximo - 1)] + "…";
+        internal static string? Vacio(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+        internal static string? Recortar(string? s, int maximo = 500) => s == null || s.Length <= maximo ? s : s[..(maximo - 1)] + "…";
     }
 }

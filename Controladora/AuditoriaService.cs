@@ -6,7 +6,7 @@ using Servicios;
 namespace Controladora
 {
     /// <summary>
-    /// Reportes de auditoría: inicios y cierres de sesión, eventos de seguridad y trazabilidad de libros.
+    /// Reportes de auditoría: inicios y cierres de sesión, eventos de seguridad y trazabilidad de libros, clientes y proveedores.
     /// Sólo lectura. Todas las consultas exigen el permiso <see cref="PermisoVer"/>.
     /// </summary>
     public sealed class AuditoriaService
@@ -216,6 +216,148 @@ namespace Controladora
                 ISBN = libro.LIB_ISBN ?? "",
                 AltaRegistrada = ascendente.Any(c => c.Operacion == OperacionAuditoriaLibro.Alta),
                 Estado = AuditoriaLibros.ReconstruirEstado(ascendente, actual, AuditoriaLibros.Campos.Append("Stock")),
+                Historial = ascendente.AsEnumerable().Reverse().ToList(),
+            };
+        }
+
+        #endregion
+
+        #region Trazabilidad de clientes y proveedores
+
+        public static IReadOnlyList<string> OperacionesFichas { get; } = new[]
+        {
+            OperacionAuditoriaLibro.Alta, OperacionAuditoriaLibro.Modificacion, OperacionAuditoriaLibro.Baja, OperacionAuditoriaLibro.Reactivacion,
+        };
+
+        /// <summary>Cambios en las fichas de clientes y proveedores. El texto busca por nombre o por documento, con o sin guiones.</summary>
+        public async Task<List<CambioFichaDTO>> ObtenerCambiosFichasAsync(FiltroAuditoria f, CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoVer);
+            var (desde, hasta) = Rango(f);
+            await using var db = new Libreria();
+            var q = db.AuditoriaFichas.AsNoTracking().Where(a => a.AUF_Fecha >= desde && a.AUF_Fecha < hasta);
+            if (!string.IsNullOrWhiteSpace(f.Usuario)) q = q.Where(a => a.AUF_Usuario == f.Usuario);
+            if (!string.IsNullOrWhiteSpace(f.Operacion)) q = q.Where(a => a.AUF_Operacion == f.Operacion);
+            if (f.Tipo == TipoFicha.Cliente) q = q.Where(a => a.CLI_ID != null);
+            if (f.Tipo == TipoFicha.Proveedor) q = q.Where(a => a.PROV_ID != null);
+            if (!string.IsNullOrWhiteSpace(f.Texto))
+            {
+                var t = f.Texto.Trim();
+                var digitos = DigitosDeDocumento(t);
+                q = q.Where(a =>
+                    (a.AUF_Cliente != null && (a.AUF_Cliente.CLI_Persona.PER_Nombre.Contains(t)
+                        || (digitos != null && a.AUF_Cliente.CLI_Documento != null && a.AUF_Cliente.CLI_Documento.Contains(digitos)))) ||
+                    (a.AUF_Proveedor != null && (a.AUF_Proveedor.PROV_Empresa.Contains(t)
+                        || (digitos != null && a.AUF_Proveedor.PROV_CUIT != null && a.AUF_Proveedor.PROV_CUIT.Contains(digitos)))));
+            }
+            var filas = await q.OrderByDescending(a => a.AUF_Fecha).ThenBy(a => a.AUF_ID).Take(f.Maximo)
+                .Select(a => new
+                {
+                    a.CLI_ID, a.PROV_ID,
+                    Nombre = a.AUF_Cliente != null ? a.AUF_Cliente.CLI_Persona.PER_Nombre : a.AUF_Proveedor!.PROV_Empresa,
+                    TipoDocumento = a.AUF_Cliente != null ? a.AUF_Cliente.CLI_TipoDocumento : TipoDocumento.CUIT,
+                    Documento = a.AUF_Cliente != null ? a.AUF_Cliente.CLI_Documento : a.AUF_Proveedor!.PROV_CUIT,
+                    a.AUF_Fecha, a.AUF_Usuario, a.AUF_Operacion, a.AUF_Campo, a.AUF_ValorAnterior, a.AUF_ValorNuevo,
+                })
+                .ToListAsync(ct);
+            return filas.Select(a => new CambioFichaDTO
+            {
+                Tipo = a.CLI_ID != null ? TipoFicha.Cliente : TipoFicha.Proveedor,
+                FichaId = a.CLI_ID ?? a.PROV_ID!.Value,
+                Nombre = a.Nombre,
+                Documento = AuditoriaFichas.Documento(a.TipoDocumento, a.Documento) ?? "",
+                Fecha = a.AUF_Fecha, Usuario = a.AUF_Usuario, Operacion = a.AUF_Operacion,
+                Campo = a.AUF_Campo, ValorAnterior = a.AUF_ValorAnterior, ValorNuevo = a.AUF_ValorNuevo,
+            }).ToList();
+        }
+
+        /// <summary>Nombres y documentos de clientes y proveedores, para autocompletar el filtro.</summary>
+        public async Task<List<string>> ObtenerSugerenciasFichasAsync(CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoVer);
+            await using var db = new Libreria();
+            var clientes = await db.Clientes.AsNoTracking().Where(c => !c.CLI_ConsumidorFinal)
+                .Select(c => new { Nombre = c.CLI_Persona.PER_Nombre, c.CLI_TipoDocumento, c.CLI_Documento }).ToListAsync(ct);
+            var proveedores = await db.Proveedores.AsNoTracking().Select(p => new { p.PROV_Empresa, p.PROV_CUIT }).ToListAsync(ct);
+            return clientes.SelectMany(c => new[] { c.Nombre, AuditoriaFichas.Documento(c.CLI_TipoDocumento, c.CLI_Documento) })
+                .Concat(proveedores.SelectMany(p => new[] { p.PROV_Empresa, Proveedor.FormatearCuit(p.PROV_CUIT) }))
+                .Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t!)
+                .Distinct(StringComparer.CurrentCultureIgnoreCase)
+                .OrderBy(t => t, StringComparer.CurrentCulture)
+                .ToList();
+        }
+
+        /// <summary>"30-71234561-2" → "30712345612". null si el texto tiene letras: entonces es un nombre.</summary>
+        private static string? DigitosDeDocumento(string texto) =>
+            texto.Any(char.IsLetter) ? null : Identificadores.SoloDigitos(texto);
+
+        /// <summary>Clientes y proveedores, activos o no, para elegir de cuál ver el historial.</summary>
+        public async Task<List<FichaAuditableDTO>> BuscarFichasAsync(string texto, CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoVer);
+            texto = texto?.Trim() ?? "";
+            var digitos = DigitosDeDocumento(texto);
+            await using var db = new Libreria();
+            var clientes = await db.Clientes.AsNoTracking()
+                .Where(c => !c.CLI_ConsumidorFinal && (c.CLI_Persona.PER_Nombre.Contains(texto)
+                    || (digitos != null && c.CLI_Documento != null && c.CLI_Documento.Contains(digitos))))
+                .OrderBy(c => c.CLI_Persona.PER_Nombre).Take(100)
+                .Select(c => new { c.CLI_ID, Nombre = c.CLI_Persona.PER_Nombre, c.CLI_TipoDocumento, c.CLI_Documento, c.CLI_Activo })
+                .ToListAsync(ct);
+            var proveedores = await db.Proveedores.AsNoTracking()
+                .Where(p => p.PROV_Empresa.Contains(texto) || (digitos != null && p.PROV_CUIT != null && p.PROV_CUIT.Contains(digitos)))
+                .OrderBy(p => p.PROV_Empresa).Take(100)
+                .Select(p => new { p.PROV_ID, p.PROV_Empresa, p.PROV_CUIT, p.PROV_Activo })
+                .ToListAsync(ct);
+            return clientes.Select(c => Opcion(TipoFicha.Cliente, c.CLI_ID, c.Nombre, AuditoriaFichas.Documento(c.CLI_TipoDocumento, c.CLI_Documento), c.CLI_Activo))
+                .Concat(proveedores.Select(p => Opcion(TipoFicha.Proveedor, p.PROV_ID, p.PROV_Empresa, Proveedor.FormatearCuit(p.PROV_CUIT), p.PROV_Activo)))
+                .ToList();
+
+            static FichaAuditableDTO Opcion(string tipo, int id, string nombre, string? documento, bool activo) => new()
+            {
+                Tipo = tipo, Id = id,
+                Texto = $"{tipo}: {nombre}{(documento != null ? " — " + documento : "")}{(activo ? "" : " (inactivo)")}",
+            };
+        }
+
+        /// <summary>Historial de un cliente o proveedor: estado original, estado actual y todos sus cambios. null si no existe.</summary>
+        public async Task<TrazabilidadFichaDTO?> ObtenerTrazabilidadFichaAsync(string tipo, int id, CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoVer);
+            await using var db = new Libreria();
+            bool esCliente = tipo == TipoFicha.Cliente;
+            string nombre, documento;
+            Dictionary<string, string?> actual;
+            if (esCliente)
+            {
+                var c = await db.Clientes.AsNoTracking().Include(x => x.CLI_Persona).FirstOrDefaultAsync(x => x.CLI_ID == id, ct);
+                if (c == null) return null;
+                actual = AuditoriaFichas.Instantanea(c);
+                (nombre, documento) = (c.CLI_Persona.PER_Nombre, actual["Documento"] ?? "");
+            }
+            else
+            {
+                var p = await db.Proveedores.AsNoTracking().Include(x => x.PER_Proveedor).FirstOrDefaultAsync(x => x.PROV_ID == id, ct);
+                if (p == null) return null;
+                actual = AuditoriaFichas.Instantanea(p);
+                (nombre, documento) = (p.PROV_Empresa, actual["CUIT"] ?? "");
+            }
+
+            var filas = esCliente ? db.AuditoriaFichas.Where(a => a.CLI_ID == id) : db.AuditoriaFichas.Where(a => a.PROV_ID == id);
+            var ascendente = await filas.AsNoTracking().OrderBy(a => a.AUF_Fecha).ThenBy(a => a.AUF_ID)
+                .Select(a => new CambioFichaDTO
+                {
+                    Tipo = tipo, FichaId = id, Nombre = nombre, Documento = documento,
+                    Fecha = a.AUF_Fecha, Usuario = a.AUF_Usuario, Operacion = a.AUF_Operacion,
+                    Campo = a.AUF_Campo, ValorAnterior = a.AUF_ValorAnterior, ValorNuevo = a.AUF_ValorNuevo,
+                })
+                .ToListAsync(ct);
+
+            return new TrazabilidadFichaDTO
+            {
+                Tipo = tipo, FichaId = id, Nombre = nombre, Documento = documento,
+                AltaRegistrada = ascendente.Any(c => c.Operacion == OperacionAuditoriaLibro.Alta),
+                Estado = AuditoriaLibros.ReconstruirEstado(ascendente, actual, esCliente ? AuditoriaFichas.CamposCliente : AuditoriaFichas.CamposProveedor),
                 Historial = ascendente.AsEnumerable().Reverse().ToList(),
             };
         }

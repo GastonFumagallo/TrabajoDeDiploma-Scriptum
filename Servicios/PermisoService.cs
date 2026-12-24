@@ -48,6 +48,13 @@ namespace Servicios
                 throw new AccesoDenegadoException(nombreAccion);
         }
 
+        /// <summary>Alcanza con cualquiera de los permisos. Si no tiene ninguno, la excepción nombra el primero.</summary>
+        public void ExigirAlguno(params string[] acciones)
+        {
+            if (!acciones.Any(TienePermiso))
+                throw new AccesoDenegadoException(acciones[0]);
+        }
+
         public void CargarPermisos(List<string> acciones, List<string> formularios)
         {
             Permisos = acciones;

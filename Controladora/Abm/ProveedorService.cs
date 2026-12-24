@@ -26,6 +26,7 @@ namespace Controladora.Abm
         private ProveedorService() { }
 
         protected override string NombreEntidad => "el proveedor";
+        protected override string EntidadPermiso => "Proveedor";
 
         #region Lecturas
 
@@ -123,18 +124,21 @@ namespace Controladora.Abm
 
         #region Escrituras
 
-        public async Task<int> GuardarAsync(ProveedorEdicionDTO dto, string usuario, CancellationToken ct = default)
+        public async Task<int> GuardarAsync(ProveedorEdicionDTO dto, CancellationToken ct = default)
         {
+            ExigirGuardar(dto.Id);
             Normalizar(dto);
 
             await using var db = new Libreria();
             await ValidarAsync(db, dto, ct);
 
             Proveedor proveedor;
+            Dictionary<string, string?>? antes = null;   // null = alta
             if (dto.Id is int id)
             {
                 proveedor = await db.Proveedores.Include(p => p.PER_Proveedor).FirstOrDefaultAsync(p => p.PROV_ID == id, ct)
                             ?? throw new ConcurrenciaException("El proveedor ya no existe: otro usuario lo eliminó.");
+                antes = AuditoriaFichas.Instantanea(proveedor);
 
                 // Concurrencia optimista: el UPDATE sólo aplica si nadie guardó la ficha desde que se abrió.
                 db.Entry(proveedor).Property(p => p.PROV_Version).OriginalValue = dto.Version;
@@ -160,7 +164,9 @@ namespace Controladora.Abm
             proveedor.PER_Proveedor.PER_Telefono = dto.Telefono ?? string.Empty;
             proveedor.PER_Proveedor.PER_Mail = dto.Email ?? string.Empty;
 
-            // Un solo SaveChanges: proveedor y persona se guardan juntos (EF usa una transacción implícita).
+            AuditoriaFichas.Registrar(db, proveedor, antes);
+
+            // Un solo SaveChanges: proveedor, persona y auditoría se guardan juntos (EF usa una transacción implícita).
             await GuardarCambiosAsync(db, ct, campoUnico: nameof(ProveedorEdicionDTO.CUIT), etiquetaUnico: "CUIT");
             return proveedor.PROV_ID;
         }
@@ -168,12 +174,24 @@ namespace Controladora.Abm
         /// <summary>Baja lógica o reactivación. Nunca se borra físicamente: las órdenes y precios históricos lo referencian.</summary>
         public async Task CambiarEstadoAsync(int id, bool activo, CancellationToken ct = default)
         {
+            ExigirCambioEstado(activo);
             await using var db = new Libreria();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
             int filas = await db.Proveedores
-                .Where(p => p.PROV_ID == id)
+                .Where(p => p.PROV_ID == id && p.PROV_Activo != activo)
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.PROV_Activo, activo), ct);
             if (filas == 0)
-                throw new ConcurrenciaException("El proveedor ya no existe.");
+            {
+                if (!await db.Proveedores.AnyAsync(p => p.PROV_ID == id, ct))
+                    throw new ConcurrenciaException("El proveedor ya no existe.");
+                return;   // ya estaba en ese estado
+            }
+
+            var registro = AuditoriaFichas.CambioDeEstado(activo);
+            registro.PROV_ID = id;
+            db.AuditoriaFichas.Add(registro);
+            await GuardarCambiosAsync(db, ct);
+            await tx.CommitAsync(ct);
         }
 
         public async Task<ProveedorEdicionDTO?> ReactivarAsync(int id, CancellationToken ct = default)

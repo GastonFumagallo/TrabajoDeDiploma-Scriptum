@@ -26,6 +26,7 @@ namespace Pruebas.Integracion
         [Fact(DisplayName = "Devolver algo ya pagado deja saldo a favor, que se usa en la próxima compra aunque el límite sea cero")]
         public async Task DevolverLoPagado_DejaSaldoAFavor()
         {
+            Base.IniciarSesion([.. PermisosVenta, "EliminarCliente"]);
             int venta = await FiarAsync(2);
             await CobrarAsync(20_000m);
             decimal antes = (await ArqueoAsync()).EfectivoEsperado;

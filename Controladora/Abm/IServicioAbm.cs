@@ -25,7 +25,7 @@ namespace Controladora.Abm
         Task<TEdicion?> ObtenerPorIdAsync(int id, CancellationToken ct = default);
 
         /// <summary>Alta (Id null) o modificación. Devuelve el Id guardado.</summary>
-        Task<int> GuardarAsync(TEdicion dto, string usuario, CancellationToken ct = default);
+        Task<int> GuardarAsync(TEdicion dto, CancellationToken ct = default);
 
         /// <summary>Baja lógica (activo = false) o reactivación (activo = true).</summary>
         Task CambiarEstadoAsync(int id, bool activo, CancellationToken ct = default);

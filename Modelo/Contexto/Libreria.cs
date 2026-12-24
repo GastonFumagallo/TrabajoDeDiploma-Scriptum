@@ -64,6 +64,7 @@ namespace Modelo.Contexto
         public virtual DbSet<DetalleDevolucion> DetallesDevolucion { get; set; }
         public virtual DbSet<ReintegroDevolucion> ReintegrosDevolucion { get; set; }
         public virtual DbSet<AuditoriaLibro> AuditoriaLibros { get; set; }
+        public virtual DbSet<AuditoriaFicha> AuditoriaFichas { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -480,6 +481,18 @@ namespace Modelo.Contexto
 
             modelBuilder.Entity<AuditoriaLibro>()
                 .HasIndex(a => a.AUL_Fecha);
+
+            // Trazabilidad de clientes y proveedores: cada fila es de uno solo de los dos.
+            modelBuilder.Entity<AuditoriaFicha>(f =>
+            {
+                f.ToTable(t => t.HasCheckConstraint("CK_AuditoriaFichas_Ficha",
+                    "([CLI_ID] IS NOT NULL AND [PROV_ID] IS NULL) OR ([CLI_ID] IS NULL AND [PROV_ID] IS NOT NULL)"));
+                f.HasOne(a => a.AUF_Cliente).WithMany().HasForeignKey(a => a.CLI_ID).OnDelete(DeleteBehavior.Restrict);
+                f.HasOne(a => a.AUF_Proveedor).WithMany().HasForeignKey(a => a.PROV_ID).OnDelete(DeleteBehavior.Restrict);
+                f.HasIndex(a => new { a.CLI_ID, a.AUF_Fecha });
+                f.HasIndex(a => new { a.PROV_ID, a.AUF_Fecha });
+                f.HasIndex(a => a.AUF_Fecha);
+            });
         }
     }
 

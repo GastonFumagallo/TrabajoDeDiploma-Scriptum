@@ -102,7 +102,7 @@ namespace Vista.Seguridad
             await edicion.CargarAsync(idInicial, () => new UsuarioEdicionDTO());
         }
 
-        private async Task<int> GuardarAsync(UsuarioEdicionDTO dto, string _, CancellationToken ct)
+        private async Task<int> GuardarAsync(UsuarioEdicionDTO dto, CancellationToken ct)
         {
             if (dto.Id is null)
             {

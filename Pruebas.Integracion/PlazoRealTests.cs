@@ -141,12 +141,13 @@ namespace Pruebas.Integracion
         public async Task NoSeGuardaSolo()
         {
             await RecibidasAsync(7, 7, 7);
+            Base.IniciarSesion("ModificarProveedor");
             var ficha = (await ProveedorService.Instancia.ObtenerPorIdAsync(Proveedor))!;
             Assert.Null(ficha.PlazoEntregaDias);
             ficha.CUIT = "30-50000001-2";
             for (int d = 0; d < 10 && !Identificadores.EsCuitValido(Identificadores.SoloDigitos(ficha.CUIT)); d++) ficha.CUIT = $"30-50000001-{d}";
             ficha.Telefono = "341 4000000";
-            await ProveedorService.Instancia.GuardarAsync(ficha, "admin");
+            await ProveedorService.Instancia.GuardarAsync(ficha);
             Assert.Null((await ProveedorService.Instancia.ObtenerPorIdAsync(Proveedor))!.PlazoEntregaDias);
         }
 
