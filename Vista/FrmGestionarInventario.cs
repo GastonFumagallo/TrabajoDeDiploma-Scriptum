@@ -60,6 +60,7 @@ namespace Vista
         private readonly BindingSource bsInventario = new();
         private readonly BindingSource bsOrdenes = new();
         private readonly PanelDevolucionesProveedor devoluciones = new();
+        private readonly TabPage pestaniaDevoluciones = new();
         private readonly System.Windows.Forms.Timer timerFiltro = new() { Interval = 300 };
         private readonly CancellationTokenSource ctsFormulario = new();
         private CancellationTokenSource? ctsCarga;
@@ -82,6 +83,27 @@ namespace Vista
 
             FormClosing += (_, _) => { timerFiltro.Stop(); ctsFormulario.Cancel(); };
             Disposed += (_, _) => { timerFiltro.Dispose(); fuenteBadge?.Dispose(); ctsFormulario.Dispose(); };
+        }
+
+        /// <summary>Deja elegida la pestaña y el filtro de un aviso del inicio. Se llama antes de mostrar el formulario: se aplica en la primera carga.</summary>
+        public void IrA(DestinoInventario destino)
+        {
+            void Ordenes(string filtro)
+            {
+                tabControl.SelectedTab = tabOrdenes;
+                cbEstadoOrden.SelectedItem = OpcionesEstadoOrden.First(o => o.Filtro == filtro);
+            }
+
+            switch (destino)
+            {
+                case DestinoInventario.FaltaPedir: cbEstado.SelectedIndex = (int)FiltroEstadoStock.FaltaPedir; break;
+                case DestinoInventario.OrdenesAtrasadas: Ordenes("ATRASADAS"); break;
+                case DestinoInventario.Borradores: Ordenes(EstadoOrden.Pendiente); break;
+                case DestinoInventario.DevolucionesPendientes:
+                    tabControl.SelectedTab = pestaniaDevoluciones;
+                    devoluciones.FiltrarPendientes();
+                    break;
+            }
         }
 
         private static string Usuario => PermisoService.Instancia.UsuarioActual?.USU_Nombre ?? "desconocido";
@@ -222,7 +244,7 @@ namespace Vista
 
         private void ConfigurarFiltros()
         {
-            cbEstado.Items.AddRange(new object[] { "Todos", "Requieren reposición", "Solo bajo stock mínimo", "Agotados" });
+            cbEstado.Items.AddRange(new object[] { "Todos", "Requieren reposición", "Solo bajo stock mínimo", "Agotados", "Falta pedir" });
             cbEstado.SelectedIndex = 0;
             cbEstadoOrden.Items.AddRange(OpcionesEstadoOrden);
             cbEstadoOrden.SelectedIndex = 0;
@@ -268,11 +290,11 @@ namespace Vista
         private void ConfigurarDevoluciones()
         {
             const string titulo = "Devoluciones a proveedores";
-            var pestania = new TabPage(titulo);
-            pestania.Controls.Add(devoluciones);
-            tabControl.TabPages.Add(pestania);
+            pestaniaDevoluciones.Text = titulo;
+            pestaniaDevoluciones.Controls.Add(devoluciones);
+            tabControl.TabPages.Add(pestaniaDevoluciones);
             devoluciones.AcomodarEn(this);
-            devoluciones.PendientesContadas += n => pestania.Text = n == 0 ? titulo : $"{titulo} ({n} pendiente{(n == 1 ? "" : "s")})";
+            devoluciones.PendientesContadas += n => pestaniaDevoluciones.Text = n == 0 ? titulo : $"{titulo} ({n} pendiente{(n == 1 ? "" : "s")})";
             devoluciones.StockCambiado += async () => await CargarInventarioAsync();
         }
 

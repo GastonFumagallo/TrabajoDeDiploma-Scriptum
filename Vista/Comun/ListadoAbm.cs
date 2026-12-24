@@ -73,6 +73,7 @@ namespace Vista.Comun
         {
             this.form = form;
             o = opciones;
+            Token = ctsForm.Token;
 
             o.Grilla.DataSource = bs;
             o.Estado.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -113,10 +114,12 @@ namespace Vista.Comun
             form.KeyPreview = true;
             form.KeyDown += Form_KeyDown;
             form.FormClosing += (_, _) => { timer.Stop(); ctsForm.Cancel(); };
-            form.Disposed += (_, _) => { timer.Dispose(); fuenteInactivo?.Dispose(); ctsForm.Dispose(); };
+            form.Disposed += (_, _) => { timer.Dispose(); fuenteInactivo?.Dispose(); ctsForm.Cancel(); ctsForm.Dispose(); };
         }
 
-        public CancellationToken Token => ctsForm.Token;
+        /// <summary>Se cancela al cerrar el formulario. Se guarda aparte para poder consultarlo aunque ya se haya liberado.</summary>
+        public CancellationToken Token { get; }
+
         /// <summary>Se dispara cada vez que se recalculan los botones (cambio de fila o recarga): para botones propios del formulario.</summary>
         public event EventHandler? AccionesActualizadas;
 
@@ -128,16 +131,16 @@ namespace Vista.Comun
         {
             listo = true;
             await CargarAsync();
-            o.Buscar.Focus();
+            if (!Token.IsCancellationRequested) o.Buscar.Focus();
         }
 
         /// <summary>Recarga con los filtros actuales, conservando la fila seleccionada (o la indicada).</summary>
         public async Task CargarAsync(int? seleccionarId = null)
         {
-            if (!listo) return;
+            if (!listo || Token.IsCancellationRequested) return;   // se cerró mientras el Load esperaba sus datos
 
             ctsCarga?.Cancel();
-            ctsCarga = CancellationTokenSource.CreateLinkedTokenSource(ctsForm.Token);
+            ctsCarga = CancellationTokenSource.CreateLinkedTokenSource(Token);
             var token = ctsCarga.Token;
             int? idActual = seleccionarId ?? (Seleccionado is TListado s ? o.Id(s) : null);
             var estado = (o.Estado.SelectedItem as OpcionEstado)?.Valor ?? FiltroEstadoActivo.Activos;
@@ -190,7 +193,7 @@ namespace Vista.Comun
                 listo = true;
             }
             await CargarAsync();
-            o.Buscar.Focus();
+            if (!Token.IsCancellationRequested) o.Buscar.Focus();
         }
 
         private void ActualizarAcciones()
@@ -238,7 +241,7 @@ namespace Vista.Comun
 
             try
             {
-                await o.CambiarEstadoServicio(o.Id(item), activar, ctsForm.Token);
+                await o.CambiarEstadoServicio(o.Id(item), activar, Token);
                 await CargarAsync(o.Id(item));
             }
             catch (Exception ex)
@@ -258,7 +261,7 @@ namespace Vista.Comun
 
             try
             {
-                int filas = await ExportadorGrilla.ExportarCsvAsync(o.Grilla, dialogo.FileName, ctsForm.Token);
+                int filas = await ExportadorGrilla.ExportarCsvAsync(o.Grilla, dialogo.FileName, Token);
                 MessageBox.Show(form, $"Se exportaron {filas} {o.EntidadPlural}.", "Exportación completa", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (IOException ex)

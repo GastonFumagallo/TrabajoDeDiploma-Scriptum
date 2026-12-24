@@ -25,6 +25,8 @@ namespace Modelo
         /// <summary>Agotados + críticos.</summary>
         BajoMinimo,
         Agotados,
+        /// <summary>Requieren reposición y todavía no se pidió todo lo que hace falta.</summary>
+        FaltaPedir,
     }
 
     public sealed class FiltroInventario

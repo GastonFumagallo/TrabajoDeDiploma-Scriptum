@@ -99,8 +99,10 @@ namespace Vista
             try
             {
                 var generos = await servicio.ObtenerGenerosAsync(listado.Token);
+                listado.Token.ThrowIfCancellationRequested();   // la sección se cerró mientras esperaba
                 cbFiltroExtra.DataSource = new[] { TodosLosGeneros }.Concat(generos).ToList();
             }
+            catch (Exception cancelada) when (ManejadorErrores.EsCancelacion(cancelada, listado.Token)) { return; }
             catch (Exception ex)
             {
                 ManejadorErrores.Mostrar(this, ex, "No se pudieron cargar los géneros.");
