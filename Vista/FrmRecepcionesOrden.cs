@@ -12,7 +12,8 @@ namespace Vista
 {
     /// <summary>
     /// Entregas de una orden de reposición: arriba cada recepción y abajo los libros de la elegida. No guarda nada: si se
-    /// pide anular una, devuelve cuál y por qué en <see cref="Anulacion"/>, y la anula <c>OrdenReposicionService</c>.
+    /// pide anular una, devuelve cuál y por qué en <see cref="Anulacion"/>, y la anula <c>OrdenReposicionService</c>;
+    /// si se pide devolver libros, deja la entrega en <see cref="Devolver"/>.
     /// </summary>
     public sealed class FrmRecepcionesOrden : Form
     {
@@ -20,14 +21,17 @@ namespace Vista
         private readonly DataGridView dgvLineas = new() { Dock = DockStyle.Fill };
         private readonly Label lblAnulacion = new() { Dock = DockStyle.Fill, AutoEllipsis = true, Tag = "BLANCO" };
         private readonly Button btnAnular = new() { Text = "Anular entrega", Size = new Size(150, 38) };
+        private readonly Button btnDevolver = new() { Text = "Devolver al proveedor", Size = new Size(210, 38) };
         private readonly string numero;
         private readonly bool cerradaConFaltante;
 
         public (int RecepcionId, string Motivo)? Anulacion { get; private set; }
+        public int? Devolver { get; private set; }
 
         /// <param name="puedeAnular">false si falta el permiso o si se está cargando otra entrega.</param>
         /// <param name="cerradaConFaltante">true para avisar que anular deja sin efecto ese cierre.</param>
-        public FrmRecepcionesOrden(string numero, IReadOnlyList<RecepcionDTO> recepciones, bool puedeAnular, bool cerradaConFaltante)
+        /// <param name="puedeDevolver">false si falta el permiso o si se está cargando otra entrega.</param>
+        public FrmRecepcionesOrden(string numero, IReadOnlyList<RecepcionDTO> recepciones, bool puedeAnular, bool cerradaConFaltante, bool puedeDevolver)
         {
             this.numero = numero;
             this.cerradaConFaltante = cerradaConFaltante;
@@ -62,12 +66,18 @@ namespace Vista
             var btnCerrar = new Button { Text = "Cerrar", Size = new Size(110, 38), DialogResult = DialogResult.Cancel };
             var pie = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 56, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
             btnAnular.Visible = puedeAnular;
-            pie.Controls.AddRange([btnCerrar, btnAnular]);
+            btnDevolver.Visible = puedeDevolver;
+            pie.Controls.AddRange([btnCerrar, btnAnular, btnDevolver]);
             Controls.Add(filas);
             Controls.Add(pie);
             CancelButton = btnCerrar;
 
             btnAnular.Click += (_, _) => PedirAnulacion();
+            btnDevolver.Click += (_, _) =>
+            {
+                Devolver = Elegida?.RecepcionId;
+                DialogResult = DialogResult.OK;
+            };
             dgvEntregas.SelectionChanged += (_, _) => MostrarElegida();
             dgvEntregas.CellFormatting += (_, e) =>
             {
@@ -84,7 +94,7 @@ namespace Vista
         private void MostrarElegida()
         {
             dgvLineas.DataSource = Elegida?.Lineas;
-            btnAnular.Enabled = Elegida is { Anulada: false };
+            btnAnular.Enabled = btnDevolver.Enabled = Elegida is { Anulada: false };
             lblAnulacion.Text = Elegida is { Anulada: true } r
                 ? $"Anulada el {r.FechaAnulacion:dd/MM/yyyy HH:mm} por {r.UsuarioAnulacion}: {r.MotivoAnulacion}"
                 : string.Empty;

@@ -218,6 +218,9 @@ namespace Modelo
         public int UnidadesRecibidas { get; set; }
         public decimal MontoEstimado { get; set; }
         public decimal MontoRecibido { get; set; }
+        /// <summary>Lo que se le devolvió de esas entregas, a su costo, haya respondido o no. Sin las devoluciones anuladas.</summary>
+        public int UnidadesDevueltas { get; set; }
+        public decimal MontoDevuelto { get; set; }
         /// <summary>Unidades recibidas / pedidas (sólo órdenes recibidas).</summary>
         public decimal Cumplimiento { get; set; }
         /// <summary>Órdenes recibidas que tenían fecha prometida, y cuántas llegaron completas hasta la fecha original.</summary>

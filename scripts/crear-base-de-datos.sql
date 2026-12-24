@@ -3341,3 +3341,108 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224003058_DevolucionesProveedor'
+)
+BEGIN
+    CREATE TABLE [DevolucionesProveedor] (
+        [DPR_ID] int NOT NULL IDENTITY,
+        [PROV_ID] int NOT NULL,
+        [DPR_Fecha] datetime2 NOT NULL,
+        [DPR_Usuario] nvarchar(100) NOT NULL,
+        [DPR_Motivo] nvarchar(20) NOT NULL,
+        [DPR_Observaciones] nvarchar(250) NULL,
+        [DPR_Estado] nvarchar(20) NOT NULL,
+        [DPR_FechaCierre] datetime2 NULL,
+        [DPR_UsuarioCierre] nvarchar(100) NULL,
+        [DPR_MotivoCierre] nvarchar(250) NULL,
+        [DPR_NotaCredito] nvarchar(30) NULL,
+        [DPR_ImporteAcreditado] decimal(18,2) NULL,
+        [DPR_Reingreso] bit NOT NULL,
+        CONSTRAINT [PK_DevolucionesProveedor] PRIMARY KEY ([DPR_ID]),
+        CONSTRAINT [CK_DevolucionesProveedor_Credito] CHECK (([DPR_Estado] = N'ACREDITADA' AND [DPR_NotaCredito] IS NOT NULL AND [DPR_ImporteAcreditado] IS NOT NULL AND [DPR_ImporteAcreditado] > 0) OR ([DPR_Estado] <> N'ACREDITADA' AND [DPR_NotaCredito] IS NULL AND [DPR_ImporteAcreditado] IS NULL)),
+        CONSTRAINT [CK_DevolucionesProveedor_Estado] CHECK ([DPR_Estado] IN (N'PENDIENTE', N'REPUESTA', N'ACREDITADA', N'RECHAZADA', N'ANULADA')),
+        CONSTRAINT [CK_DevolucionesProveedor_Motivo] CHECK ([DPR_Motivo] IN (N'FALLADO', N'EQUIVOCADO', N'SIN_VENDER')),
+        CONSTRAINT [FK_DevolucionesProveedor_Proveedores_PROV_ID] FOREIGN KEY ([PROV_ID]) REFERENCES [Proveedores] ([PROV_ID]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224003058_DevolucionesProveedor'
+)
+BEGIN
+    CREATE TABLE [DetallesDevolucionProveedor] (
+        [DDP_ID] int NOT NULL IDENTITY,
+        [DPR_ID] int NOT NULL,
+        [DRE_ID] int NOT NULL,
+        [DDP_Cantidad] int NOT NULL,
+        CONSTRAINT [PK_DetallesDevolucionProveedor] PRIMARY KEY ([DDP_ID]),
+        CONSTRAINT [CK_DetallesDevolucionProveedor_Cantidad] CHECK ([DDP_Cantidad] > 0),
+        CONSTRAINT [FK_DetallesDevolucionProveedor_DetallesRecepcion_DRE_ID] FOREIGN KEY ([DRE_ID]) REFERENCES [DetallesRecepcion] ([DRE_ID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_DetallesDevolucionProveedor_DevolucionesProveedor_DPR_ID] FOREIGN KEY ([DPR_ID]) REFERENCES [DevolucionesProveedor] ([DPR_ID]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224003058_DevolucionesProveedor'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_DetallesDevolucionProveedor_DPR_ID_DRE_ID] ON [DetallesDevolucionProveedor] ([DPR_ID], [DRE_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224003058_DevolucionesProveedor'
+)
+BEGIN
+    CREATE INDEX [IX_DetallesDevolucionProveedor_DRE_ID] ON [DetallesDevolucionProveedor] ([DRE_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224003058_DevolucionesProveedor'
+)
+BEGIN
+    CREATE INDEX [IX_DevolucionesProveedor_DPR_Estado] ON [DevolucionesProveedor] ([DPR_Estado]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224003058_DevolucionesProveedor'
+)
+BEGIN
+    CREATE INDEX [IX_DevolucionesProveedor_PROV_ID] ON [DevolucionesProveedor] ([PROV_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224003058_DevolucionesProveedor'
+)
+BEGIN
+
+    DECLARE @inv int = (SELECT TOP 1 FORM_ID FROM Formularios WHERE FORM_Nombre = N'FrmGestionarInventario');
+    INSERT INTO Acciones (ACC_Nombre, FORM_ID)
+    SELECT N'DevolverProveedor', @inv WHERE NOT EXISTS (SELECT 1 FROM Acciones WHERE ACC_Nombre = N'DevolverProveedor');
+    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+    SELECT nueva.ACC_ID, ag.GruposGRU_ID
+    FROM Acciones nueva CROSS JOIN Acciones recibir INNER JOIN AccionGrupo ag ON ag.AccionesACC_ID = recibir.ACC_ID
+    WHERE nueva.ACC_Nombre = N'DevolverProveedor' AND recibir.ACC_Nombre = N'RegistrarRecepcionOrden'
+      AND NOT EXISTS (SELECT 1 FROM AccionGrupo ya WHERE ya.AccionesACC_ID = nueva.ACC_ID AND ya.GruposGRU_ID = ag.GruposGRU_ID);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224003058_DevolucionesProveedor'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261224003058_DevolucionesProveedor', N'10.0.8');
+END;
+
+COMMIT;
+GO
+

@@ -836,7 +836,7 @@ namespace Controladora
 
         private static async Task<ResultadoReporte> ComprasPorProveedorAsync(Libreria db, ParametrosReporte p, CancellationToken ct)
         {
-            // Tres agregaciones en SQL (órdenes, ítems y entregas) que se combinan por proveedor.
+            // Cuatro agregaciones en SQL (órdenes, ítems, entregas y devoluciones) que se combinan por proveedor.
             var porOrden = await Ordenes(db, p)
                 .GroupBy(o => new { o.OR_PROV_ID, Nombre = o.OR_Proveedor.PROV_Empresa != "" ? o.OR_Proveedor.PROV_Empresa : o.OR_Proveedor.PER_Proveedor.PER_Nombre })
                 .Select(g => new ComprasProveedorDTO
@@ -880,6 +880,13 @@ namespace Controladora
                 })
                 .ToDictionaryAsync(x => x.ProveedorId, ct);
 
+            // Lo devuelto de esas mismas entregas, aunque después lo haya repuesto o rechazado: muestra cuánto vino mal.
+            var devuelto = await db.DetallesDevolucionProveedor.AsNoTracking()
+                .Where(d => ordenesIds.Contains(d.DDP_Recibido.DRE_Recepcion.OR_ID) && d.DDP_Devolucion.DPR_Estado != EstadoDevolucionProveedor.Anulada)
+                .GroupBy(d => d.DDP_Devolucion.PROV_ID)
+                .Select(g => new { ProveedorId = g.Key, Unidades = g.Sum(d => d.DDP_Cantidad), Monto = g.Sum(d => d.DDP_Cantidad * d.DDP_Recibido.DRE_Costo) })
+                .ToDictionaryAsync(x => x.ProveedorId, ct);
+
             foreach (var f in porOrden)
             {
                 if (!porDetalle.TryGetValue(f.ProveedorId, out var d)) continue;
@@ -888,6 +895,7 @@ namespace Controladora
                 if (!porEntrega.TryGetValue(f.ProveedorId, out var e)) continue;
                 f.UnidadesRecibidas = e.Unidades;
                 f.MontoRecibido = e.Monto;
+                if (devuelto.TryGetValue(f.ProveedorId, out var v)) (f.UnidadesDevueltas, f.MontoDevuelto) = (v.Unidades, v.Monto);
                 // Sólo órdenes ya cerradas: a una recibida en parte todavía le puede llegar el resto.
                 f.Cumplimiento = d.PedidasDeRecibidas == 0 ? 0 : (decimal)e.UnidadesDeRecibidas / d.PedidasDeRecibidas;
             }
@@ -914,8 +922,10 @@ namespace Controladora
                     new(nameof(ComprasProveedorDTO.Canceladas), "Canceladas", FormatoValor.Entero, 60),
                     new(nameof(ComprasProveedorDTO.UnidadesPedidas), "Unid. pedidas", FormatoValor.Entero, 70),
                     new(nameof(ComprasProveedorDTO.UnidadesRecibidas), "Unid. recibidas", FormatoValor.Entero, 70),
+                    new(nameof(ComprasProveedorDTO.UnidadesDevueltas), "Unid. devueltas", FormatoValor.Entero, 70),
                     new(nameof(ComprasProveedorDTO.MontoEstimado), "Monto estimado", FormatoValor.Moneda),
                     new(nameof(ComprasProveedorDTO.MontoRecibido), "Monto recibido", FormatoValor.Moneda),
+                    new(nameof(ComprasProveedorDTO.MontoDevuelto), "Monto devuelto", FormatoValor.Moneda),
                     new(nameof(ComprasProveedorDTO.Cumplimiento), "Cumplimiento", FormatoValor.Porcentaje, 70),
                     new(nameof(ComprasProveedorDTO.ATiempo), "A tiempo", FormatoValor.Porcentaje, 60),
                 },

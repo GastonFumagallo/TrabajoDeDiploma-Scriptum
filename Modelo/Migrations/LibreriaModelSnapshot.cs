@@ -394,6 +394,36 @@ namespace Modelo.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Modelo.DetalleDevolucionProveedor", b =>
+                {
+                    b.Property<int>("DDP_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("DDP_ID"));
+
+                    b.Property<int>("DDP_Cantidad")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DPR_ID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DRE_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("DDP_ID");
+
+                    b.HasIndex("DRE_ID");
+
+                    b.HasIndex("DPR_ID", "DRE_ID")
+                        .IsUnique();
+
+                    b.ToTable("DetallesDevolucionProveedor", t =>
+                        {
+                            t.HasCheckConstraint("CK_DetallesDevolucionProveedor_Cantidad", "[DDP_Cantidad] > 0");
+                        });
+                });
+
             modelBuilder.Entity("Modelo.DetalleOrdenReposicion", b =>
                 {
                     b.Property<int>("DOR_ID")
@@ -550,6 +580,76 @@ namespace Modelo.Migrations
                     b.ToTable("Devoluciones", t =>
                         {
                             t.HasCheckConstraint("CK_Devoluciones_Total", "[DEV_Total] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Modelo.DevolucionProveedor", b =>
+                {
+                    b.Property<int>("DPR_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("DPR_ID"));
+
+                    b.Property<string>("DPR_Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("DPR_Fecha")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DPR_FechaCierre")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("DPR_ImporteAcreditado")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("DPR_Motivo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("DPR_MotivoCierre")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("DPR_NotaCredito")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("DPR_Observaciones")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<bool>("DPR_Reingreso")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("DPR_Usuario")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("DPR_UsuarioCierre")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("PROV_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("DPR_ID");
+
+                    b.HasIndex("DPR_Estado");
+
+                    b.HasIndex("PROV_ID");
+
+                    b.ToTable("DevolucionesProveedor", t =>
+                        {
+                            t.HasCheckConstraint("CK_DevolucionesProveedor_Credito", "([DPR_Estado] = N'ACREDITADA' AND [DPR_NotaCredito] IS NOT NULL AND [DPR_ImporteAcreditado] IS NOT NULL AND [DPR_ImporteAcreditado] > 0) OR ([DPR_Estado] <> N'ACREDITADA' AND [DPR_NotaCredito] IS NULL AND [DPR_ImporteAcreditado] IS NULL)");
+
+                            t.HasCheckConstraint("CK_DevolucionesProveedor_Estado", "[DPR_Estado] IN (N'PENDIENTE', N'REPUESTA', N'ACREDITADA', N'RECHAZADA', N'ANULADA')");
+
+                            t.HasCheckConstraint("CK_DevolucionesProveedor_Motivo", "[DPR_Motivo] IN (N'FALLADO', N'EQUIVOCADO', N'SIN_VENDER')");
                         });
                 });
 
@@ -1607,6 +1707,25 @@ namespace Modelo.Migrations
                     b.Navigation("DDV_Devolucion");
                 });
 
+            modelBuilder.Entity("Modelo.DetalleDevolucionProveedor", b =>
+                {
+                    b.HasOne("Modelo.DevolucionProveedor", "DDP_Devolucion")
+                        .WithMany("DPR_Detalles")
+                        .HasForeignKey("DPR_ID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Modelo.DetalleRecepcion", "DDP_Recibido")
+                        .WithMany("DRE_Devoluciones")
+                        .HasForeignKey("DRE_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DDP_Devolucion");
+
+                    b.Navigation("DDP_Recibido");
+                });
+
             modelBuilder.Entity("Modelo.DetalleOrdenReposicion", b =>
                 {
                     b.HasOne("Modelo.Libro", "DOR_Libro")
@@ -1681,6 +1800,17 @@ namespace Modelo.Migrations
                     b.Navigation("DEV_Caja");
 
                     b.Navigation("DEV_Venta");
+                });
+
+            modelBuilder.Entity("Modelo.DevolucionProveedor", b =>
+                {
+                    b.HasOne("Modelo.Proveedor", "DPR_Proveedor")
+                        .WithMany()
+                        .HasForeignKey("PROV_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DPR_Proveedor");
                 });
 
             modelBuilder.Entity("Modelo.EnvioOrden", b =>
@@ -1918,11 +2048,21 @@ namespace Modelo.Migrations
                     b.Navigation("DOR_Recepciones");
                 });
 
+            modelBuilder.Entity("Modelo.DetalleRecepcion", b =>
+                {
+                    b.Navigation("DRE_Devoluciones");
+                });
+
             modelBuilder.Entity("Modelo.Devolucion", b =>
                 {
                     b.Navigation("DEV_Detalles");
 
                     b.Navigation("DEV_Reintegros");
+                });
+
+            modelBuilder.Entity("Modelo.DevolucionProveedor", b =>
+                {
+                    b.Navigation("DPR_Detalles");
                 });
 
             modelBuilder.Entity("Modelo.Genero", b =>

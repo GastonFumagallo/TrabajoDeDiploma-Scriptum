@@ -385,6 +385,41 @@ namespace Pruebas.Integracion
             }
         }
 
+        [Fact(DisplayName = "Devoluciones a proveedores: el permiso va a los grupos que registran entregas, una sola vez, y se puede volver")]
+        public async Task DevolucionesProveedor_Permiso()
+        {
+            await using var db = await BaseVaciaAsync();
+            try
+            {
+                var migrador = db.GetService<IMigrator>();
+                string anterior = db.Database.GetMigrations().Single(m => m.EndsWith("_ProveedorHabitual"));
+                await migrador.MigrateAsync(anterior);
+                await db.Database.ExecuteSqlRawAsync(@"
+                    DELETE FROM Grupos WHERE GRU_Nombre IN (N'Deposito', N'Mostrador');
+                    DECLARE @estado int = (SELECT TOP 1 EST_GRU_ID FROM Estados_Grupos WHERE EST_GRU_Nombre = N'Activo');
+                    INSERT INTO Grupos (GRU_Nombre, GRU_Descripcion, EST_GRU_ID) VALUES (N'Deposito', N'', @estado), (N'Mostrador', N'', @estado);
+                    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+                    SELECT a.ACC_ID, g.GRU_ID FROM Acciones a CROSS JOIN Grupos g WHERE a.ACC_Nombre = N'RegistrarRecepcionOrden' AND g.GRU_Nombre = N'Deposito';");
+
+                await migrador.MigrateAsync();
+                Task<List<string>> GruposAsync(string accion) => db.Grupos.Where(g => g.Acciones.Any(a => a.ACC_Nombre == accion))
+                    .Select(g => g.GRU_Nombre).OrderBy(n => n).ToListAsync();
+                var esperados = await GruposAsync("RegistrarRecepcionOrden");
+                Assert.Contains("Deposito", esperados);
+                Assert.DoesNotContain("Mostrador", esperados);
+                Assert.Equal(esperados, await GruposAsync("DevolverProveedor"));
+
+                await migrador.MigrateAsync(anterior);
+                await migrador.MigrateAsync();
+                Assert.Equal(1, await db.Acciones.CountAsync(a => a.ACC_Nombre == "DevolverProveedor"));
+                Assert.Equal(esperados, await GruposAsync("DevolverProveedor"));
+            }
+            finally
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+
         [Fact(DisplayName = "Entregas parciales: las órdenes recibidas se convierten sin cambiar unidades, montos ni stock, y se puede volver")]
         public async Task OrdenesEntregasParciales_Conversion()
         {

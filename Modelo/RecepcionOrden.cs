@@ -71,5 +71,7 @@ namespace Modelo
 
         [Column(TypeName = "decimal(18,2)")]
         public decimal DRE_Costo { get; set; }
+
+        public ICollection<DetalleDevolucionProveedor> DRE_Devoluciones { get; set; } = new List<DetalleDevolucionProveedor>();
     }
 }

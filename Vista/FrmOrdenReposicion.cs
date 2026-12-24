@@ -918,14 +918,24 @@ namespace Vista
             // Mientras se carga una entrega sólo se consulta: anular otra recargaría la orden y se perdería lo cargado.
             bool puedeAnular = !modoRecepcion && Estado.PuedeAnularEntrega &&
                                PermisoService.Instancia.TienePermiso(OrdenReposicionService.PermisoAnularRecepcion);
+            bool puedeDevolver = !modoRecepcion && PermisoService.Instancia.TienePermiso(DevolucionProveedorService.Permiso);
             (int RecepcionId, string Motivo)? anulacion = null;
+            int? devolver = null;
             await EjecutarAsync(async () =>
             {
                 var recepciones = await OrdenReposicionService.Instancia.ObtenerRecepcionesAsync(ordenId, cts.Token);
-                using var frm = new FrmRecepcionesOrden(OrdenReposicion.FormatearNumero(ordenId), recepciones, puedeAnular, cerradaConFaltante);
+                using var frm = new FrmRecepcionesOrden(OrdenReposicion.FormatearNumero(ordenId), recepciones, puedeAnular, cerradaConFaltante, puedeDevolver);
                 frm.ShowDialog(this);
-                anulacion = frm.Anulacion;
+                (anulacion, devolver) = (frm.Anulacion, frm.Devolver);
             }, "No se pudieron cargar las recepciones.");
+            if (devolver is int entrega)
+            {
+                using var frm = new FrmNuevaDevolucionProveedor(ProveedorSeleccionado?.ProveedorId, entrega);
+                if (frm.ShowDialog(this) == DialogResult.OK)
+                    await EjecutarAsync(() => RecargarAsync(ordenId, $"Se registró la devolución {DevolucionProveedor.FormatearNumero(frm.DevolucionId)}."),
+                        "La devolución quedó registrada, pero no se pudo recargar la orden.");
+                return;
+            }
             if (anulacion is not var (recepcionId, motivo)) return;
 
             await EjecutarAsync(async () =>

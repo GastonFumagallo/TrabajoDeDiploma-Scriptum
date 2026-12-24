@@ -22,6 +22,7 @@ namespace Vista
     /// Pestaña Existencias: grilla con alertas por color, filtros (texto, categoría, proveedor, estado),
     /// indicadores, ajustes auditados, parámetros de reposición, historial y exportación.
     /// Pestaña Órdenes: listado de órdenes de reposición con alta, edición, recepción, cancelación y cierre con faltante.
+    /// Pestaña Devoluciones a proveedores: <see cref="PanelDevolucionesProveedor"/>.
     ///
     /// Toda la lógica de datos está en <see cref="InventarioService"/> y <see cref="OrdenReposicionService"/>.
     /// </summary>
@@ -58,6 +59,7 @@ namespace Vista
 
         private readonly BindingSource bsInventario = new();
         private readonly BindingSource bsOrdenes = new();
+        private readonly PanelDevolucionesProveedor devoluciones = new();
         private readonly System.Windows.Forms.Timer timerFiltro = new() { Interval = 300 };
         private readonly CancellationTokenSource ctsFormulario = new();
         private CancellationTokenSource? ctsCarga;
@@ -73,6 +75,7 @@ namespace Vista
             ConfigurarGrillaOrdenes();
             ConfigurarFiltros();
             ConfigurarAcciones();
+            ConfigurarDevoluciones();
 
             grafico = new FormsPlot { Dock = DockStyle.Fill };
             panelGrafico.Controls.Add(grafico);
@@ -262,6 +265,17 @@ namespace Vista
             FilasAdaptables.Activar(this, panelAccionesOrdenes, AcomodarOrdenes);
         }
 
+        private void ConfigurarDevoluciones()
+        {
+            const string titulo = "Devoluciones a proveedores";
+            var pestania = new TabPage(titulo);
+            pestania.Controls.Add(devoluciones);
+            tabControl.TabPages.Add(pestania);
+            devoluciones.AcomodarEn(this);
+            devoluciones.PendientesContadas += n => pestania.Text = n == 0 ? titulo : $"{titulo} ({n} pendiente{(n == 1 ? "" : "s")})";
+            devoluciones.StockCambiado += async () => await CargarInventarioAsync();
+        }
+
         /// <summary>Botones de la pestaña Existencias, con el mismo criterio que los de Órdenes.</summary>
         private void AcomodarExistencias() => panelAcciones.Height = FilasAdaptables.Px(this, 8) + FilasAdaptables.Ubicar(panelAcciones, FilasAdaptables.Px(this, 8), 6,
             [btnAjustarStock], [btnParametros], [btnSugerirParametros], [btnHistorial], [btnVerProveedores], [btnOrdenReposicion], [btnExportarExcel], [btnExportarPdf]);
@@ -277,13 +291,14 @@ namespace Vista
 
         private async void FrmGestionarInventario_Load(object sender, EventArgs e)
         {
+            List<OpcionDTO> opcionesProveedor = [Todos];
             AplicarSeguridad();
             try
             {
                 UseWaitCursor = true;
                 var generos = await InventarioService.Instancia.ObtenerGenerosAsync(ctsFormulario.Token);
                 var proveedores = await OrdenReposicionService.Instancia.ObtenerProveedoresAsync(incluirInactivos: true, ctsFormulario.Token);
-                var opcionesProveedor = new[] { Todos }.Concat(proveedores.Select(p => new OpcionDTO(p.ProveedorId, p.ToString()))).ToList();
+                opcionesProveedor = new[] { Todos }.Concat(proveedores.Select(p => new OpcionDTO(p.ProveedorId, p.ToString()))).ToList();
 
                 cbCategoria.DataSource = new[] { Todos }.Concat(generos).ToList();
                 cbProveedor.DataSource = opcionesProveedor;
@@ -300,7 +315,7 @@ namespace Vista
             }
 
             inicializando = false;
-            await Task.WhenAll(CargarInventarioAsync(), CargarOrdenesAsync());
+            await Task.WhenAll(CargarInventarioAsync(), CargarOrdenesAsync(), devoluciones.IniciarAsync(opcionesProveedor));
         }
 
         private void AplicarSeguridad()
@@ -705,13 +720,13 @@ namespace Vista
             await AbrirFormularioOrdenAsync(new FrmOrdenReposicion(orden.OrdenId, iniciarRecepcion));
         }
 
-        /// <summary>Abre la orden como diálogo y, al cerrar, refresca órdenes e inventario (la recepción cambia stock).</summary>
+        /// <summary>Abre la orden como diálogo y, al cerrar, refresca órdenes e inventario (la recepción cambia stock, y desde ahí se puede devolver).</summary>
         private async Task AbrirFormularioOrdenAsync(FrmOrdenReposicion frm)
         {
             using (frm)
                 frm.ShowDialog(this);
 
-            await Task.WhenAll(CargarOrdenesAsync(frm.OrdenId), CargarInventarioAsync());
+            await Task.WhenAll(CargarOrdenesAsync(frm.OrdenId), CargarInventarioAsync(), devoluciones.CargarAsync());
         }
 
         private async Task CancelarOrdenAsync()
