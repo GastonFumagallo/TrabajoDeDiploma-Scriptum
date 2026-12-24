@@ -147,13 +147,24 @@ namespace Modelo
         public int LibroId { get; init; }
         public string Titulo { get; init; } = string.Empty;
         public string? Proveedor { get; init; }
+        /// <summary>El que tiene cargado el proveedor en su ficha.</summary>
         public int? PlazoEntregaDias { get; init; }
+        /// <summary>Lo que tarda según sus entregas; null si son pocas para saberlo.</summary>
+        public PlazoReal? PlazoReal { get; init; }
+        /// <summary>El plazo con el que se calcula: el cargado o, si falta, el real.</summary>
+        public int? PlazoUsado => PlazoEntregaDias ?? PlazoReal?.Dias;
+        public string? AvisoPlazo => (PlazoEntregaDias, PlazoReal) switch
+        {
+            (null, { } real) => $"Sin plazo cargado: tarda {PlazoReal.EnDias(real.Dias)}.",
+            (int cargado, { } real) when cargado < real.Dias => $"Plazo cargado: {PlazoReal.EnDias(cargado)}; tarda {real.Dias}.",
+            _ => null,
+        };
         /// <summary>Unidades vendidas en el período menos las devueltas de esas ventas.</summary>
         public int Vendidas { get; init; }
         public ParametrosStock Actual { get; init; } = new(0, 0, 0);
         /// <summary>null si no hay datos suficientes: <see cref="Aviso"/> dice por qué.</summary>
         public ParametrosStock? Sugerido { get; init; }
-        public string? Aviso { get; init; }
+        public string? Aviso { get; set; }
 
         public bool HayCambios => Sugerido != null && Sugerido != Actual;
         public string Minimo => Comparar(Actual.Minimo, Sugerido?.Minimo);
@@ -240,6 +251,7 @@ namespace Modelo
         public string? Email { get; set; }
         public bool Activo { get; set; } = true;
         public int? PlazoEntregaDias { get; set; }
+        public PlazoReal? PlazoReal { get; set; }
 
         public override string ToString() =>
             (string.IsNullOrWhiteSpace(Empresa) ? Contacto : $"{Empresa} ({Contacto})") + (Activo ? "" : " — INACTIVO");

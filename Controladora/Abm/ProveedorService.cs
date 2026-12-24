@@ -76,7 +76,7 @@ namespace Controladora.Abm
         public async Task<ProveedorEdicionDTO?> ObtenerPorIdAsync(int id, CancellationToken ct = default)
         {
             await using var db = new Libreria();
-            return await db.Proveedores.AsNoTracking()
+            var ficha = await db.Proveedores.AsNoTracking()
                 .Where(p => p.PROV_ID == id)
                 .Select(p => new ProveedorEdicionDTO
                 {
@@ -94,6 +94,8 @@ namespace Controladora.Abm
                     Version = p.PROV_Version,
                 })
                 .FirstOrDefaultAsync(ct);
+            if (ficha != null) ficha.PlazoReal = (await PlazosProveedor.MedirAsync(db, id, ct)).GetValueOrDefault(id);
+            return ficha;
         }
 
         public async Task<bool> ExisteIdentificadorAsync(string identificador, int? excluirId = null, CancellationToken ct = default)

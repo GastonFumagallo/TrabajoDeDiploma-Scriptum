@@ -209,7 +209,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | RN-11 | Una entrega anulada no se borra ni se recupera. No cuenta en lo recibido, el monto, lo pendiente, el costo propuesto ni los reportes. |
 | RN-12 | Al anular, la orden queda *Solicitada* si no quedan entregas, *Recibida parcialmente* si falta algo, o *Recibida* si no falta nada. El cierre con faltante queda sin efecto. |
 | RN-13 | Anular no revierte los costos del libro ni del proveedor, porque pudieron cambiar después. |
-| RN-14 | Al emitir se propone *hoy + plazo de entrega del proveedor*, en días corridos (de 1 a 365). Si no tiene plazo cargado, no se propone ninguna. |
+| RN-14 | Al emitir se propone *hoy + plazo de entrega del proveedor*, en días corridos (de 1 a 365). Si no tiene plazo cargado se usa el real (RN-33); si tampoco lo hay, no se propone ninguna. |
 | RN-15 | Una orden está atrasada si espera mercadería y su fecha prometida ya pasó. El mismo día todavía no lo está. Es un cálculo, no un estado. |
 | RN-16 | Cambiar una fecha exige un motivo de 5 caracteres o más. Se conservan la primera fecha y el último motivo. |
 | RN-17 | *A tiempo* (reporte de compras por proveedor) = órdenes completas hasta la **primera** fecha prometida ÷ órdenes recibidas que tenían fecha. La cerrada con faltante cuenta como incumplida. Se mide con la fecha en que se **registró** la última entrega: si se anula y se carga otro día, vale ese día. Sin órdenes con fecha se muestra "—". |
@@ -220,7 +220,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | RN-22 | Reenviar y reclamar son siempre manuales. No cambian el estado ni la versión de la orden. |
 | RN-23 | Con `venta diaria = (vendidos − devueltos) ÷ días contados`: `mínimo = venta diaria × margen`, `punto = venta diaria × (plazo del proveedor + margen)` y `óptimo = punto + venta diaria × cobertura`, redondeados hacia arriba. De entrada: 90 días de ventas, 7 de margen y 30 de cobertura. |
 | RN-24 | No cuentan las ventas de hoy ni las anuladas. Si el libro entró al catálogo dentro del período, se cuentan los días desde entonces. |
-| RN-25 | No se sugiere nada, y se dice por qué, si el libro vendió menos de 3 unidades, tiene menos de 30 días en el catálogo, no tiene un proveedor activo o éste no tiene plazo cargado. |
+| RN-25 | No se sugiere nada, y se dice por qué, si el libro vendió menos de 3 unidades, tiene menos de 30 días en el catálogo, no tiene un proveedor activo o éste no tiene plazo, ni cargado ni real. |
 | RN-26 | Si el libro estuvo sin stock en el período, se sugiere igual y se avisa que puede quedar corto. |
 | RN-27 | Los parámetros nunca cambian solos: siempre los aplica una persona. |
 | RN-28 | El proveedor habitual de un libro es el marcado en su ficha, si está activo. Si no hay, es el activo más barato. Vale para el inventario, las órdenes y los parámetros sugeridos. |
@@ -228,6 +228,8 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | RN-30 | Se avisa si otro proveedor activo es al menos 5 % más barato que el marcado. Es sólo un aviso: no cambia el pedido. |
 | RN-31 | Los avisos del inicio los ve quien puede entrar a Inventario. Cada uno cuenta lo mismo que la lista que abre, y no se muestra si está en cero. |
 | RN-32 | *Falta pedir* = libros en el punto de reposición o por debajo a los que, sumando lo ya pedido, les falta para llegar al óptimo. |
+| RN-33 | *Plazo real* de un proveedor = mediana de los días corridos entre que se emitió cada orden y su última entrega sin anular, en las últimas 10 recibidas del último año. El mismo día cuenta 1. Incluye las cerradas con faltante y deja afuera las que no tienen fecha de pedido. Con menos de 3 órdenes no hay plazo real. |
+| RN-34 | El plazo cargado manda y nunca cambia solo. Si es menor que el real, se avisa al sugerir parámetros. La ficha del proveedor ofrece copiar el real. |
 
 ---
 
@@ -277,7 +279,7 @@ programa contra una base de prueba.
 | CP-15 | Anular sin stock suficiente | Llegaron 5 de cada libro, de uno quedan 2 | Lo informa. No cambia ningún stock ni la orden. |
 | CP-16 | La misma anulación desde dos puestos | Dos anulaciones simultáneas de 3 | Stock −3 una sola vez. |
 | CP-17 | Anular en una orden cerrada con faltante | Una entrega de 6, cerrada | Avisa que se reabre. Queda *Solicitada*, sin motivo de cierre. |
-| CP-18 | Fecha propuesta al emitir | Proveedor con plazo de 7 días; otro sin plazo | Propone hoy + 7; el otro, sin fecha. |
+| CP-18 | Fecha propuesta al emitir | Proveedor con plazo de 7 días; otro sin plazo ni entregas | Propone hoy + 7; el otro, sin fecha. |
 | CP-19 | Emitir con una fecha pasada | Ayer | Se rechaza y no sale el correo. |
 | CP-20 | Reprogramar una atrasada | Prometida hace 3 días, nueva en 4, con motivo | Deja de estar atrasada y conserva la fecha original. |
 | CP-21 | Filtro *Atrasadas* | Prometidas ayer, hace 8 días, hoy, mañana y sin fecha | Sólo las dos primeras, la más vieja antes. |
@@ -299,3 +301,7 @@ programa contra una base de prueba.
 | CP-37 | Aviso de atrasadas | Prometidas hoy, hace 2 días y hace 9 | "2 órdenes atrasadas, la más vieja desde hace 9 días". |
 | CP-38 | Avisos sin acceso a Inventario | Usuario sin el formulario | No recibe ninguno. |
 | CP-39 | "Ver" de cada aviso | Uno de cada tipo | Abre la pestaña y el filtro que corresponden, con la misma cantidad. |
+| CP-40 | Plazo real | Órdenes que tardaron 9, 15 y 12 días; con sólo dos | 12 días, entre 9 y 15; con dos, todavía no se sabe. |
+| CP-41 | Órdenes que no cuentan para el plazo real | Una abierta, una sin fecha de pedido y una de hace más de un año | No se cuentan. |
+| CP-42 | Plazo real de una cerrada con faltante | Entregas a los 2 y 7 días, otra anulada a los 15, cierre a los 20 | 7 días. |
+| CP-43 | Sugerir parámetros con el plazo real | Tarda 7 días: sin plazo cargado; con 1 cargado | Usa 7 y lo dice; usa 1 y avisa que tarda 7. |
