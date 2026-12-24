@@ -23,6 +23,7 @@ namespace Vista
     /// indicadores, ajustes auditados, parámetros de reposición, historial y exportación.
     /// Pestaña Órdenes: listado de órdenes de reposición con alta, edición, recepción, cancelación y cierre con faltante.
     /// Pestaña Devoluciones a proveedores: <see cref="PanelDevolucionesProveedor"/>.
+    /// Pestaña Facturas: <see cref="PanelFacturasProveedor"/>.
     ///
     /// Toda la lógica de datos está en <see cref="InventarioService"/> y <see cref="OrdenReposicionService"/>.
     /// </summary>
@@ -60,6 +61,7 @@ namespace Vista
         private readonly BindingSource bsInventario = new();
         private readonly BindingSource bsOrdenes = new();
         private readonly PanelDevolucionesProveedor devoluciones = new();
+        private readonly PanelFacturasProveedor facturas = new();
         private readonly TabPage pestaniaDevoluciones = new();
         private readonly System.Windows.Forms.Timer timerFiltro = new() { Interval = 300 };
         private readonly CancellationTokenSource ctsFormulario = new();
@@ -77,6 +79,7 @@ namespace Vista
             ConfigurarFiltros();
             ConfigurarAcciones();
             ConfigurarDevoluciones();
+            ConfigurarFacturas();
 
             grafico = new FormsPlot { Dock = DockStyle.Fill };
             panelGrafico.Controls.Add(grafico);
@@ -298,6 +301,16 @@ namespace Vista
             devoluciones.StockCambiado += async () => await CargarInventarioAsync();
         }
 
+        private void ConfigurarFacturas()
+        {
+            const string titulo = "Facturas";
+            var pestania = new TabPage(titulo);
+            pestania.Controls.Add(facturas);
+            tabControl.TabPages.Add(pestania);
+            facturas.AcomodarEn(this);
+            facturas.SinFacturarContadas += n => pestania.Text = n == 0 ? titulo : $"{titulo} ({n} {(n == 1 ? "entrega" : "entregas")} sin facturar)";
+        }
+
         /// <summary>Botones de la pestaña Existencias, con el mismo criterio que los de Órdenes.</summary>
         private void AcomodarExistencias() => panelAcciones.Height = FilasAdaptables.Px(this, 8) + FilasAdaptables.Ubicar(panelAcciones, FilasAdaptables.Px(this, 8), 6,
             [btnAjustarStock], [btnParametros], [btnSugerirParametros], [btnHistorial], [btnVerProveedores], [btnOrdenReposicion], [btnExportarExcel], [btnExportarPdf]);
@@ -337,7 +350,7 @@ namespace Vista
             }
 
             inicializando = false;
-            await Task.WhenAll(CargarInventarioAsync(), CargarOrdenesAsync(), devoluciones.IniciarAsync(opcionesProveedor));
+            await Task.WhenAll(CargarInventarioAsync(), CargarOrdenesAsync(), devoluciones.IniciarAsync(opcionesProveedor), facturas.IniciarAsync(opcionesProveedor));
         }
 
         private void AplicarSeguridad()
@@ -748,7 +761,7 @@ namespace Vista
             using (frm)
                 frm.ShowDialog(this);
 
-            await Task.WhenAll(CargarOrdenesAsync(frm.OrdenId), CargarInventarioAsync(), devoluciones.CargarAsync());
+            await Task.WhenAll(CargarOrdenesAsync(frm.OrdenId), CargarInventarioAsync(), devoluciones.CargarAsync(), facturas.CargarAsync());
         }
 
         private async Task CancelarOrdenAsync()

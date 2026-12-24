@@ -653,6 +653,30 @@ namespace Modelo.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Modelo.EntregaFacturada", b =>
+                {
+                    b.Property<int>("EFA_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("EFA_ID"));
+
+                    b.Property<int>("FAP_ID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("REC_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("EFA_ID");
+
+                    b.HasIndex("REC_ID");
+
+                    b.HasIndex("FAP_ID", "REC_ID")
+                        .IsUnique();
+
+                    b.ToTable("EntregasFacturadas");
+                });
+
             modelBuilder.Entity("Modelo.EnvioOrden", b =>
                 {
                     b.Property<int>("ENV_ID")
@@ -691,6 +715,74 @@ namespace Modelo.Migrations
                     b.ToTable("EnviosOrden", t =>
                         {
                             t.HasCheckConstraint("CK_EnviosOrden_Tipo", "[ENV_Tipo] IN (N'PEDIDO', N'RECLAMO')");
+                        });
+                });
+
+            modelBuilder.Entity("Modelo.FacturaProveedor", b =>
+                {
+                    b.Property<int>("FAP_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("FAP_ID"));
+
+                    b.Property<bool>("FAP_Anulada")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("FAP_Fecha")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("FAP_FechaAnulacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FAP_FechaRegistro")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FAP_MotivoAnulacion")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("FAP_Numero")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("FAP_Observaciones")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<decimal>("FAP_OtrosImportes")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("FAP_Total")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("FAP_Usuario")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("FAP_UsuarioAnulacion")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("FAP_Vencimiento")
+                        .HasColumnType("date");
+
+                    b.Property<int>("PROV_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("FAP_ID");
+
+                    b.HasIndex("PROV_ID", "FAP_Numero")
+                        .IsUnique()
+                        .HasFilter("[FAP_Anulada] = 0");
+
+                    b.ToTable("FacturasProveedor", t =>
+                        {
+                            t.HasCheckConstraint("CK_FacturasProveedor_Total", "[FAP_Total] > 0");
+
+                            t.HasCheckConstraint("CK_FacturasProveedor_Vencimiento", "[FAP_Vencimiento] IS NULL OR [FAP_Vencimiento] >= [FAP_Fecha]");
                         });
                 });
 
@@ -1141,6 +1233,9 @@ namespace Modelo.Migrations
                     b.Property<string>("REC_MotivoAnulacion")
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
+
+                    b.Property<bool>("REC_PreviaAFacturas")
+                        .HasColumnType("bit");
 
                     b.Property<string>("REC_Remito")
                         .HasMaxLength(30)
@@ -1813,6 +1908,25 @@ namespace Modelo.Migrations
                     b.Navigation("DPR_Proveedor");
                 });
 
+            modelBuilder.Entity("Modelo.EntregaFacturada", b =>
+                {
+                    b.HasOne("Modelo.FacturaProveedor", "EFA_Factura")
+                        .WithMany("FAP_Entregas")
+                        .HasForeignKey("FAP_ID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Modelo.RecepcionOrden", "EFA_Recepcion")
+                        .WithMany("REC_Facturas")
+                        .HasForeignKey("REC_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("EFA_Factura");
+
+                    b.Navigation("EFA_Recepcion");
+                });
+
             modelBuilder.Entity("Modelo.EnvioOrden", b =>
                 {
                     b.HasOne("Modelo.OrdenReposicion", "ENV_Orden")
@@ -1822,6 +1936,17 @@ namespace Modelo.Migrations
                         .IsRequired();
 
                     b.Navigation("ENV_Orden");
+                });
+
+            modelBuilder.Entity("Modelo.FacturaProveedor", b =>
+                {
+                    b.HasOne("Modelo.Proveedor", "FAP_Proveedor")
+                        .WithMany()
+                        .HasForeignKey("PROV_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FAP_Proveedor");
                 });
 
             modelBuilder.Entity("Modelo.Libro", b =>
@@ -2065,6 +2190,11 @@ namespace Modelo.Migrations
                     b.Navigation("DPR_Detalles");
                 });
 
+            modelBuilder.Entity("Modelo.FacturaProveedor", b =>
+                {
+                    b.Navigation("FAP_Entregas");
+                });
+
             modelBuilder.Entity("Modelo.Genero", b =>
                 {
                     b.Navigation("GEN_Libros");
@@ -2092,6 +2222,8 @@ namespace Modelo.Migrations
             modelBuilder.Entity("Modelo.RecepcionOrden", b =>
                 {
                     b.Navigation("REC_Detalles");
+
+                    b.Navigation("REC_Facturas");
                 });
 
             modelBuilder.Entity("Modelo.Seguridad.Formulario", b =>

@@ -35,6 +35,10 @@ namespace Modelo
         [StringLength(EstadoOrdenBase.MaximoMotivo)]
         public string? REC_MotivoAnulacion { get; set; }
 
+        /// <summary>Es anterior a que se cargaran facturas: se puede facturar, pero no se cuenta entre las que faltan.</summary>
+        public bool REC_PreviaAFacturas { get; set; }
+
+        public ICollection<EntregaFacturada> REC_Facturas { get; set; } = new List<EntregaFacturada>();
         public ICollection<DetalleRecepcion> REC_Detalles { get; set; } = new List<DetalleRecepcion>();
 
         public const int MaximoRemito = 30;

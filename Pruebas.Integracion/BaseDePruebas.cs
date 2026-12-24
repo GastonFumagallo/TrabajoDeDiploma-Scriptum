@@ -57,6 +57,8 @@ namespace Pruebas.Integracion
             await db.MovimientosCaja.ExecuteDeleteAsync();
             await db.Cajas.ExecuteDeleteAsync();
             await db.AuditoriaSeguridad.ExecuteDeleteAsync();
+            await db.EntregasFacturadas.ExecuteDeleteAsync();
+            await db.FacturasProveedor.ExecuteDeleteAsync();
             await db.DetallesDevolucionProveedor.ExecuteDeleteAsync();
             await db.DevolucionesProveedor.ExecuteDeleteAsync();
             await db.DetallesRecepcion.ExecuteDeleteAsync();

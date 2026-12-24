@@ -675,6 +675,7 @@ namespace Controladora
             var recepcion = recepciones.FirstOrDefault(r => r.REC_ID == recepcionId);
             if (recepcion == null) return ResultadoOperacion.Error("La entrega no pertenece a esta orden.");
             if (await DevolucionProveedorService.ImpedimentoParaAnularAsync(db, recepcionId, ct) is string devuelta) return ResultadoOperacion.Error(devuelta);
+            if (await FacturaProveedorService.ImpedimentoParaAnularAsync(db, recepcionId, ct) is string facturada) return ResultadoOperacion.Error(facturada);
             if (recepcion.Anular(DateTime.Now, usuario, motivo) is string invalida) return ResultadoOperacion.Error(invalida);
 
             var vigentes = recepciones.Where(r => !r.REC_Anulada).ToList();

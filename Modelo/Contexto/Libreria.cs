@@ -46,6 +46,8 @@ namespace Modelo.Contexto
         public virtual DbSet<EnvioOrden> EnviosOrden { get; set; }
         public virtual DbSet<DevolucionProveedor> DevolucionesProveedor { get; set; }
         public virtual DbSet<DetalleDevolucionProveedor> DetallesDevolucionProveedor { get; set; }
+        public virtual DbSet<FacturaProveedor> FacturasProveedor { get; set; }
+        public virtual DbSet<EntregaFacturada> EntregasFacturadas { get; set; }
 
         public virtual DbSet<DetalleRecepcion> DetallesRecepcion { get; set; }
         public virtual DbSet<MovimientoStock> MovimientosStock { get; set; }
@@ -392,6 +394,25 @@ namespace Modelo.Contexto
                 detalle.HasOne(d => d.DDP_Recibido).WithMany(r => r.DRE_Devoluciones).HasForeignKey(d => d.DRE_ID).OnDelete(DeleteBehavior.Restrict);
                 detalle.HasIndex(d => new { d.DPR_ID, d.DRE_ID }).IsUnique();
                 detalle.ToTable(t => t.HasCheckConstraint("CK_DetallesDevolucionProveedor_Cantidad", "[DDP_Cantidad] > 0"));
+            });
+
+            // Facturas de proveedores: cubren entregas enteras, que no se borran mientras tengan alguna.
+            modelBuilder.Entity<FacturaProveedor>(factura =>
+            {
+                factura.HasOne(f => f.FAP_Proveedor).WithMany().HasForeignKey(f => f.PROV_ID).OnDelete(DeleteBehavior.Restrict);
+                factura.HasIndex(f => new { f.PROV_ID, f.FAP_Numero }).IsUnique().HasFilter("[FAP_Anulada] = 0");
+                factura.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_FacturasProveedor_Total", "[FAP_Total] > 0");
+                    t.HasCheckConstraint("CK_FacturasProveedor_Vencimiento", "[FAP_Vencimiento] IS NULL OR [FAP_Vencimiento] >= [FAP_Fecha]");
+                });
+            });
+
+            modelBuilder.Entity<EntregaFacturada>(entrega =>
+            {
+                entrega.HasOne(e => e.EFA_Factura).WithMany(f => f.FAP_Entregas).HasForeignKey(e => e.FAP_ID).OnDelete(DeleteBehavior.Cascade);
+                entrega.HasOne(e => e.EFA_Recepcion).WithMany(r => r.REC_Facturas).HasForeignKey(e => e.REC_ID).OnDelete(DeleteBehavior.Restrict);
+                entrega.HasIndex(e => new { e.FAP_ID, e.REC_ID }).IsUnique();
             });
 
             // Historial de stock: nunca se borra junto con el libro.
