@@ -6,11 +6,11 @@ using Vista.Comun;
 namespace Vista.Auditoria
 {
     /// <summary>
-    /// Reportes de auditoría (sección embebida en el menú): trazabilidad de libros, inicios y cierres de sesión y
-    /// eventos de seguridad. Filtra por período y usuario; cada pestaña agrega su propio filtro.
+    /// Reportes de auditoría (sección embebida en el menú): trazabilidad de libros, de clientes y proveedores,
+    /// inicios y cierres de sesión y eventos de seguridad. Filtra por período y usuario; cada pestaña agrega su propio filtro.
     /// Sólo habla con <see cref="AuditoriaService"/>.
     ///
-    /// Atajos: F5 = buscar · Enter en una fila de libros = ver su trazabilidad completa.
+    /// Atajos: F5 = buscar · Enter en una fila de libros o de fichas = ver su historial completo.
     /// </summary>
     public sealed class FrmAuditoria : Form
     {
@@ -20,24 +20,31 @@ namespace Vista.Auditoria
 
         private readonly DateTimePicker dtpDesde = new() { Format = DateTimePickerFormat.Short, Width = 120 };
         private readonly DateTimePicker dtpHasta = new() { Format = DateTimePickerFormat.Short, Width = 120 };
-        private readonly ComboBox cbUsuario = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
+        private readonly ComboBox cbUsuario = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
+        private readonly ComboBox cbTipo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 125 };
+        private readonly Label lblTipo = new() { Text = "Tipo", AutoSize = true, Margin = new Padding(12, 8, 4, 0) };
         private readonly ComboBox cbOperacion = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190 };
         private readonly Label lblOperacion = new() { Text = "Operación", AutoSize = true, Margin = new Padding(12, 8, 4, 0) };
-        private readonly TextBox txtLibro = new() { Width = 200, PlaceholderText = "Título o ISBN" };
+        private readonly TextBox txtLibro = new() { Width = 165 };
         private readonly Label lblLibro = new() { Text = "Libro", AutoSize = true, Margin = new Padding(12, 8, 4, 0) };
         private readonly Button btnBuscar = new() { Text = "Buscar (F5)", AutoSize = true, MinimumSize = new Size(0, 32) };
-        private readonly Button btnTrazabilidad = new() { Text = "Trazabilidad del libro…", AutoSize = true, MinimumSize = new Size(0, 32) };
+        private readonly Button btnTrazabilidad = new() { AutoSize = true, MinimumSize = new Size(0, 32) };
         private readonly Button btnExportar = new() { Text = "Exportar a Excel", AutoSize = true, MinimumSize = new Size(0, 32) };
         private readonly Button btnImprimir = new() { Text = "Imprimir", AutoSize = true, MinimumSize = new Size(0, 32) };
         private readonly Button btnVolver = new() { Text = "Volver", AutoSize = true, MinimumSize = new Size(0, 32) };
 
         private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
         private readonly DataGridView dgvLibros = new() { Dock = DockStyle.Fill };
+        private readonly DataGridView dgvFichas = new() { Dock = DockStyle.Fill };
         private readonly DataGridView dgvSesiones = new() { Dock = DockStyle.Fill };
         private readonly DataGridView dgvEventos = new() { Dock = DockStyle.Fill };
         private readonly Label lblResumen = new() { Dock = DockStyle.Bottom, Height = 28, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 0, 0) };
 
         private List<string> tiposEvento = new();
+        private readonly AutoCompleteStringCollection sugerenciasLibros = new(), sugerenciasFichas = new();
+        /// <summary>Lo que se escribió en el buscador de cada pestaña, para no aplicar un título a los clientes.</summary>
+        private readonly Dictionary<DataGridView, string> textoPorPestaña = new();
+        private DataGridView? grillaAnterior;
         private readonly CancellationTokenSource ctsFormulario = new();
         private CancellationTokenSource? ctsCarga;
 
@@ -58,6 +65,7 @@ namespace Vista.Auditoria
             btnTrazabilidad.Click += (_, _) => AbrirTrazabilidad();
             btnVolver.Click += (_, _) => Volver();
             tabs.SelectedIndexChanged += async (_, _) => { AjustarFiltrosPorPestaña(); await BuscarAsync(); };
+            dgvFichas.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) AbrirTrazabilidad(); };
             dgvLibros.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) AbrirTrazabilidad(); };
             txtLibro.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await BuscarAsync(); } };
 
@@ -65,7 +73,7 @@ namespace Vista.Auditoria
             KeyDown += async (_, e) =>
             {
                 if (e.KeyCode == Keys.F5) { e.Handled = true; await BuscarAsync(); }
-                else if (e.KeyCode == Keys.Enter && ActiveControl == dgvLibros) { e.Handled = true; AbrirTrazabilidad(); }
+                else if (e.KeyCode == Keys.Enter && (ActiveControl == dgvLibros || ActiveControl == dgvFichas)) { e.Handled = true; AbrirTrazabilidad(); }
             };
             Load += async (_, _) => await InicializarAsync();
             FormClosing += (_, _) => ctsFormulario.Cancel();
@@ -76,11 +84,11 @@ namespace Vista.Auditoria
 
         private void ArmarPantalla()
         {
-            var filtros = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 8, 8, 6), WrapContents = false };
+            var filtros = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 8, 8, 6) };
             filtros.Controls.AddRange(new Control[]
             {
                 Etiqueta("Desde"), dtpDesde, Etiqueta("Hasta"), dtpHasta, Etiqueta("Usuario"), cbUsuario,
-                lblOperacion, cbOperacion, lblLibro, txtLibro, btnBuscar,
+                lblTipo, cbTipo, lblOperacion, cbOperacion, lblLibro, txtLibro, btnBuscar,
             });
             btnBuscar.Margin = new Padding(12, 0, 0, 0);
 
@@ -88,6 +96,7 @@ namespace Vista.Auditoria
             acciones.Controls.AddRange(new Control[] { btnTrazabilidad, btnExportar, btnImprimir, btnVolver });
 
             tabs.TabPages.Add(Pestaña("Trazabilidad de libros", dgvLibros));
+            tabs.TabPages.Add(Pestaña("Clientes y proveedores", dgvFichas));
             tabs.TabPages.Add(Pestaña("Inicios y cierres de sesión", dgvSesiones));
             tabs.TabPages.Add(Pestaña("Eventos de seguridad", dgvEventos));
 
@@ -119,6 +128,17 @@ namespace Vista.Auditoria
             GrillaHelper.Columna(dgvLibros, nameof(CambioLibroDTO.ValorNuevo), "Valor nuevo", 130);
             GrillaHelper.Columna(dgvLibros, nameof(CambioLibroDTO.Referencia), "Referencia", 70);
 
+            GrillaHelper.ConfigurarListado(dgvFichas);
+            GrillaHelper.Columna(dgvFichas, nameof(CambioFichaDTO.Fecha), "Fecha", 95, "dd/MM/yyyy HH:mm");
+            GrillaHelper.Columna(dgvFichas, nameof(CambioFichaDTO.Usuario), "Usuario", 70);
+            GrillaHelper.Columna(dgvFichas, nameof(CambioFichaDTO.Tipo), "Tipo", 65);
+            GrillaHelper.Columna(dgvFichas, nameof(CambioFichaDTO.Nombre), "Nombre", 150);
+            GrillaHelper.Columna(dgvFichas, nameof(CambioFichaDTO.Documento), "Documento", 85);
+            GrillaHelper.Columna(dgvFichas, nameof(CambioFichaDTO.Operacion), "Operación", 80);
+            GrillaHelper.Columna(dgvFichas, nameof(CambioFichaDTO.Campo), "Campo", 115);
+            GrillaHelper.Columna(dgvFichas, nameof(CambioFichaDTO.ValorAnterior), "Valor anterior", 130);
+            GrillaHelper.Columna(dgvFichas, nameof(CambioFichaDTO.ValorNuevo), "Valor nuevo", 130);
+
             GrillaHelper.ConfigurarListado(dgvSesiones);
             GrillaHelper.Columna(dgvSesiones, nameof(SesionAuditoriaDTO.Usuario), "Usuario", 90);
             GrillaHelper.Columna(dgvSesiones, nameof(SesionAuditoriaDTO.Inicio), "Inicio de sesión", 110, "dd/MM/yyyy HH:mm:ss");
@@ -134,16 +154,27 @@ namespace Vista.Auditoria
             GrillaHelper.Columna(dgvEventos, nameof(EventoSeguridadDTO.Detalle), "Detalle", 260);
         }
 
-        private DataGridView GrillaActual => tabs.SelectedIndex switch { 1 => dgvSesiones, 2 => dgvEventos, _ => dgvLibros };
+        private DataGridView GrillaActual => tabs.SelectedIndex switch { 1 => dgvFichas, 2 => dgvSesiones, 3 => dgvEventos, _ => dgvLibros };
 
         private void AjustarFiltrosPorPestaña()
         {
-            int i = tabs.SelectedIndex;
-            lblOperacion.Visible = cbOperacion.Visible = i != 1;
-            lblLibro.Visible = txtLibro.Visible = btnTrazabilidad.Visible = i == 0;
-            lblOperacion.Text = i == 2 ? "Evento" : "Operación";
+            var grilla = GrillaActual;
+            if (grillaAnterior != null) textoPorPestaña[grillaAnterior] = txtLibro.Text;
+            grillaAnterior = grilla;
+            bool libros = grilla == dgvLibros, fichas = grilla == dgvFichas, eventos = grilla == dgvEventos;
+
+            lblTipo.Visible = cbTipo.Visible = fichas;
+            lblOperacion.Visible = cbOperacion.Visible = grilla != dgvSesiones;
+            lblLibro.Visible = txtLibro.Visible = btnTrazabilidad.Visible = libros || fichas;
+            lblOperacion.Text = eventos ? "Evento" : "Operación";
+            lblLibro.Text = fichas ? "Nombre o documento" : "Libro";
+            txtLibro.PlaceholderText = fichas ? "" : "Título o ISBN";
+            txtLibro.Text = textoPorPestaña.GetValueOrDefault(grilla, "");
+            txtLibro.AutoCompleteCustomSource = fichas ? sugerenciasFichas : sugerenciasLibros;
+            btnTrazabilidad.Text = fichas ? "Historial de la ficha…" : "Trazabilidad del libro…";
+
             var opciones = new List<string> { Todos };
-            opciones.AddRange(i == 2 ? tiposEvento : AuditoriaService.Operaciones);
+            opciones.AddRange(eventos ? tiposEvento : fichas ? AuditoriaService.OperacionesFichas : AuditoriaService.Operaciones);
             cbOperacion.DataSource = opciones;
         }
 
@@ -161,6 +192,7 @@ namespace Vista.Auditoria
                 lblResumen.Text = "No tiene permiso para ver la auditoría.";
                 return;
             }
+            cbTipo.DataSource = new[] { Todos }.Concat(TipoFicha.Todos).ToList();
             btnExportar.Visible = PermisoService.Instancia.TienePermiso(AuditoriaService.PermisoExportar);
 
             try
@@ -169,10 +201,9 @@ namespace Vista.Auditoria
                 cbUsuario.DataSource = new[] { Todos }.Concat(usuarios).ToList();
                 tiposEvento = await servicio.ObtenerTiposEventoAsync(ctsFormulario.Token);
 
-                // Sugerencias del filtro de libro: títulos e ISBN que empiezan con lo escrito.
-                var sugerencias = new AutoCompleteStringCollection();
-                sugerencias.AddRange((await servicio.ObtenerSugerenciasLibrosAsync(ctsFormulario.Token)).ToArray());
-                txtLibro.AutoCompleteCustomSource = sugerencias;
+                // Sugerencias del buscador: títulos e ISBN, o nombres y documentos, que empiezan con lo escrito.
+                sugerenciasLibros.AddRange((await servicio.ObtenerSugerenciasLibrosAsync(ctsFormulario.Token)).ToArray());
+                sugerenciasFichas.AddRange((await servicio.ObtenerSugerenciasFichasAsync(ctsFormulario.Token)).ToArray());
                 txtLibro.AutoCompleteSource = AutoCompleteSource.CustomSource;
                 txtLibro.AutoCompleteMode = AutoCompleteMode.Suggest;
             }
@@ -191,7 +222,8 @@ namespace Vista.Auditoria
             Hasta = dtpHasta.Value.Date,
             Usuario = cbUsuario.SelectedItem is string u && u != Todos ? u : null,
             Operacion = cbOperacion.Visible && cbOperacion.SelectedItem is string o && o != Todos ? o : null,
-            Texto = tabs.SelectedIndex == 0 ? txtLibro.Text : null,
+            Tipo = GrillaActual == dgvFichas && cbTipo.SelectedItem is string t && t != Todos ? t : null,
+            Texto = GrillaActual == dgvLibros || GrillaActual == dgvFichas ? txtLibro.Text : null,
         };
 
         private async Task BuscarAsync()
@@ -212,16 +244,23 @@ namespace Vista.Auditoria
             try
             {
                 int cantidad;
-                switch (tabs.SelectedIndex)
+                switch (GrillaActual)
                 {
-                    case 1:
+                    case var g when g == dgvFichas:
+                        var fichas = await servicio.ObtenerCambiosFichasAsync(filtro, ct);
+                        dgvFichas.DataSource = fichas;
+                        cantidad = fichas.Count;
+                        lblResumen.Text = $"{cantidad} cambios en {fichas.Select(c => (c.Tipo, c.FichaId)).Distinct().Count()} fichas · " +
+                                          $"{fichas.Count(c => c.Campo == "Límite de crédito" && c.Operacion != OperacionAuditoriaLibro.Alta)} cambios de límite de crédito";
+                        break;
+                    case var g when g == dgvSesiones:
                         var sesiones = await servicio.ObtenerSesionesAsync(filtro, ct);
                         dgvSesiones.DataSource = sesiones;
                         cantidad = sesiones.Count;
                         lblResumen.Text = $"{cantidad} sesiones · {sesiones.Count(s => s.Activa)} activas · " +
                                           $"{sesiones.Count(s => s.Cierre.Contains("Inactividad", StringComparison.OrdinalIgnoreCase) || s.Cierre.Contains("forzado", StringComparison.OrdinalIgnoreCase))} cerradas por inactividad o en forma forzada";
                         break;
-                    case 2:
+                    case var g when g == dgvEventos:
                         var eventos = await servicio.ObtenerEventosAsync(filtro, ct);
                         dgvEventos.DataSource = eventos;
                         cantidad = eventos.Count;
@@ -256,8 +295,12 @@ namespace Vista.Auditoria
 
         private void AbrirTrazabilidad()
         {
-            int? libroId = dgvLibros.CurrentRow?.DataBoundItem is CambioLibroDTO c ? c.LibroId : null;
-            using var dialogo = new FrmTrazabilidadLibro(libroId);
+            using Form dialogo = GrillaActual.CurrentRow?.DataBoundItem switch
+            {
+                CambioLibroDTO c => new FrmTrazabilidadLibro(new LibroAuditableDTO { Id = c.LibroId, Texto = c.Titulo }),
+                CambioFichaDTO f => new FrmTrazabilidadFicha(new FichaAuditableDTO { Tipo = f.Tipo, Id = f.FichaId, Texto = $"{f.Tipo}: {f.Nombre}" }),
+                _ => GrillaActual == dgvFichas ? new FrmTrazabilidadFicha(null) : new FrmTrazabilidadLibro(null),
+            };
             dialogo.ShowDialog(this);
         }
 
@@ -291,8 +334,9 @@ namespace Vista.Auditoria
             var f = ArmarFiltro();
             return $"Período {f.Desde:dd/MM/yyyy} a {f.Hasta:dd/MM/yyyy}" +
                    (f.Usuario != null ? $" · Usuario: {f.Usuario}" : "") +
+                   (f.Tipo != null ? $" · Tipo: {f.Tipo}" : "") +
                    (f.Operacion != null ? $" · {lblOperacion.Text}: {f.Operacion}" : "") +
-                   (!string.IsNullOrWhiteSpace(f.Texto) ? $" · Libro: {f.Texto}" : "");
+                   (!string.IsNullOrWhiteSpace(f.Texto) ? $" · {lblLibro.Text}: {f.Texto}" : "");
         }
 
         private void Volver()

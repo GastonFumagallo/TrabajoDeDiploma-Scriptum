@@ -30,7 +30,7 @@ namespace Vista.Comun
             public required Func<TEdicion, bool> Activo { get; init; }
 
             public required Func<int, CancellationToken, Task<TEdicion?>> Obtener { get; init; }
-            public required Func<TEdicion, string, CancellationToken, Task<int>> GuardarServicio { get; init; }
+            public required Func<TEdicion, CancellationToken, Task<int>> GuardarServicio { get; init; }
             public required Func<int, CancellationToken, Task<TEdicion?>> Reactivar { get; init; }
 
             /// <summary>Vuelca el DTO en los controles.</summary>
@@ -150,8 +150,7 @@ namespace Vista.Comun
             form.UseWaitCursor = true;
             try
             {
-                string usuario = PermisoService.Instancia.UsuarioActual?.USU_Nombre ?? "desconocido";
-                Id = await o.GuardarServicio(o.Armar(), usuario, cts.Token);
+                Id = await o.GuardarServicio(o.Armar(), cts.Token);
                 Modificado = false;
                 form.DialogResult = DialogResult.OK;
             }

@@ -2,6 +2,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Modelo;
 using Modelo.Contexto;
+using Servicios;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -16,6 +17,23 @@ namespace Controladora.Abm
     {
         /// <summary>Nombre de la entidad en singular, para los mensajes ("el libro", "el proveedor"...).</summary>
         protected abstract string NombreEntidad { get; }
+
+        /// <summary>Entidad tal como figura en los nombres de las acciones ("Libro" → AgregarLibro, ModificarLibro, EliminarLibro).</summary>
+        protected abstract string EntidadPermiso { get; }
+
+        /// <summary>Exige el permiso de alta o de modificación, según si la ficha ya existe.</summary>
+        protected void ExigirGuardar(int? id) =>
+            PermisoService.Instancia.Exigir((id is null ? "Agregar" : "Modificar") + EntidadPermiso);
+
+        /// <summary>
+        /// La baja exige el permiso de eliminar. Reactivar se puede desde el listado (eliminar) y también desde el alta,
+        /// cuando el documento es de una ficha inactiva (agregar): alcanza con uno de los dos.
+        /// </summary>
+        protected void ExigirCambioEstado(bool activo)
+        {
+            if (activo) PermisoService.Instancia.ExigirAlguno("Eliminar" + EntidadPermiso, "Agregar" + EntidadPermiso);
+            else PermisoService.Instancia.Exigir("Eliminar" + EntidadPermiso);
+        }
 
         /// <summary>Acumulador de errores por campo. Llamar a <see cref="Lanzar"/> al final de la validación.</summary>
         protected sealed class Errores

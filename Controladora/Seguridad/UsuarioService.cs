@@ -59,6 +59,7 @@ namespace Controladora.Seguridad
         private UsuarioService() { }
 
         protected override string NombreEntidad => "el usuario";
+        protected override string EntidadPermiso => "Usuario";
 
         public static bool EsNombreUsuarioValido(string? usuario) => usuario != null && FormatoUsuario.IsMatch(usuario.Trim());
 

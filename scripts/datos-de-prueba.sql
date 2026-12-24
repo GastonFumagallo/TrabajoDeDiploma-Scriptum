@@ -83,6 +83,7 @@ BEGIN TRY
     DELETE FROM OrdenesReposicion;
     DELETE FROM ProveedoresLibros;
     DELETE FROM AuditoriaLibros;
+    DELETE FROM AuditoriaFichas;
     DELETE FROM Libros;
     DELETE FROM Generos;
     DELETE FROM Clientes;

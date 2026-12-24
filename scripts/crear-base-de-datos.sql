@@ -3784,3 +3784,63 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224181816_AuditoriaFichas'
+)
+BEGIN
+    CREATE TABLE [AuditoriaFichas] (
+        [AUF_ID] int NOT NULL IDENTITY,
+        [CLI_ID] int NULL,
+        [PROV_ID] int NULL,
+        [AUF_Fecha] datetime2 NOT NULL,
+        [AUF_Usuario] nvarchar(100) NOT NULL,
+        [AUF_Operacion] nvarchar(60) NOT NULL,
+        [AUF_Campo] nvarchar(60) NOT NULL,
+        [AUF_ValorAnterior] nvarchar(500) NULL,
+        [AUF_ValorNuevo] nvarchar(500) NULL,
+        [AUF_Lote] uniqueidentifier NOT NULL,
+        CONSTRAINT [PK_AuditoriaFichas] PRIMARY KEY ([AUF_ID]),
+        CONSTRAINT [CK_AuditoriaFichas_Ficha] CHECK (([CLI_ID] IS NOT NULL AND [PROV_ID] IS NULL) OR ([CLI_ID] IS NULL AND [PROV_ID] IS NOT NULL)),
+        CONSTRAINT [FK_AuditoriaFichas_Clientes_CLI_ID] FOREIGN KEY ([CLI_ID]) REFERENCES [Clientes] ([CLI_ID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AuditoriaFichas_Proveedores_PROV_ID] FOREIGN KEY ([PROV_ID]) REFERENCES [Proveedores] ([PROV_ID]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224181816_AuditoriaFichas'
+)
+BEGIN
+    CREATE INDEX [IX_AuditoriaFichas_AUF_Fecha] ON [AuditoriaFichas] ([AUF_Fecha]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224181816_AuditoriaFichas'
+)
+BEGIN
+    CREATE INDEX [IX_AuditoriaFichas_CLI_ID_AUF_Fecha] ON [AuditoriaFichas] ([CLI_ID], [AUF_Fecha]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224181816_AuditoriaFichas'
+)
+BEGIN
+    CREATE INDEX [IX_AuditoriaFichas_PROV_ID_AUF_Fecha] ON [AuditoriaFichas] ([PROV_ID], [AUF_Fecha]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224181816_AuditoriaFichas'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261224181816_AuditoriaFichas', N'10.0.8');
+END;
+
+COMMIT;
+GO
+

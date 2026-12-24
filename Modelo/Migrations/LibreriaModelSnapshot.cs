@@ -67,6 +67,63 @@ namespace Modelo.Migrations
                     b.ToTable("GrupoUsuario");
                 });
 
+            modelBuilder.Entity("Modelo.AuditoriaFicha", b =>
+                {
+                    b.Property<int>("AUF_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AUF_ID"));
+
+                    b.Property<string>("AUF_Campo")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime>("AUF_Fecha")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("AUF_Lote")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AUF_Operacion")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("AUF_Usuario")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("AUF_ValorAnterior")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("AUF_ValorNuevo")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int?>("CLI_ID")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PROV_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("AUF_ID");
+
+                    b.HasIndex("AUF_Fecha");
+
+                    b.HasIndex("CLI_ID", "AUF_Fecha");
+
+                    b.HasIndex("PROV_ID", "AUF_Fecha");
+
+                    b.ToTable("AuditoriaFichas", t =>
+                        {
+                            t.HasCheckConstraint("CK_AuditoriaFichas_Ficha", "([CLI_ID] IS NOT NULL AND [PROV_ID] IS NULL) OR ([CLI_ID] IS NULL AND [PROV_ID] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Modelo.AuditoriaLibro", b =>
                 {
                     b.Property<int>("AUL_ID")
@@ -1895,6 +1952,23 @@ namespace Modelo.Migrations
                         .HasForeignKey("UsuariosUSU_ID")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Modelo.AuditoriaFicha", b =>
+                {
+                    b.HasOne("Modelo.Cliente", "AUF_Cliente")
+                        .WithMany()
+                        .HasForeignKey("CLI_ID")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Modelo.Proveedor", "AUF_Proveedor")
+                        .WithMany()
+                        .HasForeignKey("PROV_ID")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("AUF_Cliente");
+
+                    b.Navigation("AUF_Proveedor");
                 });
 
             modelBuilder.Entity("Modelo.AuditoriaLibro", b =>

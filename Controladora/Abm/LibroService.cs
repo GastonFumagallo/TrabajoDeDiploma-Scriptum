@@ -24,6 +24,7 @@ namespace Controladora.Abm
         private LibroService() { }
 
         protected override string NombreEntidad => "el libro";
+        protected override string EntidadPermiso => "Libro";
 
         #region Lecturas
 
@@ -154,8 +155,10 @@ namespace Controladora.Abm
 
         #region Escrituras
 
-        public async Task<int> GuardarAsync(LibroEdicionDTO dto, string usuario, CancellationToken ct = default)
+        public async Task<int> GuardarAsync(LibroEdicionDTO dto, CancellationToken ct = default)
         {
+            string usuario = AuditoriaLibros.UsuarioActual;
+            ExigirGuardar(dto.Id);
             Normalizar(dto);
 
             await using var db = new Libreria();
@@ -244,6 +247,7 @@ namespace Controladora.Abm
 
         public async Task CambiarEstadoAsync(int id, bool activo, CancellationToken ct = default)
         {
+            ExigirCambioEstado(activo);
             await using var db = new Libreria();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             try

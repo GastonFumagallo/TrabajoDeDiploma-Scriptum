@@ -194,17 +194,18 @@ namespace Pruebas.Integracion
         [InlineData(366, false)]
         public async Task PlazoDelProveedor(int? plazo, bool valido)
         {
+            Base.IniciarSesion([.. BaseDePruebas.PermisosOrden, "AgregarProveedor"]);
             var ficha = new ProveedorEdicionDTO
             {
                 CUIT = "30712345612", RazonSocial = "Norte", Contacto = "Beto", Telefono = "341 4000000", PlazoEntregaDias = plazo,
             };
             if (!valido)
             {
-                var ex = await Assert.ThrowsAsync<ValidacionException>(() => ProveedorService.Instancia.GuardarAsync(ficha, "ana"));
+                var ex = await Assert.ThrowsAsync<ValidacionException>(() => ProveedorService.Instancia.GuardarAsync(ficha));
                 Assert.Contains("El plazo de entrega debe estar entre 1 y 365 días.", ex.Errores.Values);
                 return;
             }
-            int id = await ProveedorService.Instancia.GuardarAsync(ficha, "ana");
+            int id = await ProveedorService.Instancia.GuardarAsync(ficha);
             Assert.Equal(plazo, (await ProveedorService.Instancia.ObtenerPorIdAsync(id))!.PlazoEntregaDias);
             Assert.Equal(plazo, (await Servicio.ObtenerProveedoresAsync(false)).Single(p => p.ProveedorId == id).PlazoEntregaDias);
         }

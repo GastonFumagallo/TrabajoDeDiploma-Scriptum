@@ -402,8 +402,7 @@ namespace Vista
             UseWaitCursor = true;
             try
             {
-                string usuario = PermisoService.Instancia.UsuarioActual?.USU_Nombre ?? "desconocido";
-                libroId = await servicio.GuardarAsync(ArmarDto(), usuario, cts.Token);
+                libroId = await servicio.GuardarAsync(ArmarDto(), cts.Token);
                 modificado = false;
                 DialogResult = DialogResult.OK;
             }

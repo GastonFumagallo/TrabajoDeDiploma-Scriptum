@@ -71,6 +71,8 @@ namespace Pruebas.Integracion
             await db.DetallesOrdenReposicion.ExecuteDeleteAsync();
             await db.OrdenesReposicion.ExecuteDeleteAsync();
             await db.ProveedoresLibros.ExecuteDeleteAsync();
+            await db.AuditoriaFichas.ExecuteDeleteAsync();
+            await db.Clientes.Where(c => !c.CLI_ConsumidorFinal).ExecuteDeleteAsync();
             await db.Proveedores.ExecuteDeleteAsync();
             await db.AuditoriaLibros.ExecuteDeleteAsync();
             await db.Libros.ExecuteDeleteAsync();

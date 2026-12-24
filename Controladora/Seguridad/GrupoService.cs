@@ -43,6 +43,7 @@ namespace Controladora.Seguridad
         private GrupoService() { }
 
         protected override string NombreEntidad => "el grupo";
+        protected override string EntidadPermiso => "Grupo";
 
         public async Task<List<GrupoListadoDTO>> ObtenerTodosAsync(string? texto, int? estadoId, CancellationToken ct = default)
         {

@@ -203,7 +203,7 @@ namespace Pruebas.Integracion
             var (_, entrega, _) = await EntregaAsync(120m);
             var ficha = (await LibroService.Instancia.ObtenerPorIdAsync(Libro))!;
             Assert.True((await Precios.AplicarAsync(entrega, [Cambio(240m)])).Exito);
-            await Assert.ThrowsAsync<ConcurrenciaException>(() => LibroService.Instancia.GuardarAsync(ficha, "cajero"));
+            await Assert.ThrowsAsync<ConcurrenciaException>(() => LibroService.Instancia.GuardarAsync(ficha));
             Assert.Equal(240m, (await LibroAsync()).LIB_PrecioVenta);
         }
     }

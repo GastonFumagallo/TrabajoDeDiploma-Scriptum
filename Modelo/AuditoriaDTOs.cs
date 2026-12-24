@@ -9,6 +9,8 @@ namespace Modelo
         /// <summary>Evento de seguridad, operación sobre libros o texto del libro, según el reporte.</summary>
         public string? Texto { get; init; }
         public string? Operacion { get; init; }
+        /// <summary>Sólo para clientes y proveedores: uno de <see cref="TipoFicha"/>, o null para los dos.</summary>
+        public string? Tipo { get; init; }
         public int Maximo { get; init; } = 2000;
     }
 
@@ -32,21 +34,36 @@ namespace Modelo
         public string Detalle { get; set; } = string.Empty;
     }
 
-    public sealed class CambioLibroDTO
+    /// <summary>Un campo que cambió en una operación, con su valor anterior y el nuevo.</summary>
+    public abstract class CambioAuditoriaDTO
     {
-        public int LibroId { get; set; }
-        public string ISBN { get; set; } = string.Empty;
-        public string Titulo { get; set; } = string.Empty;
         public DateTime Fecha { get; set; }
         public string Usuario { get; set; } = string.Empty;
         public string Operacion { get; set; } = string.Empty;
         public string Campo { get; set; } = string.Empty;
         public string? ValorAnterior { get; set; }
         public string? ValorNuevo { get; set; }
+    }
+
+    public sealed class CambioLibroDTO : CambioAuditoriaDTO
+    {
+        public int LibroId { get; set; }
+        public string ISBN { get; set; } = string.Empty;
+        public string Titulo { get; set; } = string.Empty;
         public string? Referencia { get; set; }
     }
 
-    /// <summary>Estado original y actual de cada campo del libro.</summary>
+    /// <summary>Cambio en la ficha de un cliente o de un proveedor.</summary>
+    public sealed class CambioFichaDTO : CambioAuditoriaDTO
+    {
+        /// <summary>Uno de <see cref="TipoFicha"/>.</summary>
+        public string Tipo { get; set; } = string.Empty;
+        public int FichaId { get; set; }
+        public string Nombre { get; set; } = string.Empty;
+        public string Documento { get; set; } = string.Empty;
+    }
+
+    /// <summary>Estado original y actual de cada campo auditado.</summary>
     public sealed class EstadoCampoDTO
     {
         public string Campo { get; set; } = string.Empty;
@@ -66,6 +83,28 @@ namespace Modelo
         public List<EstadoCampoDTO> Estado { get; set; } = new();
         /// <summary>Cambios de datos y movimientos de stock, del más reciente al más antiguo.</summary>
         public List<CambioLibroDTO> Historial { get; set; } = new();
+    }
+
+    public sealed class TrazabilidadFichaDTO
+    {
+        public string Tipo { get; set; } = string.Empty;
+        public int FichaId { get; set; }
+        public string Nombre { get; set; } = string.Empty;
+        public string Documento { get; set; } = string.Empty;
+        /// <summary>true si el alta quedó registrada; si no, el estado original se reconstruye desde los cambios.</summary>
+        public bool AltaRegistrada { get; set; }
+        public List<EstadoCampoDTO> Estado { get; set; } = new();
+        /// <summary>Cambios de la ficha, del más reciente al más antiguo.</summary>
+        public List<CambioFichaDTO> Historial { get; set; } = new();
+    }
+
+    /// <summary>Cliente o proveedor que se puede elegir para ver su historial.</summary>
+    public sealed class FichaAuditableDTO
+    {
+        public string Tipo { get; set; } = string.Empty;
+        public int Id { get; set; }
+        public string Texto { get; set; } = string.Empty;
+        public override string ToString() => Texto;
     }
 
     public sealed class LibroAuditableDTO

@@ -27,6 +27,7 @@ namespace Controladora.Abm
         private ClienteService() { }
 
         protected override string NombreEntidad => "el cliente";
+        protected override string EntidadPermiso => "Cliente";
 
         #region Lecturas
 
@@ -172,8 +173,9 @@ namespace Controladora.Abm
 
         #region Escrituras
 
-        public async Task<int> GuardarAsync(ClienteEdicionDTO dto, string usuario, CancellationToken ct = default)
+        public async Task<int> GuardarAsync(ClienteEdicionDTO dto, CancellationToken ct = default)
         {
+            ExigirGuardar(dto.Id);
             Normalizar(dto);
 
             await using var db = new Libreria();
@@ -189,8 +191,10 @@ namespace Controladora.Abm
 
             await ValidarAsync(db, dto, ct);
 
+            Dictionary<string, string?>? antes = null;   // null = alta
             if (cliente != null)
             {
+                antes = AuditoriaFichas.Instantanea(cliente);
                 db.Entry(cliente).Property(c => c.CLI_Version).OriginalValue = dto.Version;
                 cliente.CLI_Version = dto.Version + 1;
             }
@@ -211,6 +215,8 @@ namespace Controladora.Abm
             // PER_DNI se mantiene sincronizado para las pantallas que buscan por DNI (en un CUIT, el DNI son los 8 dígitos centrales).
             cliente.CLI_Persona.PER_DNI = DniDesdeDocumento(dto.TipoDocumento, dto.Documento);
 
+            // Mismo SaveChanges: el cambio y su registro se guardan juntos, o ninguno de los dos.
+            AuditoriaFichas.Registrar(db, cliente, antes);
             await GuardarCambiosAsync(db, ct, campoUnico: nameof(ClienteEdicionDTO.Documento), etiquetaUnico: "documento");
             return cliente.CLI_ID;
         }
@@ -220,6 +226,7 @@ namespace Controladora.Abm
         /// </summary>
         public async Task CambiarEstadoAsync(int id, bool activo, CancellationToken ct = default)
         {
+            ExigirCambioEstado(activo);
             await using var db = new Libreria();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await CuentaCorrienteService.BloquearClienteAsync(db, id, ct);   // que no le fíen mientras se lo da de baja
@@ -234,16 +241,23 @@ namespace Controladora.Abm
             }
 
             int filas = await db.Clientes
-                .Where(c => c.CLI_ID == id && !c.CLI_ConsumidorFinal)
+                .Where(c => c.CLI_ID == id && !c.CLI_ConsumidorFinal && c.CLI_Activo != activo)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.CLI_Activo, activo), ct);
 
             if (filas == 0)
             {
-                bool esConsumidorFinal = await db.Clientes.AnyAsync(c => c.CLI_ID == id && c.CLI_ConsumidorFinal, ct);
-                throw esConsumidorFinal
-                    ? new ValidacionException(nameof(ClienteEdicionDTO.Activo), "\"Consumidor Final\" es un cliente del sistema y no se puede dar de baja.")
-                    : new ConcurrenciaException("El cliente ya no existe.");
+                bool? esConsumidorFinal = await db.Clientes.Where(c => c.CLI_ID == id).Select(c => (bool?)c.CLI_ConsumidorFinal).FirstOrDefaultAsync(ct);
+                if (esConsumidorFinal == null)
+                    throw new ConcurrenciaException("El cliente ya no existe.");
+                if (esConsumidorFinal == true)
+                    throw new ValidacionException(nameof(ClienteEdicionDTO.Activo), "\"Consumidor Final\" es un cliente del sistema y no se puede dar de baja.");
+                return;   // ya estaba en ese estado
             }
+
+            var registro = AuditoriaFichas.CambioDeEstado(activo);
+            registro.CLI_ID = id;
+            db.AuditoriaFichas.Add(registro);
+            await GuardarCambiosAsync(db, ct);
             await tx.CommitAsync(ct);
         }
 

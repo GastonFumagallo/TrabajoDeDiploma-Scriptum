@@ -129,6 +129,7 @@ namespace Pruebas.Integracion
         [Fact(DisplayName = "No se da de baja a quien debe; sin deuda, sí")]
         public async Task Baja_ConDeuda_SeRechaza()
         {
+            Base.IniciarSesion([.. PermisosVenta, "EliminarCliente"]);
             await FiarAsync(3, ana);
             var ex = await Assert.ThrowsAsync<ReglaNegocioException>(() => ClienteService.Instancia.CambiarEstadoAsync(ana, false));
             Assert.Equal($"No se puede dar de baja: debe {30_000m:C2} en su cuenta corriente.", ex.Message);
@@ -143,6 +144,7 @@ namespace Pruebas.Integracion
         [Fact(DisplayName = "Una baja durante la venta fiada nunca deja un cliente inactivo con deuda")]
         public async Task BajaDuranteLaVenta_NoDejaInactivoConDeuda()
         {
+            Base.IniciarSesion([.. PermisosVenta, "EliminarCliente"]);
             for (int i = 0; i < 5; i++)
             {
                 int cliente = await Base.CrearClienteAsync(10_000m, $"Cliente {i}");

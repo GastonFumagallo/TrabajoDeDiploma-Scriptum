@@ -292,6 +292,7 @@ namespace Vista
 
             btnConsumidorFinal.Click += (_, _) => EstablecerCliente(consumidorFinal);
             btnNuevoCliente.Click += async (_, _) => await AltaRapidaClienteAsync();
+            btnNuevoCliente.Visible = PermisoService.Instancia.TienePermiso("AgregarCliente");
             toolTip.SetToolTip(btnNuevoCliente, "Dar de alta un cliente nuevo");
             lblDeuda.ForeColor = ScriptumTheme.Advertencia;
             toolTip.SetToolTip(lblDeuda, "Deuda de su cuenta corriente. Se le puede vender igual con otro medio de pago.");
