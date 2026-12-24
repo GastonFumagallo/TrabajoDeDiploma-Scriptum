@@ -34,7 +34,7 @@ namespace Controladora.Seguridad
     /// <see cref="ControladoraUsuarios"/>). Lecturas AsNoTracking proyectadas a DTO, sin N+1 y sin datos de clave;
     /// escrituras con un DbContext por operación.
     /// <list type="bullet">
-    /// <item>Permisos exigidos en esta capa (<see cref="PermisoService.Exigir"/>) y todo cambio en AuditoriaSeguridad.</item>
+    /// <item>Permisos exigidos en esta capa (<see cref="PermisoService.Exigir"/>) y todo cambio en AuditoriaPermisos, en la misma transacción.</item>
     /// <item>Nombre de usuario y email únicos; el nombre no se edita (el historial lo guarda como texto).</item>
     /// <item>Sin borrado físico: baja lógica con reactivación.</item>
     /// <item>Nadie se da de baja ni cambia sus propios grupos o permisos, y siempre queda un administrador activo.</item>
@@ -205,9 +205,17 @@ namespace Controladora.Seguridad
             };
             await SincronizarPermisosAsync(db, usuario, dto, ct);
 
-            db.Usuarios.Add(usuario);
-            await GuardarCambiosAsync(db, ct, nameof(dto.Usuario), "nombre de usuario o email");
-            BitacoraSeguridad.Registrar(BitacoraSeguridad.UsuarioCreado, DescribirPermisos(usuario));
+            // Se guarda en dos pasos porque el registro necesita el ID nuevo: la transacción los une.
+            await using (var tx = await db.Database.BeginTransactionAsync(ct))
+            {
+                db.Usuarios.Add(usuario);
+                await GuardarCambiosAsync(db, ct, nameof(dto.Usuario), "nombre de usuario o email");
+                var cambios = AuditoriaPermisos.Comparar(usuario.USU_ID, null, AuditoriaPermisos.Instantanea(usuario, activo: true));
+                db.AuditoriaPermisos.AddRange(cambios);
+                await GuardarCambiosAsync(db, ct);
+                await tx.CommitAsync(ct);
+                BitacoraSeguridad.Registrar(BitacoraSeguridad.UsuarioCreado, AuditoriaPermisos.Resumir(cambios));
+            }
 
             // El mail sale DESPUÉS de guardar: nunca llega una clave que no funciona. Si falla (SMTP sin
             // configurar), la cuenta igual se crea y la temporal se le muestra una única vez al operador.
@@ -242,6 +250,7 @@ namespace Controladora.Seguridad
             await ValidarProteccionesAsync(db, u, dto.Activo, dto.GrupoIds, errores, ct);
             errores.Lanzar();
 
+            var antes = AuditoriaPermisos.Instantanea(u, AuditoriaPermisos.EstaActivo(u));
             var email = dto.Email.Trim();
             u.USU_Mail = email;
             u.USU_Persona.PER_Mail = email;
@@ -252,8 +261,11 @@ namespace Controladora.Seguridad
             await SincronizarPermisosAsync(db, u, dto, ct);
             u.USU_Version++;
 
-            await GuardarCambiosAsync(db, ct, nameof(dto.Email), "email");
-            BitacoraSeguridad.Registrar(BitacoraSeguridad.UsuarioModificado, DescribirPermisos(u));
+            var cambios = AuditoriaPermisos.Comparar(id, antes, AuditoriaPermisos.Instantanea(u, dto.Activo));
+            db.AuditoriaPermisos.AddRange(cambios);
+            await GuardarCambiosAsync(db, ct, nameof(dto.Email), "email");   // un SaveChanges = una transacción
+            if (cambios.Count > 0)
+                BitacoraSeguridad.Registrar(BitacoraSeguridad.UsuarioModificado, AuditoriaPermisos.Resumir(cambios));
             return id;
         }
 
@@ -267,13 +279,16 @@ namespace Controladora.Seguridad
         {
             PermisoService.Instancia.Exigir("EliminarUsuario");
             await using var db = new Libreria();
-            var u = await db.Usuarios.Include(x => x.Grupos).FirstOrDefaultAsync(x => x.USU_ID == id, ct)
+            var u = await db.Usuarios.Include(x => x.USU_Persona).Include(x => x.Grupos).Include(x => x.Acciones).Include(x => x.Estado_Usuario)
+                .FirstOrDefaultAsync(x => x.USU_ID == id, ct)
                 ?? throw new ConcurrenciaException("La cuenta ya no existe.");
 
             var errores = new Errores();
             await ValidarProteccionesAsync(db, u, activo, u.Grupos.Select(g => g.GRU_ID).ToList(), errores, ct);
             errores.Lanzar();
 
+            var cambios = AuditoriaPermisos.Comparar(id, AuditoriaPermisos.Instantanea(u, AuditoriaPermisos.EstaActivo(u)), AuditoriaPermisos.Instantanea(u, activo));
+            db.AuditoriaPermisos.AddRange(cambios);
             u.EST_USU_ID = await IdEstadoAsync(db, activo ? Estado_Usuario.Activo : Estado_Usuario.Inactivo, ct);
             if (!activo)
             {
@@ -282,7 +297,8 @@ namespace Controladora.Seguridad
             }
             u.USU_Version++;
             await GuardarCambiosAsync(db, ct);
-            BitacoraSeguridad.Registrar(activo ? BitacoraSeguridad.UsuarioReactivado : BitacoraSeguridad.UsuarioDadoDeBaja, u.USU_Nombre);
+            if (cambios.Count > 0)
+                BitacoraSeguridad.Registrar(activo ? BitacoraSeguridad.UsuarioReactivado : BitacoraSeguridad.UsuarioDadoDeBaja, u.USU_Nombre);
         }
 
         private async Task ValidarDatosAsync(Libreria db, UsuarioEdicionDTO dto, int? id, Errores errores, CancellationToken ct)
@@ -343,10 +359,6 @@ namespace Controladora.Seguridad
             ?? throw new InvalidOperationException($"Falta el estado de usuario \"{nombre}\": aplicá las migraciones.");
 
         private static bool MismosIds(IEnumerable<int> a, IEnumerable<int> b) => a.ToHashSet().SetEquals(b);
-
-        private static string DescribirPermisos(Usuario u) =>
-            $"{u.USU_Nombre} · grupos: [{string.Join(", ", u.Grupos.Select(g => g.GRU_Nombre))}]" +
-            $" · acciones directas: [{string.Join(", ", u.Acciones.Select(a => a.ACC_Nombre))}]";
 
         #endregion
 

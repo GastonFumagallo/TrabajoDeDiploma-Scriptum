@@ -34,7 +34,7 @@ Severidad: 🔴 crítica · 🟠 alta · 🟡 media.
 | 8 | 🟠 | Las **altas y los reseteos no exigían cambiar la clave** temporal recibida por email. | ✅ `USU_DebeCambiarClave`: no se entra sin elegir una clave propia. |
 | 9 | 🟠 | **Autorización solo en la UI**: los métodos de negocio no verificaban permisos. | 🟡 Parcial: usuarios, grupos, caja (incluidos sus ingresos y egresos), ventas, devoluciones (`RegistrarDevolucion`), cuenta corriente (`VenderCuentaCorriente`, `CobrarCuentaCorriente`), medios de pago y órdenes de reposición (`GenerarOrdenReposicion`, `RegistrarRecepcionOrden`, `CancelarOrden`, `AnularRecepcionOrden`), devoluciones a proveedores (`DevolverProveedor`), facturas de proveedores (`RegistrarFacturaProveedor`), pagos a proveedores (`PagarProveedor`) e inventario (`AjustarStock`) ya llaman a `PermisoService.Exigir(...)`. Falta en los ABM (ver pendientes). |
 | 10 | 🟠 | Un usuario con permiso para editar usuarios o grupos podía **ampliarse sus propios permisos**. | ✅ Nadie modifica sus propios grupos o acciones, ni las acciones de un grupo al que pertenece. |
-| 11 | 🟠 | **Sin auditoría** de logins fallidos ni de cambios de permisos. | ✅ Tabla `AuditoriaSeguridad`: logins (correctos, fallidos, bloqueos), recuperación, reseteo, cambio de clave y altas, cambios y bajas de usuarios y grupos (con la lista de permisos). |
+| 11 | 🟠 | **Sin auditoría** de logins fallidos ni de cambios de permisos. | ✅ Tabla `AuditoriaSeguridad`: logins (correctos, fallidos, bloqueos), recuperación, reseteo, cambio de clave y un resumen de cada alta, cambio y baja de usuarios y grupos. El detalle queda en `AuditoriaPermisos`: qué dato cambió y qué permiso o grupo se agregó o se quitó, en la misma transacción. |
 | 12 | 🟡 | `AuditoriaSesiones.AS_USU_ID` guardaba el **ID de la persona** en lugar del ID del usuario. | ✅ Corregido, y la migración arregla los registros existentes. |
 | 13 | 🟡 | El estado "Inactivo" **no existía en la base**: no había forma de inhabilitar un usuario. | ✅ La migración lo crea. |
 | 14 | 🟡 | El nombre de usuario **no era único**, aunque el login busca por nombre. | ✅ Índice único y validación en el alta y la modificación. |
@@ -99,7 +99,7 @@ public void AnularVenta(int ventaId, string motivo)
 4. ~~**Proteger al último administrador**~~ ✅ Hecho en `UsuarioService`: no se puede dar de baja ni quitar del grupo al último administrador activo.
 5. ~~**Límite de solicitudes de recuperación**~~ ✅ Un correo cada 5 minutos por usuario (`ControladoraUsuarios.SolicitarRecuperacion`). El pedido repetido queda en la auditoría y la pantalla muestra siempre el mismo mensaje.
 6. ~~**Acceso voluntario a "Cambiar clave"**~~ ✅ Botón "Mi clave" en el menú.
-7. ~~**Pantalla de consulta de `AuditoriaSeguridad`**~~ ✅ Pestaña "Eventos de seguridad" de `FrmAuditoria`, con filtros por fecha, usuario y evento. Exige `VerAuditoria`.
+7. ~~**Pantalla de consulta de `AuditoriaSeguridad`**~~ ✅ Pestaña "Eventos de seguridad" de `FrmAuditoria`, con filtros por fecha, usuario y evento. Los cambios de permisos tienen su pestaña, "Usuarios y permisos", con el historial de cada usuario y grupo. Exigen `VerAuditoria`.
 8. **Marca de administrador**: reemplazar el chequeo por nombre de grupo por una acción explícita (por ejemplo, `AdministrarSistema`) o una columna `GRU_EsAdministrador`.
 
 ## Migración
@@ -148,7 +148,7 @@ dotnet ef database update --project Modelo --startup-project Vista
 - Nadie cambia las acciones de un grupo al que pertenece (la ficha muestra el árbol en sólo lectura y el servicio lo rechaza).
 - Nombre único en alta y modificación; las acciones se sincronizan por ID (sólo cambian las filas de `AccionGrupo` que difieren).
 - Eliminar sólo grupos sin usuarios, en una transacción serializable; si tiene usuarios, se propone deshabilitarlo.
-- Altas, cambios y bajas quedan en `AuditoriaSeguridad`.
+- Altas, cambios y bajas quedan en `AuditoriaPermisos` (con cada permiso agregado o quitado, también los de un grupo eliminado) y resumidos en `AuditoriaSeguridad`.
 
 El árbol (`Vista/Comun/ArbolPermisos`) guarda la selección en un `HashSet` (filtrar o recargar no la pierde), propaga padre/hijos, muestra el conteo por nodo y corrige el doble clic del TreeView nativo.
 
@@ -164,4 +164,4 @@ El árbol (`Vista/Comun/ArbolPermisos`) guarda la selección en un `HashSet` (fi
 - Nadie cambia sus propios grupos o permisos ni se da de baja; siempre queda al menos un administrador activo.
 - Baja lógica con reactivación (un alta que coincide con una cuenta dada de baja ofrece reactivarla).
 - Concurrencia optimista con `USU_Version`.
-- Todo cambio queda en `AuditoriaSeguridad` (incluye `USUARIO_REACTIVADO` y `USUARIO_DESBLOQUEADO`).
+- Todo cambio de datos, grupos y permisos queda en `AuditoriaPermisos` (nunca las claves) y resumido en `AuditoriaSeguridad` (incluye `USUARIO_REACTIVADO` y `USUARIO_DESBLOQUEADO`).
