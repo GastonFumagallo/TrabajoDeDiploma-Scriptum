@@ -3,7 +3,7 @@
 Especificación detallada del pedido de libros a un proveedor y de su recepción en **Scriptum** (Sistema de Gestión de Librería).
 Redactada a partir del código real: `Vista/FrmGestionarInventario.cs`, `Vista/FrmOrdenReposicion.cs`,
 `Vista/FrmRecepcionesOrden.cs`, `Vista/DlgFechaOrden.cs`, `Vista/DlgEnviarCorreo.cs`,
-`Vista/DlgSugerirParametros.cs`, `Controladora/InventarioService.cs`, `Controladora/CalculadoraReposicion.cs`,
+`Vista/DlgSugerirParametros.cs`, `Vista/PanelAvisos.cs`, `Controladora/AvisosInicioService.cs`, `Controladora/InventarioService.cs`, `Controladora/CalculadoraReposicion.cs`,
 `Controladora/OrdenReposicionService.cs`, `Controladora/PedidoPdf.cs`,
 `Servicios/ServiciosOrdenReposicion.cs` y `Modelo/EstadosOrden`.
 
@@ -156,6 +156,10 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 **A18 — Otro proveedor es más barato** (paso 1)
 1. El sistema muestra cada libro, el otro proveedor y los dos precios (RN-30). El actor sigue con el habitual o cancela.
 
+**A19 — Entrar desde un aviso del inicio**
+1. Al entrar a Inicio, el sistema muestra qué hay pendiente: libros para pedir, órdenes atrasadas, borradores y devoluciones sin respuesta.
+2. El actor presiona "Ver" y el sistema abre Inventario en esa pestaña, ya filtrada.
+
 ---
 
 ## 6. Flujos de excepción
@@ -221,6 +225,8 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | RN-28 | El proveedor habitual de un libro es el marcado en su ficha, si está activo. Si no hay, es el activo más barato. Vale para el inventario, las órdenes y los parámetros sugeridos. |
 | RN-29 | Cada libro tiene a lo sumo un proveedor marcado. Una entrega o la baja del proveedor no cambian la marca. |
 | RN-30 | Se avisa si otro proveedor activo es al menos 5 % más barato que el marcado. Es sólo un aviso: no cambia el pedido. |
+| RN-31 | Los avisos del inicio los ve quien puede entrar a Inventario. Cada uno cuenta lo mismo que la lista que abre, y no se muestra si está en cero. |
+| RN-32 | *Falta pedir* = libros en el punto de reposición o por debajo a los que, sumando lo ya pedido, les falta para llegar al óptimo. |
 
 ---
 
@@ -248,7 +254,7 @@ Diagramas: `docs/diagrama-estados-orden.puml` y `docs/diagrama-patron-state.puml
 
 ## 10. Casos de prueba
 
-Cada uno tiene su prueba automática en `Pruebas` o `Pruebas.Integracion`. Los de pantalla (CP-12, CP-13, CP-17, CP-18, CP-26, CP-27 y CP-29) se recorrieron con el
+Cada uno tiene su prueba automática en `Pruebas` o `Pruebas.Integracion`. Los de pantalla (CP-12, CP-13, CP-17, CP-18, CP-26, CP-27, CP-29 y CP-39) se recorrieron con el
 programa contra una base de prueba.
 
 | ID | Caso | Datos | Resultado esperado |
@@ -288,3 +294,7 @@ programa contra una base de prueba.
 | CP-33 | Proveedor marcado que no es el más barato | Uno a $ 100, marcado, y otro a $ 90 | Se pide al marcado y se usa su plazo. |
 | CP-34 | El marcado se da de baja y se reactiva | Los mismos dos proveedores | Se usa el más barato; al reactivarlo, vuelve el marcado. |
 | CP-35 | Aviso de precio | Marcado a $ 100; otro a $ 95 y a $ 95,01 | Avisa con $ 95; con $ 95,01, no. |
+| CP-36 | Aviso de libros para pedir | Punto 5, óptimo 10, stock 5 y 6; con stock 0, pedidos 9 y 10 | Avisa con stock 5 y con 9 pedidos; con stock 6 o 10 pedidos, no. |
+| CP-37 | Aviso de atrasadas | Prometidas hoy, hace 2 días y hace 9 | "2 órdenes atrasadas, la más vieja desde hace 9 días". |
+| CP-38 | Avisos sin acceso a Inventario | Usuario sin el formulario | No recibe ninguno. |
+| CP-39 | "Ver" de cada aviso | Uno de cada tipo | Abre la pestaña y el filtro que corresponden, con la misma cantidad. |

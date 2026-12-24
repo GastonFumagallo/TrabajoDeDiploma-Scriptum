@@ -116,6 +116,9 @@ namespace Vista
                 [.. botones, [lblEstado, cbEstado], [lblProveedor, cbProveedor]]);
         });
 
+        /// <summary>Muestra sólo las que esperan respuesta del proveedor.</summary>
+        public void FiltrarPendientes() => cbEstado.SelectedItem = cbEstado.Items.Cast<OpcionEstado>().First(o => o.Codigo == EstadoDevolucionProveedor.Pendiente);
+
         /// <summary>Carga el filtro de proveedores y, desde ahí, la lista.</summary>
         public Task IniciarAsync(IEnumerable<OpcionDTO> proveedores)
         {

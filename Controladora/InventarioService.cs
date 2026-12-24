@@ -25,6 +25,8 @@ namespace Controladora
         public static InventarioService Instancia => instancia.Value;
         private InventarioService() { }
 
+        /// <summary>Sección de Inventario: sin ella no se ve nada del módulo.</summary>
+        public const string Formulario = "FrmGestionarInventario";
         public const string PermisoAjustar = "AjustarStock";
         public const string AvisoSinStock = "Estuvo sin stock: puede quedar corto.";
         private const string ParametrosIncoherentes =
@@ -60,7 +62,7 @@ namespace Controladora
             {
                 FiltroEstadoStock.Agotados => query.Where(l => l.LIB_Stock <= 0),
                 FiltroEstadoStock.BajoMinimo => query.Where(l => l.LIB_Stock <= l.LIB_StockMinimo),
-                FiltroEstadoStock.RequierenReposicion => query.Where(l => l.LIB_Stock <= l.LIB_PuntoReposicion),
+                FiltroEstadoStock.RequierenReposicion or FiltroEstadoStock.FaltaPedir => query.Where(l => l.LIB_Stock <= l.LIB_PuntoReposicion),
                 _ => query,
             };
 
@@ -94,7 +96,8 @@ namespace Controladora
 
             var enPedido = await StockEnPedido.PorLibroAsync(db, libroIds: null, excluirOrdenId, ct);
             foreach (var p in productos) p.EnPedido = enPedido.GetValueOrDefault(p.LibroId);
-            return productos;
+            // Lo pedido se calcula en memoria, así que "falta pedir" se termina de filtrar acá.
+            return filtro.Estado == FiltroEstadoStock.FaltaPedir ? productos.Where(p => p.CantidadSugerida > 0).ToList() : productos;
         }
 
         /// <summary>Indicadores de todo el catálogo, en una sola consulta agregada.</summary>

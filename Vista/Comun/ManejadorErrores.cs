@@ -69,7 +69,7 @@ namespace Vista.Comun
 #endif
         }
 
-        private static void Registrar(Exception ex)
+        public static void Registrar(Exception ex)
         {
             try
             {
