@@ -304,6 +304,7 @@ namespace Controladora
                     ? "El stock contado no puede ser negativo."
                     : "La cantidad debe ser mayor a cero.");
 
+            string usuario = AuditoriaLibros.UsuarioActual;   // el de la sesión: la pantalla no lo elige
             await using var db = new Libreria();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             try
@@ -314,10 +315,10 @@ namespace Controladora
                 MovimientoStock? mov = s.Tipo switch
                 {
                     TipoAjusteStock.Ingreso => await RegistroStock.AplicarAsync(db, s.LibroId, s.Cantidad,
-                        TipoMovimientoStock.AjusteIngreso, s.Usuario, s.Motivo, s.Observacion, ct: ct),
+                        TipoMovimientoStock.AjusteIngreso, usuario, s.Motivo, s.Observacion, ct: ct),
                     TipoAjusteStock.Egreso => await RegistroStock.AplicarAsync(db, s.LibroId, -s.Cantidad,
-                        TipoMovimientoStock.AjusteEgreso, s.Usuario, s.Motivo, s.Observacion, ct: ct),
-                    _ => await RegistroStock.FijarAsync(db, s.LibroId, s.Cantidad, s.Usuario, s.Motivo, s.Observacion, ct),
+                        TipoMovimientoStock.AjusteEgreso, usuario, s.Motivo, s.Observacion, ct: ct),
+                    _ => await RegistroStock.FijarAsync(db, s.LibroId, s.Cantidad, usuario, s.Motivo, s.Observacion, ct),
                 };
 
                 if (mov == null)

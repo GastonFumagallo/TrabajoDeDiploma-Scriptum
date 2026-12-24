@@ -212,9 +212,9 @@ namespace Controladora.Seguridad
                 await GuardarCambiosAsync(db, ct, nameof(dto.Usuario), "nombre de usuario o email");
                 var cambios = AuditoriaPermisos.Comparar(usuario.USU_ID, null, AuditoriaPermisos.Instantanea(usuario, activo: true));
                 db.AuditoriaPermisos.AddRange(cambios);
+                db.AuditoriaSeguridad.Add(BitacoraSeguridad.Crear(BitacoraSeguridad.UsuarioCreado, AuditoriaPermisos.Resumir(cambios)));
                 await GuardarCambiosAsync(db, ct);
                 await tx.CommitAsync(ct);
-                BitacoraSeguridad.Registrar(BitacoraSeguridad.UsuarioCreado, AuditoriaPermisos.Resumir(cambios));
             }
 
             // El mail sale DESPUÉS de guardar: nunca llega una clave que no funciona. Si falla (SMTP sin
@@ -263,9 +263,9 @@ namespace Controladora.Seguridad
 
             var cambios = AuditoriaPermisos.Comparar(id, antes, AuditoriaPermisos.Instantanea(u, dto.Activo));
             db.AuditoriaPermisos.AddRange(cambios);
-            await GuardarCambiosAsync(db, ct, nameof(dto.Email), "email");   // un SaveChanges = una transacción
             if (cambios.Count > 0)
-                BitacoraSeguridad.Registrar(BitacoraSeguridad.UsuarioModificado, AuditoriaPermisos.Resumir(cambios));
+                db.AuditoriaSeguridad.Add(BitacoraSeguridad.Crear(BitacoraSeguridad.UsuarioModificado, AuditoriaPermisos.Resumir(cambios)));
+            await GuardarCambiosAsync(db, ct, nameof(dto.Email), "email");   // un SaveChanges = una transacción
             return id;
         }
 
@@ -296,9 +296,9 @@ namespace Controladora.Seguridad
                 u.USU_ClaveTemporalVence = null;
             }
             u.USU_Version++;
-            await GuardarCambiosAsync(db, ct);
             if (cambios.Count > 0)
-                BitacoraSeguridad.Registrar(activo ? BitacoraSeguridad.UsuarioReactivado : BitacoraSeguridad.UsuarioDadoDeBaja, u.USU_Nombre);
+                db.AuditoriaSeguridad.Add(BitacoraSeguridad.Crear(activo ? BitacoraSeguridad.UsuarioReactivado : BitacoraSeguridad.UsuarioDadoDeBaja, u.USU_Nombre));
+            await GuardarCambiosAsync(db, ct);
         }
 
         private async Task ValidarDatosAsync(Libreria db, UsuarioEdicionDTO dto, int? id, Errores errores, CancellationToken ct)
@@ -382,8 +382,8 @@ namespace Controladora.Seguridad
             u.USU_ClaveTemporal = null;
             u.USU_ClaveTemporalVence = null;
             u.USU_Version++;
+            db.AuditoriaSeguridad.Add(BitacoraSeguridad.Crear(BitacoraSeguridad.ClaveReseteada, u.USU_Nombre));
             await GuardarCambiosAsync(db, ct);
-            BitacoraSeguridad.Registrar(BitacoraSeguridad.ClaveReseteada, u.USU_Nombre);
 
             var enviado = ServiciosUsuario.SendMail(u, temporal);
             return new ResultadoClaveTemporal(id, enviado, enviado ? null : temporal);
@@ -398,8 +398,8 @@ namespace Controladora.Seguridad
             u.USU_BloqueadoHasta = null;
             u.USU_IntentosFallidos = 0;
             u.USU_Version++;
+            db.AuditoriaSeguridad.Add(BitacoraSeguridad.Crear(BitacoraSeguridad.UsuarioDesbloqueado, u.USU_Nombre));
             await GuardarCambiosAsync(db, ct);
-            BitacoraSeguridad.Registrar(BitacoraSeguridad.UsuarioDesbloqueado, u.USU_Nombre);
         }
 
         #endregion

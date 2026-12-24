@@ -178,8 +178,12 @@ namespace Controladora
 
             usuario.USU_Clave = HasherClaves.Hashear(claveNueva);
             usuario.USU_DebeCambiarClave = false;
-            db.SaveChanges();
-            BitacoraSeguridad.Registrar(BitacoraSeguridad.ClaveCambiada, null, usuario.USU_Nombre);
+            db.AuditoriaSeguridad.Add(BitacoraSeguridad.Crear(BitacoraSeguridad.ClaveCambiada, null, usuario.USU_Nombre));
+            try { db.SaveChanges(); }   // la clave y su evento, los dos o ninguno
+            catch (DbUpdateException ex)
+            {
+                throw new PersistenciaException("No se pudo guardar la clave nueva: sigue valiendo la anterior. Intentá de nuevo.", ex);
+            }
         }
 
         /// <summary>

@@ -14,7 +14,7 @@ namespace Vista
 {
     public partial class FrmHome : Form
     {
-        private readonly PanelAvisos avisos = new();
+        private readonly PanelAvisos avisos = new("Reposición"), auditoria = new("Auditoría");
         private readonly CancellationTokenSource cts = new();
 
         public FrmHome()
@@ -25,11 +25,13 @@ namespace Vista
             lblFecha.Text = char.ToUpper(hoy[0]) + hoy[1..];
             avisos.Elegido += destino => (TopLevelControl as FrmMenu)?.Navegar<FrmGestionarInventario>(f => f.IrA(destino));
             Controls.Add(avisos);
-            AutoScroll = true;   // en una ventana baja, las dos tarjetas no entran
+            Controls.Add(auditoria);
+            AutoScroll = true;   // en una ventana baja, las tarjetas no entran
             Resize += (_, _) => Centrar();
             FormClosing += (_, _) => cts.Cancel();
             Disposed += (_, _) => cts.Dispose();
             Load += async (_, _) => await CargarAvisosAsync();
+            Load += async (_, _) => await CargarEventosAsync();
             Centrar();
         }
 
@@ -48,6 +50,25 @@ namespace Vista
                 ManejadorErrores.Registrar(ex);
                 if (IsDisposed) return;
                 avisos.MostrarError();
+            }
+            Centrar();
+        }
+
+        /// <summary>Pasa a la base los eventos de seguridad que esperan en esta PC y avisa si alguno no se pudo cargar.</summary>
+        private async Task CargarEventosAsync()
+        {
+            var token = cts.Token;
+            try
+            {
+                int sinCargar = await AvisosInicioService.Instancia.ContarEventosSinCargarAsync(token);
+                if (IsDisposed || sinCargar == 0) return;
+                auditoria.Mostrar((sinCargar == 1 ? "Hay 1 evento" : $"Hay {sinCargar} eventos") + " de auditoría sin cargar en esta PC.");
+            }
+            catch (Exception cancelada) when (ManejadorErrores.EsCancelacion(cancelada, token)) { return; }
+            catch (Exception ex)
+            {
+                ManejadorErrores.Registrar(ex);
+                return;
             }
             Centrar();
         }
@@ -80,13 +101,19 @@ namespace Vista
         /// <summary>Centra la bienvenida y, si hay, los avisos debajo, sea cual sea el tamaño de la ventana.</summary>
         private void Centrar()
         {
-            avisos.Width = Math.Min(panelBienvenida.Width, ClientSize.Width);   // en una ventana angosta, "Ver" tiene que seguir a la vista
+            avisos.Width = auditoria.Width = Math.Min(panelBienvenida.Width, ClientSize.Width);   // en una ventana angosta, "Ver" tiene que seguir a la vista
             int separacion = FilasAdaptables.Px(this, 16);
-            int alto = panelBienvenida.Height + (avisos.Visible ? separacion + avisos.Height : 0);
+            var tarjetas = new[] { avisos, auditoria }.Where(t => t.Visible).ToList();
+            int alto = panelBienvenida.Height + tarjetas.Sum(t => separacion + t.Height);
             int x = Math.Max(0, (ClientSize.Width - panelBienvenida.Width) / 2) + AutoScrollPosition.X;
             int y = Math.Max(0, (ClientSize.Height - alto) / 2 - 30) + AutoScrollPosition.Y;
             panelBienvenida.Location = new Point(x, y);
-            avisos.Location = new Point(x, panelBienvenida.Bottom + separacion);
+            int debajo = panelBienvenida.Bottom + separacion;
+            foreach (var tarjeta in tarjetas)
+            {
+                tarjeta.Location = new Point(x, debajo);
+                debajo = tarjeta.Bottom + separacion;
+            }
         }
 
         // lblInicio es una etiqueta de alto fijo dentro de la tarjeta (AutoSize = false, TextAlign = BottomLeft):

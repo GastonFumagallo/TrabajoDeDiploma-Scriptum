@@ -95,6 +95,11 @@ namespace Modelo.Contexto
             modelBuilder.Entity<AuditoriaSeguridad>()
                 .HasIndex(a => a.AUD_Fecha);
 
+            // Un evento en espera no se carga dos veces.
+            modelBuilder.Entity<AuditoriaSeguridad>()
+                .HasIndex(a => a.AUD_Codigo)
+                .IsUnique();
+
             // El nombre del grupo es único: además de evitar duplicados, impide que otro grupo se llame
             // "Administrador" y herede el acceso total que PermisoService le da a ese nombre.
             modelBuilder.Entity<Grupo>()

@@ -88,12 +88,12 @@ namespace Controladora.Abm
                     547 => new PersistenciaException($"No se puede completar la operación porque {NombreEntidad} está relacionado con otros datos.", ex),
                     // 1205: deadlock; -2: timeout.
                     1205 or -2 => new PersistenciaException("La base de datos está ocupada. Intentá de nuevo en unos segundos.", ex),
-                    _ => new PersistenciaException($"No se pudo guardar {NombreEntidad} en la base de datos.", ex),
+                    _ => new PersistenciaException($"No se pudo guardar {NombreEntidad} en la base de datos. Intentá de nuevo.", ex),
                 };
             }
             catch (DbUpdateException ex)
             {
-                throw new PersistenciaException($"No se pudo guardar {NombreEntidad} en la base de datos.", ex);
+                throw new PersistenciaException($"No se pudo guardar {NombreEntidad} en la base de datos. Intentá de nuevo.", ex);
             }
         }
     }

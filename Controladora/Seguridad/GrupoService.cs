@@ -210,11 +210,10 @@ namespace Controladora.Seguridad
             }
             var cambios = AuditoriaPermisos.Comparar(grupo.GRU_ID, antes, AuditoriaPermisos.Instantanea(grupo, estados.GetValueOrDefault(grupo.EST_GRU_ID)));
             db.AuditoriaPermisos.AddRange(cambios);
+            if (cambios.Count > 0)
+                db.AuditoriaSeguridad.Add(BitacoraSeguridad.Crear(dto.Id is null ? BitacoraSeguridad.GrupoCreado : BitacoraSeguridad.GrupoModificado, AuditoriaPermisos.Resumir(cambios)));
             await GuardarCambiosAsync(db, ct, nameof(dto.Nombre), "nombre");
             await tx.CommitAsync(ct);
-
-            if (cambios.Count > 0)
-                BitacoraSeguridad.Registrar(dto.Id is null ? BitacoraSeguridad.GrupoCreado : BitacoraSeguridad.GrupoModificado, AuditoriaPermisos.Resumir(cambios));
             return grupo.GRU_ID;
         }
 
@@ -258,10 +257,10 @@ namespace Controladora.Seguridad
 
             var cambios = AuditoriaPermisos.Comparar(id, AuditoriaPermisos.Instantanea(grupo, grupo.Estado_Grupo?.EST_GRU_Nombre), null);
             db.AuditoriaPermisos.AddRange(cambios);
+            db.AuditoriaSeguridad.Add(BitacoraSeguridad.Crear(BitacoraSeguridad.GrupoEliminado, AuditoriaPermisos.Resumir(cambios)));
             db.Grupos.Remove(grupo);   // las filas de AccionGrupo se borran en cascada
             await GuardarCambiosAsync(db, ct);
             await tx.CommitAsync(ct);
-            BitacoraSeguridad.Registrar(BitacoraSeguridad.GrupoEliminado, AuditoriaPermisos.Resumir(cambios));
         }
     }
 }
