@@ -132,6 +132,8 @@ namespace Modelo
         public string? Observaciones { get; set; }
         /// <summary>Días corridos que suele tardar en entregar; null = no se sabe.</summary>
         public int? PlazoEntregaDias { get; set; }
+        /// <summary>Lo que tarda según sus entregas; null si son pocas. Sólo se muestra: no se guarda.</summary>
+        public PlazoReal? PlazoReal { get; set; }
         public bool Activo { get; set; } = true;
         public int Version { get; set; }
     }

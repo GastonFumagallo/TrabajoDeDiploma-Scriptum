@@ -219,7 +219,7 @@ namespace Controladora
         public async Task<List<ProveedorContactoDTO>> ObtenerProveedoresAsync(bool incluirInactivos, CancellationToken ct = default)
         {
             await using var db = new Libreria();
-            return await db.Proveedores.AsNoTracking()
+            var proveedores = await db.Proveedores.AsNoTracking()
                 .Where(p => incluirInactivos || p.PROV_Activo)
                 .OrderBy(p => p.PROV_Empresa).ThenBy(p => p.PER_Proveedor.PER_Nombre)
                 .Select(p => new ProveedorContactoDTO
@@ -233,6 +233,9 @@ namespace Controladora
                     PlazoEntregaDias = p.PROV_PlazoEntregaDias,
                 })
                 .ToListAsync(ct);
+            var plazos = await PlazosProveedor.MedirAsync(db, ct: ct);
+            foreach (var p in proveedores) p.PlazoReal = plazos.GetValueOrDefault(p.ProveedorId);
+            return proveedores;
         }
 
         /// <summary>

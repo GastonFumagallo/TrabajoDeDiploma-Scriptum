@@ -197,7 +197,8 @@ namespace Controladora
         }
 
         /// <summary>
-        /// Compara los parámetros de cada libro activo con los que corresponden a sus ventas y al plazo de su proveedor habitual.
+        /// Compara los parámetros de cada libro activo con los que corresponden a sus ventas y al plazo de su proveedor habitual:
+        /// el cargado en la ficha o, si falta, lo que tarda según sus entregas.
         /// Sólo lee. Los días contados son completos: las ventas de hoy no entran.
         /// </summary>
         public async Task<List<SugerenciaParametrosDTO>> SugerirParametrosAsync(CriterioReposicion criterio, CancellationToken ct = default)
@@ -219,6 +220,7 @@ namespace Controladora
                         .OrderByDescending(pl => pl.PL_Habitual).ThenBy(pl => pl.PL_PrecioCompra).ThenBy(pl => pl.PROV_ID)
                         .Select(pl => new
                         {
+                            Id = pl.PROV_ID,
                             Nombre = pl.PL_Proveedor.PROV_Empresa != "" ? pl.PL_Proveedor.PROV_Empresa : pl.PL_Proveedor.PER_Proveedor.PER_Nombre,
                             Plazo = pl.PL_Proveedor.PROV_PlazoEntregaDias,
                         })
@@ -254,6 +256,8 @@ namespace Controladora
                          || m.MOV_StockAnterior <= 0 && db.MovimientosStock.Any(o => o.LIB_ID == m.LIB_ID && o.MOV_ID < m.MOV_ID)))
                 .Select(m => m.LIB_ID).Distinct().ToListAsync(ct)).ToHashSet();
 
+            var plazos = await PlazosProveedor.MedirAsync(db, ct: ct);
+
             return libros.Select(l =>
             {
                 var venta = vendidas.GetValueOrDefault(l.LIB_ID);
@@ -263,18 +267,22 @@ namespace Controladora
                 if (ingresos.TryGetValue(l.LIB_ID, out var ingreso))
                     inicio = venta != null && venta.Primera < ingreso ? venta.Primera.Date : ingreso.Date;
 
-                var r = CalculadoraReposicion.Calcular(netas, (hoy - inicio).Days, l.Proveedor != null, l.Proveedor?.Plazo, criterio);
-                return new SugerenciaParametrosDTO
+                var plazo = l.Proveedor == null ? null : plazos.GetValueOrDefault(l.Proveedor.Id);
+                var r = CalculadoraReposicion.Calcular(netas, (hoy - inicio).Days, l.Proveedor != null, l.Proveedor?.Plazo ?? plazo?.Dias, criterio);
+                var s = new SugerenciaParametrosDTO
                 {
                     LibroId = l.LIB_ID,
                     Titulo = l.LIB_Titulo,
                     Proveedor = l.Proveedor?.Nombre,
                     PlazoEntregaDias = l.Proveedor?.Plazo,
+                    PlazoReal = plazo,
                     Vendidas = netas,
                     Actual = l.Actual,
                     Sugerido = r.Sugerido,
-                    Aviso = r.Motivo ?? (l.LIB_Stock <= 0 || sinStock.Contains(l.LIB_ID) ? AvisoSinStock : null),
                 };
+                string avisos = $"{s.AvisoPlazo} {(l.LIB_Stock <= 0 || sinStock.Contains(l.LIB_ID) ? AvisoSinStock : null)}".Trim();
+                s.Aviso = r.Motivo ?? (avisos == "" ? null : avisos);
+                return s;
             }).ToList();
         }
 

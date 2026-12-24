@@ -17,7 +17,7 @@ namespace Vista
             public bool Marcado { get; set; }
             public string Titulo => Sugerencia.Titulo;
             public string Proveedor => Sugerencia.Proveedor ?? "—";
-            public string Plazo => Sugerencia.PlazoEntregaDias?.ToString() ?? "—";
+            public string Plazo => Sugerencia.PlazoUsado?.ToString() ?? "—";
             public int Vendidas => Sugerencia.Vendidas;
             public string Minimo => Sugerencia.Minimo;
             public string Punto => Sugerencia.Punto;

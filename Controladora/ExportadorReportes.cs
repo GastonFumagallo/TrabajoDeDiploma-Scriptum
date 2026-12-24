@@ -225,13 +225,13 @@ namespace Controladora
             return info?.GetValue(fila);
         }
 
-        /// <summary>Un porcentaje que no se puede calcular: vacío parecería un error, y 0 % sería falso.</summary>
+        /// <summary>Un número que no se sabe: vacío parecería un error, y 0 sería falso.</summary>
         public const string SinDato = "—";
 
         /// <summary>Formato de texto común a pantalla, PDF y tarjetas.</summary>
         public static string FormatearValor(object? valor, FormatoValor formato) => valor switch
         {
-            null => formato == FormatoValor.Porcentaje ? SinDato : string.Empty,
+            null => formato is FormatoValor.Porcentaje or FormatoValor.Entero ? SinDato : string.Empty,
             DateTime dt => dt.ToString("dd/MM/yyyy", Cultura),
             decimal or double or int or long => formato switch
             {

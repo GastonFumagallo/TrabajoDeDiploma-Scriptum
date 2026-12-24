@@ -228,6 +228,11 @@ namespace Modelo
         public int RecibidasEnFecha { get; set; }
         /// <summary>null si ninguna recibida tenía fecha: no se sabe, que no es lo mismo que 0 %.</summary>
         public decimal? ATiempo => RecibidasConFecha == 0 ? null : (decimal)RecibidasEnFecha / RecibidasConFecha;
+        /// <summary>Días: el de la ficha y el que resulta de sus últimas órdenes recibidas, sin importar el período del reporte.</summary>
+        public int? PlazoCargado { get; set; }
+        public int? PlazoReal { get; set; }
+        /// <summary>Facturas sin anular de esas órdenes que no coinciden con lo recibido.</summary>
+        public int FacturasConDiferencia { get; set; }
     }
 
     public sealed class OrdenReporteDTO

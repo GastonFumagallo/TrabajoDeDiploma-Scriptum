@@ -48,6 +48,8 @@ namespace Vista
             lblPlazo = new Label();
             txtPlazo = new TextBox();
             lblPlazoInfo = new Label();
+            lblPlazoReal = new Label();
+            btnUsarPlazo = new Button();
             lblObservaciones = new Label();
             txtObservaciones = new TextBox();
             lblEstado = new Label();
@@ -78,6 +80,8 @@ namespace Vista
             gbDatos.Controls.Add(lblPlazo);
             gbDatos.Controls.Add(txtPlazo);
             gbDatos.Controls.Add(lblPlazoInfo);
+            gbDatos.Controls.Add(lblPlazoReal);
+            gbDatos.Controls.Add(btnUsarPlazo);
             gbDatos.Controls.Add(lblObservaciones);
             gbDatos.Controls.Add(txtObservaciones);
             gbDatos.Location = new Point(12, 12);
@@ -243,10 +247,28 @@ namespace Vista
             lblPlazoInfo.TabIndex = 16;
             lblPlazoInfo.Text = "días corridos. Vacío si no se sabe.";
             //
+            // lblPlazoReal
+            //
+            lblPlazoReal.AutoEllipsis = true;
+            lblPlazoReal.Location = new Point(170, 332);
+            lblPlazoReal.Name = "lblPlazoReal";
+            lblPlazoReal.Size = new Size(310, 24);
+            lblPlazoReal.TabIndex = 19;
+            lblPlazoReal.TextAlign = ContentAlignment.MiddleLeft;
+            //
+            // btnUsarPlazo
+            //
+            btnUsarPlazo.Location = new Point(484, 328);
+            btnUsarPlazo.Name = "btnUsarPlazo";
+            btnUsarPlazo.Size = new Size(96, 32);
+            btnUsarPlazo.TabIndex = 8;
+            btnUsarPlazo.UseVisualStyleBackColor = true;
+            btnUsarPlazo.Visible = false;
+            //
             // lblObservaciones
             //
             lblObservaciones.AutoSize = true;
-            lblObservaciones.Location = new Point(16, 338);
+            lblObservaciones.Location = new Point(16, 371);
             lblObservaciones.Name = "lblObservaciones";
             lblObservaciones.Size = new Size(105, 20);
             lblObservaciones.TabIndex = 17;
@@ -255,13 +277,13 @@ namespace Vista
             // txtObservaciones
             //
             txtObservaciones.AcceptsReturn = true;
-            txtObservaciones.Location = new Point(170, 335);
+            txtObservaciones.Location = new Point(170, 368);
             txtObservaciones.MaxLength = 500;
             txtObservaciones.Multiline = true;
             txtObservaciones.Name = "txtObservaciones";
             txtObservaciones.ScrollBars = ScrollBars.Vertical;
-            txtObservaciones.Size = new Size(410, 120);
-            txtObservaciones.TabIndex = 8;
+            txtObservaciones.Size = new Size(410, 87);
+            txtObservaciones.TabIndex = 9;
             //
             // lblEstado
             //
@@ -343,6 +365,8 @@ namespace Vista
         private Label lblPlazo;
         private TextBox txtPlazo;
         private Label lblPlazoInfo;
+        private Label lblPlazoReal;
+        private Button btnUsarPlazo;
         private Label lblObservaciones;
         private TextBox txtObservaciones;
         private Label lblEstado;

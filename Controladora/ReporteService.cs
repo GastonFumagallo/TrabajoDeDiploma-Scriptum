@@ -836,13 +836,14 @@ namespace Controladora
 
         private static async Task<ResultadoReporte> ComprasPorProveedorAsync(Libreria db, ParametrosReporte p, CancellationToken ct)
         {
-            // Cuatro agregaciones en SQL (órdenes, ítems, entregas y devoluciones) que se combinan por proveedor.
+            // Cada dato (órdenes, ítems, entregas, devoluciones, facturas y plazos) se lee aparte y se combina por proveedor.
             var porOrden = await Ordenes(db, p)
                 .GroupBy(o => new { o.OR_PROV_ID, Nombre = o.OR_Proveedor.PROV_Empresa != "" ? o.OR_Proveedor.PROV_Empresa : o.OR_Proveedor.PER_Proveedor.PER_Nombre })
                 .Select(g => new ComprasProveedorDTO
                 {
                     ProveedorId = g.Key.OR_PROV_ID,
                     Proveedor = g.Key.Nombre,
+                    PlazoCargado = g.Max(o => o.OR_Proveedor.PROV_PlazoEntregaDias),
                     Ordenes = g.Count(),
                     Recibidas = g.Count(o => o.OR_Estado == EstadoOrden.Recibida),
                     Canceladas = g.Count(o => o.OR_Estado == EstadoOrden.Cancelada),
@@ -887,8 +888,23 @@ namespace Controladora
                 .Select(g => new { ProveedorId = g.Key, Unidades = g.Sum(d => d.DDP_Cantidad), Monto = g.Sum(d => d.DDP_Cantidad * d.DDP_Recibido.DRE_Costo) })
                 .ToDictionaryAsync(x => x.ProveedorId, ct);
 
+            // Una factura puede cubrir varias entregas: se compara entera, aunque alguna sea de una orden de otro período.
+            var facturas = await db.FacturasProveedor.AsNoTracking()
+                .Where(f => !f.FAP_Anulada && f.FAP_Entregas.Any(e => ordenesIds.Contains(e.EFA_Recepcion.OR_ID)))
+                .Select(f => new
+                {
+                    f.PROV_ID, f.FAP_Total, f.FAP_OtrosImportes,
+                    Recibido = f.FAP_Entregas.SelectMany(e => e.EFA_Recepcion.REC_Detalles).Sum(d => (decimal?)(d.DRE_Cantidad * d.DRE_Costo)) ?? 0m,
+                })
+                .ToListAsync(ct);
+            var conDiferencia = facturas.Where(f => FacturaProveedor.Diferencia(f.FAP_Total, f.FAP_OtrosImportes, f.Recibido) != 0)
+                .GroupBy(f => f.PROV_ID).ToDictionary(g => g.Key, g => g.Count());
+            var plazos = await PlazosProveedor.MedirAsync(db, p.ProveedorId, ct);
+
             foreach (var f in porOrden)
             {
+                f.PlazoReal = plazos.GetValueOrDefault(f.ProveedorId)?.Dias;
+                f.FacturasConDiferencia = conDiferencia.GetValueOrDefault(f.ProveedorId);
                 if (!porDetalle.TryGetValue(f.ProveedorId, out var d)) continue;
                 f.UnidadesPedidas = d.Pedidas;
                 f.MontoEstimado = d.Estimado;
@@ -915,19 +931,22 @@ namespace Controladora
                 },
                 Columnas = new()
                 {
-                    new(nameof(ComprasProveedorDTO.Proveedor), "Proveedor", FormatoValor.Texto, 200),
-                    new(nameof(ComprasProveedorDTO.Ordenes), "Órdenes", FormatoValor.Entero, 60),
-                    new(nameof(ComprasProveedorDTO.Recibidas), "Recibidas", FormatoValor.Entero, 60),
-                    new(nameof(ComprasProveedorDTO.Activas), "Activas", FormatoValor.Entero, 60),
-                    new(nameof(ComprasProveedorDTO.Canceladas), "Canceladas", FormatoValor.Entero, 60),
-                    new(nameof(ComprasProveedorDTO.UnidadesPedidas), "Unid. pedidas", FormatoValor.Entero, 70),
-                    new(nameof(ComprasProveedorDTO.UnidadesRecibidas), "Unid. recibidas", FormatoValor.Entero, 70),
-                    new(nameof(ComprasProveedorDTO.UnidadesDevueltas), "Unid. devueltas", FormatoValor.Entero, 70),
-                    new(nameof(ComprasProveedorDTO.MontoEstimado), "Monto estimado", FormatoValor.Moneda),
-                    new(nameof(ComprasProveedorDTO.MontoRecibido), "Monto recibido", FormatoValor.Moneda),
-                    new(nameof(ComprasProveedorDTO.MontoDevuelto), "Monto devuelto", FormatoValor.Moneda),
-                    new(nameof(ComprasProveedorDTO.Cumplimiento), "Cumplimiento", FormatoValor.Porcentaje, 70),
-                    new(nameof(ComprasProveedorDTO.ATiempo), "A tiempo", FormatoValor.Porcentaje, 60),
+                    new(nameof(ComprasProveedorDTO.Proveedor), "Proveedor", FormatoValor.Texto, 155),
+                    new(nameof(ComprasProveedorDTO.Ordenes), "Órdenes", FormatoValor.Entero, 72),
+                    new(nameof(ComprasProveedorDTO.Recibidas), "Recibidas", FormatoValor.Entero, 82),
+                    new(nameof(ComprasProveedorDTO.Activas), "Activas", FormatoValor.Entero, 66),
+                    new(nameof(ComprasProveedorDTO.Canceladas), "Canceladas", FormatoValor.Entero, 94),
+                    new(nameof(ComprasProveedorDTO.UnidadesPedidas), "Unid. pedidas", FormatoValor.Entero, 72),
+                    new(nameof(ComprasProveedorDTO.UnidadesRecibidas), "Unid. recibidas", FormatoValor.Entero, 78),
+                    new(nameof(ComprasProveedorDTO.UnidadesDevueltas), "Unid. devueltas", FormatoValor.Entero, 82),
+                    new(nameof(ComprasProveedorDTO.MontoEstimado), "Monto estimado", FormatoValor.Moneda, 112),
+                    new(nameof(ComprasProveedorDTO.MontoRecibido), "Monto recibido", FormatoValor.Moneda, 112),
+                    new(nameof(ComprasProveedorDTO.MontoDevuelto), "Monto devuelto", FormatoValor.Moneda, 100),
+                    new(nameof(ComprasProveedorDTO.Cumplimiento), "Cumplim.", FormatoValor.Porcentaje, 80),
+                    new(nameof(ComprasProveedorDTO.ATiempo), "A tiempo", FormatoValor.Porcentaje, 76),
+                    new(nameof(ComprasProveedorDTO.PlazoCargado), "Plazo cargado", FormatoValor.Entero, 73),
+                    new(nameof(ComprasProveedorDTO.PlazoReal), "Plazo real", FormatoValor.Entero, 60),
+                    new(nameof(ComprasProveedorDTO.FacturasConDiferencia), "Fact. con dif.", FormatoValor.Entero, 76),
                 },
                 Filas = filas,
                 TipoFila = typeof(ComprasProveedorDTO),

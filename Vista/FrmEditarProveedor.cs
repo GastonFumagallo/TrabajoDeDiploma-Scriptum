@@ -27,6 +27,7 @@ namespace Vista
         private readonly EdicionAbm<ProveedorEdicionDTO> edicion;
         private readonly int? idInicial;
         private int version;
+        private PlazoReal? plazoReal;
 
         public int? ProveedorId => edicion.Id;
 
@@ -71,6 +72,8 @@ namespace Vista
             edicion.Vigilar(txtCuit, txtRazonSocial, cbCondicion, txtContacto, txtTelefono, txtEmail, txtDireccion, txtPlazo, txtObservaciones);
             txtCuit.Leave += async (_, _) => await ValidarCuitAsync();
             txtEmail.Leave += (_, _) => ValidarEmailAlSalir();
+            txtPlazo.TextChanged += (_, _) => ActualizarPlazoReal();
+            btnUsarPlazo.Click += (_, _) => { txtPlazo.Text = plazoReal?.Dias.ToString(); txtPlazo.Focus(); };
         }
 
         private async void FrmEditarProveedor_Load(object sender, EventArgs e) =>
@@ -89,8 +92,18 @@ namespace Vista
             txtEmail.Text = p.Email;
             txtDireccion.Text = p.Direccion;
             txtPlazo.Text = p.PlazoEntregaDias?.ToString();
+            plazoReal = p.PlazoReal;
+            lblPlazoReal.Text = p.Id == null ? string.Empty : plazoReal is { } real ? $"{real}." : "Todavía no hay suficientes entregas para saber cuánto tarda.";
+            ActualizarPlazoReal();
             txtObservaciones.Text = p.Observaciones;
             lblCuitInfo.Text = "11 dígitos (se aceptan guiones).";
+        }
+
+        /// <summary>El botón sólo aparece si cambiaría algo. Completa el campo; se guarda con la ficha.</summary>
+        private void ActualizarPlazoReal()
+        {
+            btnUsarPlazo.Visible = plazoReal != null && txtPlazo.Text.Trim() != plazoReal.Dias.ToString();
+            btnUsarPlazo.Text = $"Usar {plazoReal?.Dias}";
         }
 
         private ProveedorEdicionDTO Armar() => new()

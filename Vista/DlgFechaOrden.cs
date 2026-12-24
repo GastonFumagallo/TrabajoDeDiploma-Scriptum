@@ -16,18 +16,23 @@ namespace Vista
         {
             bool tieneEmail = !string.IsNullOrWhiteSpace(proveedor.Email);
             using var dlg = Ventana($"Emitir {numero}", 262);
-            var fecha = Fecha(DateTime.Today, DateTime.Today.AddDays(proveedor.PlazoEntregaDias ?? 0), 88);
+            int? plazo = proveedor.PlazoEntregaDias ?? proveedor.PlazoReal?.Dias;
+            var fecha = Fecha(DateTime.Today, DateTime.Today.AddDays(plazo ?? 0), 88);
             fecha.ShowCheckBox = true;
-            fecha.Checked = proveedor.PlazoEntregaDias != null;   // sin plazo no se inventa una fecha: se tilda si se sabe
+            fecha.Checked = plazo != null;   // sin plazo no se inventa una fecha: se tilda si se sabe
 
             dlg.Controls.AddRange(
             [
                 Texto($"Proveedor: {proveedor}", 14, 40),
                 Texto("¿Para cuándo prometió la entrega? Destilde la casilla si no se sabe.", 60, 24),
                 fecha,
-                Texto(proveedor.PlazoEntregaDias is int dias
-                    ? $"Propuesta según su plazo habitual: {dias} día{(dias == 1 ? "" : "s")}."
-                    : "El proveedor no tiene un plazo habitual cargado.", 124, 24),
+                Texto((proveedor.PlazoEntregaDias, proveedor.PlazoReal) switch
+                {
+                    (int cargado, { } real) => $"Propuesta según su plazo cargado: {PlazoReal.EnDias(cargado)}. Tarda {real.Dias} (entre {real.Menor} y {real.Mayor}).",
+                    (int cargado, null) => $"Propuesta según su plazo cargado: {PlazoReal.EnDias(cargado)}.",
+                    (null, { } real) => $"Propuesta sin plazo cargado. {real}.",
+                    _ => "El proveedor no tiene un plazo cargado ni entregas suficientes.",
+                }, 122, 28),
                 Texto(tieneEmail ? $"El correo se envía a {proveedor.Email}."
                     : "No tiene email cargado: se marca como solicitada porque se pidió por otro medio.", 152, 40),
             ]);

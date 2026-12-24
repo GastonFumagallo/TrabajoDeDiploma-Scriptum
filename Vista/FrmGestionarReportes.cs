@@ -406,11 +406,17 @@ namespace Vista
                     FormatoValor.Fecha => "dd/MM/yyyy",
                     _ => string.Empty,
                 };
-                if (c.Formato == FormatoValor.Porcentaje) columna.DefaultCellStyle.NullValue = ExportadorReportes.SinDato;
+                if (c.Formato is FormatoValor.Porcentaje or FormatoValor.Entero) columna.DefaultCellStyle.NullValue = ExportadorReportes.SinDato;
                 if (c.Formato is FormatoValor.Moneda or FormatoValor.Entero or FormatoValor.Decimal or FormatoValor.Porcentaje)
                     columna.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
                 dgvReporte.Columns.Add(columna);
             }
+
+            // Con muchas columnas los títulos no entran en un renglón, y cortados se confunden entre sí.
+            bool dosRenglones = r.Columnas.Count > 12;
+            dgvReporte.ColumnHeadersDefaultCellStyle.WrapMode = dosRenglones ? DataGridViewTriState.True : DataGridViewTriState.False;
+            dgvReporte.ColumnHeadersHeight = LogicalToDeviceUnits(dosRenglones ? 56 : 40);
+            dgvReporte.ColumnHeadersDefaultCellStyle.Padding = new Padding(6, 0, dosRenglones ? 0 : 6, 0);
 
             dgvReporte.DataSource = ListaOrdenable.Crear(r.TipoFila, r.Filas);
             dgvReporte.ResumeLayout();
