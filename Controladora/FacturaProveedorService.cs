@@ -73,6 +73,7 @@ namespace Controladora
                 FechaAnulacion = f.FAP_FechaAnulacion,
                 UsuarioAnulacion = f.FAP_UsuarioAnulacion,
                 MotivoAnulacion = f.FAP_MotivoAnulacion,
+                Pagado = f.FAP_Pagos.Where(p => !p.PFA_Pago.PAP_Anulado).Sum(p => (decimal?)p.PFA_Importe) ?? 0m,
                 Entregas = f.FAP_Entregas.OrderBy(e => e.EFA_Recepcion.REC_Fecha).ThenBy(e => e.REC_ID).Select(e => new EntregaDeProveedorDTO
                 {
                     RecepcionId = e.REC_ID,
@@ -169,6 +170,7 @@ namespace Controladora
                 .FromSqlInterpolated($"SELECT * FROM FacturasProveedor WITH (UPDLOCK, ROWLOCK) WHERE FAP_ID = {facturaId}")
                 .FirstOrDefaultAsync(ct);
             if (factura == null) return ResultadoOperacion.Error("La factura ya no existe.");
+            if (await CuentaProveedorService.ImpedimentoParaAnularFacturaAsync(db, facturaId, ct) is string pagada) return ResultadoOperacion.Error(pagada);
             if (factura.Anular(DateTime.Now, usuario, motivo) is string impedimento) return ResultadoOperacion.Error(impedimento);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

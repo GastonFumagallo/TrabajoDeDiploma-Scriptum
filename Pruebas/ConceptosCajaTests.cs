@@ -9,8 +9,9 @@ namespace Pruebas
         public void CadaConceptoTieneTipoYDescripcion()
         {
             var ofrecidos = ConceptosCaja.De(TipoMovimientoCaja.Ingreso).Concat(ConceptosCaja.De(TipoMovimientoCaja.Egreso)).ToList();
-            Assert.Equal(Enum.GetValues<ConceptoMovimientoCaja>().Order(), ofrecidos.Order());
-            Assert.All(ofrecidos, c => Assert.False(string.IsNullOrWhiteSpace(ConceptosCaja.Describir(c))));
+            // El pago a un proveedor se registra en su cuenta, no a mano en la caja.
+            Assert.Equal(Enum.GetValues<ConceptoMovimientoCaja>().Except([ConceptoMovimientoCaja.PagoProveedor]).Order(), ofrecidos.Order());
+            Assert.All(Enum.GetValues<ConceptoMovimientoCaja>(), c => Assert.False(string.IsNullOrWhiteSpace(ConceptosCaja.Describir(c))));
             Assert.Equal(TipoMovimientoCaja.Ingreso, ConceptosCaja.Tipo(ConceptoMovimientoCaja.Aporte));
             Assert.Equal(TipoMovimientoCaja.Egreso, ConceptosCaja.Tipo(ConceptoMovimientoCaja.PagoProveedor));
         }

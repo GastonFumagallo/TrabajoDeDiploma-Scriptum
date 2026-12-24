@@ -22,7 +22,8 @@ namespace Controladora
     }
 
     /// <summary>
-    /// Ingresos y egresos de efectivo ajenos a las ventas. Cada operación bloquea la caja abierta igual que las ventas
+    /// Ingresos y egresos de efectivo ajenos a las ventas, cargados a mano. El pago a un proveedor lo crea y lo anula
+    /// <see cref="CuentaProveedorService"/>. Cada operación bloquea la caja abierta igual que las ventas
     /// y el cierre (<see cref="CajaService.BloquearCajaAbiertaAsync"/>): dos puestos no pueden sacar el mismo efectivo
     /// y ningún movimiento queda afuera del arqueo.
     /// </summary>
@@ -92,6 +93,8 @@ namespace Controladora
 
             // Recién con la caja bloqueada el estado del movimiento es definitivo.
             var movimiento = await db.MovimientosCaja.FirstAsync(m => m.MCJ_ID == movimientoId, ct);
+            if (await CuentaProveedorService.PagoDelEgresoAsync(db, movimientoId, ct) is int pago)
+                throw new ReglaNegocioException($"Es del pago {PagoProveedor.FormatearNumero(pago)} a un proveedor. Se anula desde Inventario, pestaña Cuentas.");
             if (movimiento.MCJ_Anulado)
                 throw new ReglaNegocioException("El movimiento ya estaba anulado.");
             if (movimiento.MCJ_Tipo == TipoMovimientoCaja.Ingreso
@@ -151,6 +154,8 @@ namespace Controladora
         {
             if (!Enum.IsDefined(movimiento.Concepto))
                 throw new ValidacionException("Concepto", "Elegí un concepto.");
+            if (!ConceptosCaja.EsManual(movimiento.Concepto))
+                throw new ValidacionException("Concepto", "El pago a un proveedor se registra desde Inventario, pestaña Cuentas.");
 
             var errores = new Dictionary<string, string>();
             if (movimiento.Importe <= 0)

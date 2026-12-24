@@ -211,6 +211,13 @@ namespace Controladora
             if (devolucion == null) return ResultadoOperacion.Error("La devolución ya no existe.");
             if (cerrar(devolucion, usuario) is string impedimento) return ResultadoOperacion.Error(impedimento);
 
+            if (devolucion.DPR_Estado == EstadoDevolucionProveedor.Acreditada)
+                db.NotasCreditoProveedor.Add(new NotaCreditoProveedor
+                {
+                    PROV_ID = devolucion.PROV_ID, DPR_ID = devolucionId, NCP_Numero = devolucion.DPR_NotaCredito!, NCP_Importe = devolucion.DPR_ImporteAcreditado!.Value,
+                    NCP_Fecha = DateTime.Today, NCP_FechaRegistro = DateTime.Now, NCP_Usuario = usuario,
+                });
+
             string numero = DevolucionProveedor.FormatearNumero(devolucionId);
             int vuelven = 0;
             if (devolucion.DPR_Reingreso)

@@ -48,6 +48,10 @@ namespace Modelo.Contexto
         public virtual DbSet<DetalleDevolucionProveedor> DetallesDevolucionProveedor { get; set; }
         public virtual DbSet<FacturaProveedor> FacturasProveedor { get; set; }
         public virtual DbSet<EntregaFacturada> EntregasFacturadas { get; set; }
+        public virtual DbSet<PagoProveedor> PagosProveedor { get; set; }
+        public virtual DbSet<PagoFactura> PagosFactura { get; set; }
+        public virtual DbSet<NotaCreditoProveedor> NotasCreditoProveedor { get; set; }
+        public virtual DbSet<CreditoPago> CreditosPago { get; set; }
 
         public virtual DbSet<DetalleRecepcion> DetallesRecepcion { get; set; }
         public virtual DbSet<MovimientoStock> MovimientosStock { get; set; }
@@ -413,6 +417,43 @@ namespace Modelo.Contexto
                 entrega.HasOne(e => e.EFA_Factura).WithMany(f => f.FAP_Entregas).HasForeignKey(e => e.FAP_ID).OnDelete(DeleteBehavior.Cascade);
                 entrega.HasOne(e => e.EFA_Recepcion).WithMany(r => r.REC_Facturas).HasForeignKey(e => e.REC_ID).OnDelete(DeleteBehavior.Restrict);
                 entrega.HasIndex(e => new { e.FAP_ID, e.REC_ID }).IsUnique();
+            });
+
+            // Pagos a proveedores: con dinero lleva medio, y sólo en efectivo tiene su egreso de caja.
+            modelBuilder.Entity<PagoProveedor>(pago =>
+            {
+                pago.HasOne(p => p.PAP_Proveedor).WithMany().HasForeignKey(p => p.PROV_ID).OnDelete(DeleteBehavior.Restrict);
+                pago.HasOne(p => p.PAP_MovimientoCaja).WithOne().HasForeignKey<PagoProveedor>(p => p.MCJ_ID).OnDelete(DeleteBehavior.Restrict);
+                pago.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_PagosProveedor_Medio", "([PAP_Importe] = 0 AND [PAP_Medio] IS NULL) OR ([PAP_Importe] > 0 AND [PAP_Medio] IS NOT NULL)");
+                    t.HasCheckConstraint("CK_PagosProveedor_Caja", "([PAP_Medio] = 1 AND [MCJ_ID] IS NOT NULL) OR (ISNULL([PAP_Medio], 0) <> 1 AND [MCJ_ID] IS NULL)");
+                });
+            });
+
+            modelBuilder.Entity<PagoFactura>(parte =>
+            {
+                parte.HasOne(p => p.PFA_Pago).WithMany(p => p.PAP_Facturas).HasForeignKey(p => p.PAP_ID).OnDelete(DeleteBehavior.Cascade);
+                parte.HasOne(p => p.PFA_Factura).WithMany(f => f.FAP_Pagos).HasForeignKey(p => p.FAP_ID).OnDelete(DeleteBehavior.Restrict);
+                parte.HasIndex(p => new { p.PAP_ID, p.FAP_ID }).IsUnique();
+                parte.ToTable(t => t.HasCheckConstraint("CK_PagosFactura_Importe", "[PFA_Importe] > 0"));
+            });
+
+            // Una misma nota puede acreditar varias devoluciones; las que se cargan aparte no repiten el número.
+            modelBuilder.Entity<NotaCreditoProveedor>(nota =>
+            {
+                nota.HasOne(n => n.NCP_Proveedor).WithMany().HasForeignKey(n => n.PROV_ID).OnDelete(DeleteBehavior.Restrict);
+                nota.HasOne(n => n.NCP_Devolucion).WithOne().HasForeignKey<NotaCreditoProveedor>(n => n.DPR_ID).OnDelete(DeleteBehavior.Restrict);
+                nota.HasIndex(n => new { n.PROV_ID, n.NCP_Numero }).IsUnique().HasFilter("[NCP_Anulada] = 0 AND [DPR_ID] IS NULL");
+                nota.ToTable(t => t.HasCheckConstraint("CK_NotasCreditoProveedor_Importe", "[NCP_Importe] > 0"));
+            });
+
+            modelBuilder.Entity<CreditoPago>(uso =>
+            {
+                uso.HasOne(u => u.CRP_Pago).WithMany(p => p.PAP_Creditos).HasForeignKey(u => u.PAP_ID).OnDelete(DeleteBehavior.Cascade);
+                uso.HasOne(u => u.CRP_Nota).WithMany(n => n.NCP_Usos).HasForeignKey(u => u.NCP_ID).OnDelete(DeleteBehavior.Restrict);
+                uso.HasIndex(u => new { u.PAP_ID, u.NCP_ID }).IsUnique();
+                uso.ToTable(t => t.HasCheckConstraint("CK_CreditosPago_Importe", "[CRP_Importe] > 0"));
             });
 
             // Historial de stock: nunca se borra junto con el libro.

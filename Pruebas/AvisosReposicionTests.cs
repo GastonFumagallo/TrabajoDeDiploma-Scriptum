@@ -14,8 +14,9 @@ namespace Pruebas
         [Fact(DisplayName = "Cada pendiente da un aviso con su destino, en orden fijo")]
         public void Destinos() =>
             Assert.Equal(
-                [DestinoInventario.FaltaPedir, DestinoInventario.OrdenesAtrasadas, DestinoInventario.Borradores, DestinoInventario.DevolucionesPendientes],
-                new PendientesReposicion { ParaPedir = 1, Atrasadas = 1, DiasDeAtraso = 1, Borradores = 1, Devoluciones = 1 }.Avisos().Select(a => a.Destino));
+                [DestinoInventario.FaltaPedir, DestinoInventario.OrdenesAtrasadas, DestinoInventario.Borradores, DestinoInventario.DevolucionesPendientes,
+                    DestinoInventario.CuentasProveedor, DestinoInventario.CuentasProveedor],
+                new PendientesReposicion { ParaPedir = 1, Atrasadas = 1, DiasDeAtraso = 1, Borradores = 1, Devoluciones = 1, FacturasVencidas = 1, FacturasPorVencer = 1 }.Avisos().Select(a => a.Destino));
 
         [Theory(DisplayName = "Libros para pedir: dice cuántos están sin stock, si hay alguno")]
         [InlineData(1, 0, "1 libro para pedir")]
@@ -32,6 +33,13 @@ namespace Pruebas
         [InlineData(3, 9, "3 órdenes atrasadas, la más vieja desde hace 9 días")]
         public void Atrasadas(int ordenes, int dias, string esperado) =>
             Assert.Equal([esperado], Textos(new PendientesReposicion { Atrasadas = ordenes, DiasDeAtraso = dias }));
+
+        [Theory(DisplayName = "Facturas vencidas y por vencer: dice cuánto falta pagar")]
+        [InlineData(1, "1 factura de proveedor vencida: faltan pagar ", "1 factura de proveedor vence en los próximos 7 días: ")]
+        [InlineData(3, "3 facturas de proveedores vencidas: faltan pagar ", "3 facturas de proveedores vencen en los próximos 7 días: ")]
+        public void Facturas(int n, string vencidas, string porVencer) =>
+            Assert.Equal([vencidas + $"{1500.5m:C2}", porVencer + $"{80m:C2}"],
+                Textos(new PendientesReposicion { FacturasVencidas = n, MontoVencido = 1500.5m, FacturasPorVencer = n, MontoPorVencer = 80m }));
 
         [Theory(DisplayName = "Borradores y devoluciones, en singular y plural")]
         [InlineData(1, "1 borrador de orden sin enviar", "1 devolución sin respuesta del proveedor")]

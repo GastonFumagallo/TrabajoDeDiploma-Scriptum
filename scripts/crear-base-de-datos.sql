@@ -3557,3 +3557,193 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+    CREATE TABLE [NotasCreditoProveedor] (
+        [NCP_ID] int NOT NULL IDENTITY,
+        [PROV_ID] int NOT NULL,
+        [DPR_ID] int NULL,
+        [NCP_Numero] nvarchar(30) NOT NULL,
+        [NCP_Fecha] date NOT NULL,
+        [NCP_Importe] decimal(18,2) NOT NULL,
+        [NCP_Motivo] nvarchar(250) NULL,
+        [NCP_FechaRegistro] datetime2 NOT NULL,
+        [NCP_Usuario] nvarchar(100) NOT NULL,
+        [NCP_Anulada] bit NOT NULL,
+        [NCP_FechaAnulacion] datetime2 NULL,
+        [NCP_UsuarioAnulacion] nvarchar(100) NULL,
+        [NCP_MotivoAnulacion] nvarchar(250) NULL,
+        CONSTRAINT [PK_NotasCreditoProveedor] PRIMARY KEY ([NCP_ID]),
+        CONSTRAINT [CK_NotasCreditoProveedor_Importe] CHECK ([NCP_Importe] > 0),
+        CONSTRAINT [FK_NotasCreditoProveedor_DevolucionesProveedor_DPR_ID] FOREIGN KEY ([DPR_ID]) REFERENCES [DevolucionesProveedor] ([DPR_ID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_NotasCreditoProveedor_Proveedores_PROV_ID] FOREIGN KEY ([PROV_ID]) REFERENCES [Proveedores] ([PROV_ID]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+    CREATE TABLE [PagosProveedor] (
+        [PAP_ID] int NOT NULL IDENTITY,
+        [PROV_ID] int NOT NULL,
+        [PAP_Fecha] date NOT NULL,
+        [PAP_Medio] int NULL,
+        [PAP_Importe] decimal(18,2) NOT NULL,
+        [PAP_Referencia] nvarchar(60) NULL,
+        [MCJ_ID] int NULL,
+        [PAP_FechaRegistro] datetime2 NOT NULL,
+        [PAP_Usuario] nvarchar(100) NOT NULL,
+        [PAP_Anulado] bit NOT NULL,
+        [PAP_FechaAnulacion] datetime2 NULL,
+        [PAP_UsuarioAnulacion] nvarchar(100) NULL,
+        [PAP_MotivoAnulacion] nvarchar(250) NULL,
+        CONSTRAINT [PK_PagosProveedor] PRIMARY KEY ([PAP_ID]),
+        CONSTRAINT [CK_PagosProveedor_Caja] CHECK (([PAP_Medio] = 1 AND [MCJ_ID] IS NOT NULL) OR (ISNULL([PAP_Medio], 0) <> 1 AND [MCJ_ID] IS NULL)),
+        CONSTRAINT [CK_PagosProveedor_Medio] CHECK (([PAP_Importe] = 0 AND [PAP_Medio] IS NULL) OR ([PAP_Importe] > 0 AND [PAP_Medio] IS NOT NULL)),
+        CONSTRAINT [FK_PagosProveedor_MovimientosCaja_MCJ_ID] FOREIGN KEY ([MCJ_ID]) REFERENCES [MovimientosCaja] ([MCJ_ID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_PagosProveedor_Proveedores_PROV_ID] FOREIGN KEY ([PROV_ID]) REFERENCES [Proveedores] ([PROV_ID]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+    CREATE TABLE [CreditosPago] (
+        [CRP_ID] int NOT NULL IDENTITY,
+        [PAP_ID] int NOT NULL,
+        [NCP_ID] int NOT NULL,
+        [CRP_Importe] decimal(18,2) NOT NULL,
+        CONSTRAINT [PK_CreditosPago] PRIMARY KEY ([CRP_ID]),
+        CONSTRAINT [CK_CreditosPago_Importe] CHECK ([CRP_Importe] > 0),
+        CONSTRAINT [FK_CreditosPago_NotasCreditoProveedor_NCP_ID] FOREIGN KEY ([NCP_ID]) REFERENCES [NotasCreditoProveedor] ([NCP_ID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CreditosPago_PagosProveedor_PAP_ID] FOREIGN KEY ([PAP_ID]) REFERENCES [PagosProveedor] ([PAP_ID]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+    CREATE TABLE [PagosFactura] (
+        [PFA_ID] int NOT NULL IDENTITY,
+        [PAP_ID] int NOT NULL,
+        [FAP_ID] int NOT NULL,
+        [PFA_Importe] decimal(18,2) NOT NULL,
+        CONSTRAINT [PK_PagosFactura] PRIMARY KEY ([PFA_ID]),
+        CONSTRAINT [CK_PagosFactura_Importe] CHECK ([PFA_Importe] > 0),
+        CONSTRAINT [FK_PagosFactura_FacturasProveedor_FAP_ID] FOREIGN KEY ([FAP_ID]) REFERENCES [FacturasProveedor] ([FAP_ID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_PagosFactura_PagosProveedor_PAP_ID] FOREIGN KEY ([PAP_ID]) REFERENCES [PagosProveedor] ([PAP_ID]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+    CREATE INDEX [IX_CreditosPago_NCP_ID] ON [CreditosPago] ([NCP_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_CreditosPago_PAP_ID_NCP_ID] ON [CreditosPago] ([PAP_ID], [NCP_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_NotasCreditoProveedor_DPR_ID] ON [NotasCreditoProveedor] ([DPR_ID]) WHERE [DPR_ID] IS NOT NULL');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_NotasCreditoProveedor_PROV_ID_NCP_Numero] ON [NotasCreditoProveedor] ([PROV_ID], [NCP_Numero]) WHERE [NCP_Anulada] = 0 AND [DPR_ID] IS NULL');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+    CREATE INDEX [IX_PagosFactura_FAP_ID] ON [PagosFactura] ([FAP_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_PagosFactura_PAP_ID_FAP_ID] ON [PagosFactura] ([PAP_ID], [FAP_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_PagosProveedor_MCJ_ID] ON [PagosProveedor] ([MCJ_ID]) WHERE [MCJ_ID] IS NOT NULL');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+    CREATE INDEX [IX_PagosProveedor_PROV_ID] ON [PagosProveedor] ([PROV_ID]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+
+    INSERT INTO NotasCreditoProveedor (PROV_ID, DPR_ID, NCP_Numero, NCP_Fecha, NCP_Importe, NCP_FechaRegistro, NCP_Usuario, NCP_Anulada)
+    SELECT PROV_ID, DPR_ID, DPR_NotaCredito, COALESCE(DPR_FechaCierre, DPR_Fecha), DPR_ImporteAcreditado, COALESCE(DPR_FechaCierre, DPR_Fecha), COALESCE(DPR_UsuarioCierre, DPR_Usuario), 0
+    FROM DevolucionesProveedor WHERE DPR_Estado = N'ACREDITADA' AND DPR_NotaCredito IS NOT NULL AND DPR_ImporteAcreditado > 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+
+    DECLARE @inv int = (SELECT TOP 1 FORM_ID FROM Formularios WHERE FORM_Nombre = N'FrmGestionarInventario');
+    INSERT INTO Acciones (ACC_Nombre, FORM_ID)
+    SELECT N'PagarProveedor', @inv WHERE NOT EXISTS (SELECT 1 FROM Acciones WHERE ACC_Nombre = N'PagarProveedor');
+    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+    SELECT a.ACC_ID, g.GRU_ID FROM Acciones a CROSS JOIN Grupos g
+    WHERE a.ACC_Nombre = N'PagarProveedor' AND g.GRU_Nombre = N'Administrador'
+      AND NOT EXISTS (SELECT 1 FROM AccionGrupo ag WHERE ag.AccionesACC_ID = a.ACC_ID AND ag.GruposGRU_ID = g.GRU_ID);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224143635_PagosProveedor'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261224143635_PagosProveedor', N'10.0.8');
+END;
+
+COMMIT;
+GO
+
