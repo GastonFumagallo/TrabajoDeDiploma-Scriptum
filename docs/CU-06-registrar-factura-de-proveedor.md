@@ -72,6 +72,7 @@ La pantalla oculta lo que no corresponde y el servicio lo vuelve a exigir.
 | E3 | 6 | El vencimiento es anterior a la fecha, falta el total o los otros importes lo superan. | Informa el motivo. No se guarda nada. |
 | E4 | 6 | Otro puesto facturó o anuló una de las entregas. | Lo informa y vuelve a leer las entregas, sin perder lo escrito. |
 | E5 | A2 | Otro puesto ya la anuló. | Lo informa. |
+| E6 | A2 | La cubre un pago (CU-07). | Nombra el pago. Antes hay que anularlo. |
 
 ---
 
@@ -89,7 +90,7 @@ La pantalla oculta lo que no corresponde y el servicio lo vuelve a exigir.
 | RN-08 | Lo devuelto al proveedor no cambia la comparación: el proveedor lo descuenta con una nota de crédito (CU-05). |
 | RN-09 | Las entregas anteriores a esta función se pueden facturar, pero no se cuentan entre las que faltan. |
 
-**Fuera de alcance:** pagos y saldo de cada proveedor, facturar parte de una entrega, adjuntar el archivo y desglosar el IVA.
+**Fuera de alcance:** los pagos y el saldo de cada proveedor (CU-07), facturar parte de una entrega, adjuntar el archivo y desglosar el IVA.
 
 ---
 

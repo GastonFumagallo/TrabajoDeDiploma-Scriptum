@@ -24,6 +24,7 @@ namespace Vista
     /// Pestaña Órdenes: listado de órdenes de reposición con alta, edición, recepción, cancelación y cierre con faltante.
     /// Pestaña Devoluciones a proveedores: <see cref="PanelDevolucionesProveedor"/>.
     /// Pestaña Facturas: <see cref="PanelFacturasProveedor"/>.
+    /// Pestaña Cuentas: <see cref="PanelCuentasProveedor"/>.
     ///
     /// Toda la lógica de datos está en <see cref="InventarioService"/> y <see cref="OrdenReposicionService"/>.
     /// </summary>
@@ -62,7 +63,8 @@ namespace Vista
         private readonly BindingSource bsOrdenes = new();
         private readonly PanelDevolucionesProveedor devoluciones = new();
         private readonly PanelFacturasProveedor facturas = new();
-        private readonly TabPage pestaniaDevoluciones = new();
+        private readonly PanelCuentasProveedor cuentas = new();
+        private readonly TabPage pestaniaDevoluciones = new(), pestaniaCuentas = new("Cuentas");
         private readonly System.Windows.Forms.Timer timerFiltro = new() { Interval = 300 };
         private readonly CancellationTokenSource ctsFormulario = new();
         private CancellationTokenSource? ctsCarga;
@@ -80,6 +82,7 @@ namespace Vista
             ConfigurarAcciones();
             ConfigurarDevoluciones();
             ConfigurarFacturas();
+            ConfigurarCuentas();
 
             grafico = new FormsPlot { Dock = DockStyle.Fill };
             panelGrafico.Controls.Add(grafico);
@@ -106,6 +109,7 @@ namespace Vista
                     tabControl.SelectedTab = pestaniaDevoluciones;
                     devoluciones.FiltrarPendientes();
                     break;
+                case DestinoInventario.CuentasProveedor: tabControl.SelectedTab = pestaniaCuentas; break;
             }
         }
 
@@ -298,7 +302,8 @@ namespace Vista
             tabControl.TabPages.Add(pestaniaDevoluciones);
             devoluciones.AcomodarEn(this);
             devoluciones.PendientesContadas += n => pestaniaDevoluciones.Text = n == 0 ? titulo : $"{titulo} ({n} pendiente{(n == 1 ? "" : "s")})";
-            devoluciones.StockCambiado += async () => await CargarInventarioAsync();
+            // Al acreditar una devolución aparece su nota de crédito en la cuenta.
+            devoluciones.StockCambiado += async () => await Task.WhenAll(CargarInventarioAsync(), cuentas.CargarAsync());
         }
 
         private void ConfigurarFacturas()
@@ -309,6 +314,15 @@ namespace Vista
             tabControl.TabPages.Add(pestania);
             facturas.AcomodarEn(this);
             facturas.SinFacturarContadas += n => pestania.Text = n == 0 ? titulo : $"{titulo} ({n} {(n == 1 ? "entrega" : "entregas")} sin facturar)";
+        }
+
+        private void ConfigurarCuentas()
+        {
+            pestaniaCuentas.Controls.Add(cuentas);
+            tabControl.TabPages.Add(pestaniaCuentas);
+            cuentas.AcomodarEn(this);
+            cuentas.Cambiada += async () => await facturas.CargarAsync();
+            facturas.Cambiada += async () => await cuentas.CargarAsync();
         }
 
         /// <summary>Botones de la pestaña Existencias, con el mismo criterio que los de Órdenes.</summary>
@@ -350,7 +364,7 @@ namespace Vista
             }
 
             inicializando = false;
-            await Task.WhenAll(CargarInventarioAsync(), CargarOrdenesAsync(), devoluciones.IniciarAsync(opcionesProveedor), facturas.IniciarAsync(opcionesProveedor));
+            await Task.WhenAll(CargarInventarioAsync(), CargarOrdenesAsync(), devoluciones.IniciarAsync(opcionesProveedor), facturas.IniciarAsync(opcionesProveedor), cuentas.IniciarAsync());
         }
 
         private void AplicarSeguridad()

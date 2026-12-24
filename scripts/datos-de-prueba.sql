@@ -58,6 +58,10 @@ BEGIN TRY
        1. Limpieza de tablas de negocio (de hijas a padres)
        --------------------------------------------------------------------------------------- */
     DELETE FROM CajaTotalesMedio;
+    DELETE FROM CreditosPago;
+    DELETE FROM PagosFactura;
+    DELETE FROM PagosProveedor;
+    DELETE FROM NotasCreditoProveedor;
     DELETE FROM MovimientosCaja;
     DELETE FROM ReintegrosDevolucion;
     DELETE FROM DetallesDevolucion;
@@ -91,7 +95,7 @@ BEGIN TRY
     DECLARE @tabla sysname;
     DECLARE c CURSOR LOCAL FAST_FORWARD FOR
         SELECT t FROM (VALUES (N'CajaTotalesMedio'), (N'PagosVenta'), (N'DetallesVenta'), (N'Ventas'), (N'Cajas'),
-                              (N'MovimientosStock'), (N'EnviosOrden'), (N'EntregasFacturadas'), (N'FacturasProveedor'), (N'DetallesDevolucionProveedor'), (N'DevolucionesProveedor'), (N'DetallesRecepcion'), (N'RecepcionesOrden'),
+                              (N'MovimientosStock'), (N'EnviosOrden'), (N'CreditosPago'), (N'PagosFactura'), (N'PagosProveedor'), (N'NotasCreditoProveedor'), (N'EntregasFacturadas'), (N'FacturasProveedor'), (N'DetallesDevolucionProveedor'), (N'DevolucionesProveedor'), (N'DetallesRecepcion'), (N'RecepcionesOrden'),
                               (N'DetallesOrdenReposicion'), (N'OrdenesReposicion'),
                               (N'Libros'), (N'Generos'), (N'Clientes'), (N'Proveedores')) AS x(t);
     OPEN c;

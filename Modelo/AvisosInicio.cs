@@ -7,6 +7,7 @@ namespace Modelo
         OrdenesAtrasadas,
         Borradores,
         DevolucionesPendientes,
+        CuentasProveedor,
     }
 
     public sealed record AvisoInicio(DestinoInventario Destino, string Texto);
@@ -24,6 +25,14 @@ namespace Modelo
         public int Borradores { get; init; }
         /// <summary>Devoluciones que el proveedor todavía no respondió.</summary>
         public int Devoluciones { get; init; }
+        public int FacturasVencidas { get; init; }
+        /// <summary>Lo que falta pagar de las facturas vencidas.</summary>
+        public decimal MontoVencido { get; init; }
+        /// <summary>Facturas sin pagar que vencen desde hoy hasta dentro de <see cref="DiasPorVencer"/> días.</summary>
+        public int FacturasPorVencer { get; init; }
+        public decimal MontoPorVencer { get; init; }
+
+        public const int DiasPorVencer = 7;
 
         /// <summary>Un aviso por cada cosa pendiente, siempre en el mismo orden.</summary>
         public IReadOnlyList<AvisoInicio> Avisos()
@@ -41,6 +50,14 @@ namespace Modelo
             if (Devoluciones > 0)
                 avisos.Add(new(DestinoInventario.DevolucionesPendientes,
                     (Devoluciones == 1 ? "1 devolución" : $"{Devoluciones} devoluciones") + " sin respuesta del proveedor"));
+            if (FacturasVencidas > 0)
+                avisos.Add(new(DestinoInventario.CuentasProveedor,
+                    (FacturasVencidas == 1 ? "1 factura de proveedor vencida" : $"{FacturasVencidas} facturas de proveedores vencidas") +
+                    $": faltan pagar {MontoVencido:C2}"));
+            if (FacturasPorVencer > 0)
+                avisos.Add(new(DestinoInventario.CuentasProveedor,
+                    (FacturasPorVencer == 1 ? "1 factura de proveedor vence" : $"{FacturasPorVencer} facturas de proveedores vencen") +
+                    $" en los próximos {DiasPorVencer} días: {MontoPorVencer:C2}"));
             return avisos;
         }
     }

@@ -32,6 +32,8 @@ namespace Vista
 
         /// <summary>Cuántas entregas faltan facturar, sin importar los filtros.</summary>
         public event Action<int>? SinFacturarContadas;
+        /// <summary>Se registró o anuló una factura: cambió la cuenta del proveedor.</summary>
+        public event Action? Cambiada;
 
         public PanelFacturasProveedor()
         {
@@ -44,10 +46,11 @@ namespace Vista
             GrillaHelper.Columna(dgvFacturas, nameof(FacturaProveedorDTO.Recibido), "Recibido", peso: 100, formato: "N2", derecha: true);
             GrillaHelper.Columna(dgvFacturas, nameof(FacturaProveedorDTO.OtrosImportes), "Otros", peso: 90, formato: "N2", derecha: true);
             GrillaHelper.Columna(dgvFacturas, nameof(FacturaProveedorDTO.Total), "Total", peso: 100, formato: "N2", derecha: true);
+            GrillaHelper.Columna(dgvFacturas, nameof(FacturaProveedorDTO.FaltaPagar), "Falta pagar", peso: 100, formato: "N2", derecha: true);
             GrillaHelper.Columna(dgvFacturas, nameof(FacturaProveedorDTO.Diferencia), "Diferencia", peso: 95, formato: "+#,##0.00;-#,##0.00;0.00", derecha: true);
             GrillaHelper.Columna(dgvFacturas, nameof(FacturaProveedorDTO.Estado), "Estado", peso: 105);
             // Con la ventana chica se desplaza hacia el costado, en vez de cortar los importes.
-            int[] minimos = [165, 170, 95, 95, 110, 90, 110, 105, 130];
+            int[] minimos = [165, 170, 95, 95, 110, 90, 110, 110, 105, 130];
             for (int i = 0; i < minimos.Length; i++) dgvFacturas.Columns[i].MinimumWidth = minimos[i];
 
             GrillaHelper.ConfigurarListado(dgvEntregas);
@@ -165,6 +168,7 @@ namespace Vista
                 id = frm.FacturaId;
             }
             await CargarAsync(id);
+            Cambiada?.Invoke();
         }
 
         private async Task AnularAsync()
@@ -178,6 +182,7 @@ namespace Vista
                 var r = await FacturaProveedorService.Instancia.AnularAsync(f.FacturaId, motivo, cts.Token);
                 MessageBox.Show(this, r.Mensaje, "Anular factura", MessageBoxButtons.OK, r.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
                 await CargarAsync();
+                if (r.Exito) Cambiada?.Invoke();
             }
             catch (Exception cancelada) when (ManejadorErrores.EsCancelacion(cancelada, cts.Token)) { }
             catch (Exception ex)

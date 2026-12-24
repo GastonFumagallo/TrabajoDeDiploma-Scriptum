@@ -50,9 +50,12 @@ namespace Modelo
         public string? UsuarioAnulacion { get; set; }
         public string? MotivoAnulacion { get; set; }
         public List<EntregaDeProveedorDTO> Entregas { get; set; } = new();
+        /// <summary>Lo cubierto por pagos sin anular, con dinero o con notas de crédito.</summary>
+        public decimal Pagado { get; set; }
 
         public decimal Recibido => Entregas.Sum(e => e.Importe);
         public decimal Diferencia => FacturaProveedor.Diferencia(Total, OtrosImportes, Recibido);
+        public decimal FaltaPagar => Anulada ? 0 : Total - Pagado;
         public string Estado => Anulada ? "Anulada" : Diferencia == 0 ? "Coincide" : "Con diferencia";
     }
 }

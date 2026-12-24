@@ -45,6 +45,10 @@ namespace Pruebas.Integracion
         {
             ExigirBaseDePruebas(ConfigurationHelper.GetConnectionString("DefaultConnection"));
             await using var db = new Libreria();
+            await db.CreditosPago.ExecuteDeleteAsync();
+            await db.PagosFactura.ExecuteDeleteAsync();
+            await db.PagosProveedor.ExecuteDeleteAsync();
+            await db.NotasCreditoProveedor.ExecuteDeleteAsync();
             await db.MovimientosStock.ExecuteDeleteAsync();
             await db.ReintegrosDevolucion.ExecuteDeleteAsync();
             await db.DetallesDevolucion.ExecuteDeleteAsync();

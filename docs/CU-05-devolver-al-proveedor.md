@@ -64,7 +64,7 @@ con la referencia `DP-000001`. Si después los libros vuelven, queda otro de *Re
 1. En una orden, el actor presiona "Recepciones", elige la entrega y presiona "Devolver al proveedor". Sigue en el paso 2, sólo con esa entrega.
 
 **A2 — La acreditó** (paso 9)
-1. El actor carga el número de la nota de crédito y el importe (se propone el total a costo). Queda *Acreditada* y el stock no cambia.
+1. El actor carga el número de la nota de crédito y el importe (se propone el total a costo). Queda *Acreditada* y el stock no cambia. La nota queda disponible para descontarla al pagar (CU-07).
 
 **A3 — La rechazó** (paso 9)
 1. El actor escribe el motivo y marca si los libros vuelven al stock. Queda *Rechazada*.
@@ -96,8 +96,8 @@ con la referencia `DP-000001`. Si después los libros vuelven, queda otro de *Re
 | RN-06 | Una entrega con devoluciones que no estén anuladas no se puede anular. |
 | RN-07 | *Compras por proveedor* muestra las unidades y el monto devueltos, sin contar lo anulado. |
 
-**Fuera de alcance:** stock sin una entrega registrada (se saca con un ajuste), respuestas distintas para libros de una misma devolución,
-el envío por correo y el descuento del crédito de una deuda.
+**Fuera de alcance:** stock sin una entrega registrada (se saca con un ajuste), respuestas distintas para libros de una misma devolución y
+el envío por correo.
 
 ---
 

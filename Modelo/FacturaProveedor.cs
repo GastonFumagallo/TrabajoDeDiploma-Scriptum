@@ -54,6 +54,7 @@ namespace Modelo
         public string? FAP_MotivoAnulacion { get; set; }
 
         public ICollection<EntregaFacturada> FAP_Entregas { get; set; } = new List<EntregaFacturada>();
+        public ICollection<PagoFactura> FAP_Pagos { get; set; } = new List<PagoFactura>();
 
         public const int MaximoObservaciones = 250;
 

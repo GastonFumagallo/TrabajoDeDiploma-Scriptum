@@ -359,6 +359,36 @@ namespace Modelo.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Modelo.CreditoPago", b =>
+                {
+                    b.Property<int>("CRP_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CRP_ID"));
+
+                    b.Property<decimal>("CRP_Importe")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("NCP_ID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PAP_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("CRP_ID");
+
+                    b.HasIndex("NCP_ID");
+
+                    b.HasIndex("PAP_ID", "NCP_ID")
+                        .IsUnique();
+
+                    b.ToTable("CreditosPago", t =>
+                        {
+                            t.HasCheckConstraint("CK_CreditosPago_Importe", "[CRP_Importe] > 0");
+                        });
+                });
+
             modelBuilder.Entity("Modelo.DetalleDevolucion", b =>
                 {
                     b.Property<int>("DDV_ID")
@@ -1013,6 +1043,73 @@ namespace Modelo.Migrations
                     b.ToTable("MovimientosStock");
                 });
 
+            modelBuilder.Entity("Modelo.NotaCreditoProveedor", b =>
+                {
+                    b.Property<int>("NCP_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("NCP_ID"));
+
+                    b.Property<int?>("DPR_ID")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("NCP_Anulada")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("NCP_Fecha")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("NCP_FechaAnulacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("NCP_FechaRegistro")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("NCP_Importe")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("NCP_Motivo")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("NCP_MotivoAnulacion")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("NCP_Numero")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("NCP_Usuario")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("NCP_UsuarioAnulacion")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("PROV_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("NCP_ID");
+
+                    b.HasIndex("DPR_ID")
+                        .IsUnique()
+                        .HasFilter("[DPR_ID] IS NOT NULL");
+
+                    b.HasIndex("PROV_ID", "NCP_Numero")
+                        .IsUnique()
+                        .HasFilter("[NCP_Anulada] = 0 AND [DPR_ID] IS NULL");
+
+                    b.ToTable("NotasCreditoProveedor", t =>
+                        {
+                            t.HasCheckConstraint("CK_NotasCreditoProveedor_Importe", "[NCP_Importe] > 0");
+                        });
+                });
+
             modelBuilder.Entity("Modelo.OrdenReposicion", b =>
                 {
                     b.Property<int>("OR_ID")
@@ -1090,6 +1187,101 @@ namespace Modelo.Migrations
                     b.HasIndex("OR_PROV_ID");
 
                     b.ToTable("OrdenesReposicion");
+                });
+
+            modelBuilder.Entity("Modelo.PagoFactura", b =>
+                {
+                    b.Property<int>("PFA_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("PFA_ID"));
+
+                    b.Property<int>("FAP_ID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PAP_ID")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PFA_Importe")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("PFA_ID");
+
+                    b.HasIndex("FAP_ID");
+
+                    b.HasIndex("PAP_ID", "FAP_ID")
+                        .IsUnique();
+
+                    b.ToTable("PagosFactura", t =>
+                        {
+                            t.HasCheckConstraint("CK_PagosFactura_Importe", "[PFA_Importe] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Modelo.PagoProveedor", b =>
+                {
+                    b.Property<int>("PAP_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("PAP_ID"));
+
+                    b.Property<int?>("MCJ_ID")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("PAP_Anulado")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("PAP_Fecha")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("PAP_FechaAnulacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("PAP_FechaRegistro")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("PAP_Importe")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("PAP_Medio")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PAP_MotivoAnulacion")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("PAP_Referencia")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("PAP_Usuario")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PAP_UsuarioAnulacion")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("PROV_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("PAP_ID");
+
+                    b.HasIndex("MCJ_ID")
+                        .IsUnique()
+                        .HasFilter("[MCJ_ID] IS NOT NULL");
+
+                    b.HasIndex("PROV_ID");
+
+                    b.ToTable("PagosProveedor", t =>
+                        {
+                            t.HasCheckConstraint("CK_PagosProveedor_Caja", "([PAP_Medio] = 1 AND [MCJ_ID] IS NOT NULL) OR (ISNULL([PAP_Medio], 0) <> 1 AND [MCJ_ID] IS NULL)");
+
+                            t.HasCheckConstraint("CK_PagosProveedor_Medio", "([PAP_Importe] = 0 AND [PAP_Medio] IS NULL) OR ([PAP_Importe] > 0 AND [PAP_Medio] IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Modelo.PagoVenta", b =>
@@ -1783,6 +1975,25 @@ namespace Modelo.Migrations
                     b.Navigation("COB_MetodoPago");
                 });
 
+            modelBuilder.Entity("Modelo.CreditoPago", b =>
+                {
+                    b.HasOne("Modelo.NotaCreditoProveedor", "CRP_Nota")
+                        .WithMany("NCP_Usos")
+                        .HasForeignKey("NCP_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Modelo.PagoProveedor", "CRP_Pago")
+                        .WithMany("PAP_Creditos")
+                        .HasForeignKey("PAP_ID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CRP_Nota");
+
+                    b.Navigation("CRP_Pago");
+                });
+
             modelBuilder.Entity("Modelo.DetalleDevolucion", b =>
                 {
                     b.HasOne("Modelo.Devolucion", "DDV_Devolucion")
@@ -1982,6 +2193,24 @@ namespace Modelo.Migrations
                     b.Navigation("MOV_Libro");
                 });
 
+            modelBuilder.Entity("Modelo.NotaCreditoProveedor", b =>
+                {
+                    b.HasOne("Modelo.DevolucionProveedor", "NCP_Devolucion")
+                        .WithOne()
+                        .HasForeignKey("Modelo.NotaCreditoProveedor", "DPR_ID")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Modelo.Proveedor", "NCP_Proveedor")
+                        .WithMany()
+                        .HasForeignKey("PROV_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("NCP_Devolucion");
+
+                    b.Navigation("NCP_Proveedor");
+                });
+
             modelBuilder.Entity("Modelo.OrdenReposicion", b =>
                 {
                     b.HasOne("Modelo.Proveedor", "OR_Proveedor")
@@ -1991,6 +2220,43 @@ namespace Modelo.Migrations
                         .IsRequired();
 
                     b.Navigation("OR_Proveedor");
+                });
+
+            modelBuilder.Entity("Modelo.PagoFactura", b =>
+                {
+                    b.HasOne("Modelo.FacturaProveedor", "PFA_Factura")
+                        .WithMany("FAP_Pagos")
+                        .HasForeignKey("FAP_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Modelo.PagoProveedor", "PFA_Pago")
+                        .WithMany("PAP_Facturas")
+                        .HasForeignKey("PAP_ID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PFA_Factura");
+
+                    b.Navigation("PFA_Pago");
+                });
+
+            modelBuilder.Entity("Modelo.PagoProveedor", b =>
+                {
+                    b.HasOne("Modelo.MovimientoCaja", "PAP_MovimientoCaja")
+                        .WithOne()
+                        .HasForeignKey("Modelo.PagoProveedor", "MCJ_ID")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Modelo.Proveedor", "PAP_Proveedor")
+                        .WithMany()
+                        .HasForeignKey("PROV_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PAP_MovimientoCaja");
+
+                    b.Navigation("PAP_Proveedor");
                 });
 
             modelBuilder.Entity("Modelo.PagoVenta", b =>
@@ -2193,6 +2459,8 @@ namespace Modelo.Migrations
             modelBuilder.Entity("Modelo.FacturaProveedor", b =>
                 {
                     b.Navigation("FAP_Entregas");
+
+                    b.Navigation("FAP_Pagos");
                 });
 
             modelBuilder.Entity("Modelo.Genero", b =>
@@ -2205,6 +2473,11 @@ namespace Modelo.Migrations
                     b.Navigation("LIB_Proveedores");
                 });
 
+            modelBuilder.Entity("Modelo.NotaCreditoProveedor", b =>
+                {
+                    b.Navigation("NCP_Usos");
+                });
+
             modelBuilder.Entity("Modelo.OrdenReposicion", b =>
                 {
                     b.Navigation("OR_Detalles");
@@ -2212,6 +2485,13 @@ namespace Modelo.Migrations
                     b.Navigation("OR_Envios");
 
                     b.Navigation("OR_Recepciones");
+                });
+
+            modelBuilder.Entity("Modelo.PagoProveedor", b =>
+                {
+                    b.Navigation("PAP_Creditos");
+
+                    b.Navigation("PAP_Facturas");
                 });
 
             modelBuilder.Entity("Modelo.Proveedor", b =>

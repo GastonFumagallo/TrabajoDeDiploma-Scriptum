@@ -464,6 +464,55 @@ namespace Pruebas.Integracion
             }
         }
 
+        [Fact(DisplayName = "Pagos a proveedores: permiso sólo a Administrador, las devoluciones acreditadas quedan con su nota, y no se vuelve atrás con pagos")]
+        public async Task PagosProveedor_Migracion()
+        {
+            await using var db = await BaseVaciaAsync();
+            try
+            {
+                var migrador = db.GetService<IMigrator>();
+                string anterior = db.Database.GetMigrations().Single(m => m.EndsWith("_FacturasProveedor"));
+                await migrador.MigrateAsync(anterior);
+                await db.Database.ExecuteSqlRawAsync(@"
+                    DECLARE @estado int = (SELECT TOP 1 EST_GRU_ID FROM Estados_Grupos WHERE EST_GRU_Nombre = N'Activo');
+                    INSERT INTO Grupos (GRU_Nombre, GRU_Descripcion, EST_GRU_ID) VALUES (N'Prueba factura', N'', @estado), (N'Administrador', N'', @estado);
+                    INSERT INTO AccionGrupo (AccionesACC_ID, GruposGRU_ID)
+                    SELECT a.ACC_ID, g.GRU_ID FROM Acciones a CROSS JOIN Grupos g WHERE a.ACC_Nombre = N'RegistrarFacturaProveedor' AND g.GRU_Nombre = N'Prueba factura';
+                    INSERT INTO Personas (PER_Nombre, PER_Mail, PER_Telefono, PER_DNI) VALUES (N'x', N'', N'', 0);
+                    INSERT INTO Proveedores (PER_ID, PROV_Empresa, PROV_Activo, PROV_Version) VALUES (SCOPE_IDENTITY(), N'Sur', 1, 0);
+                    DECLARE @proveedor int = SCOPE_IDENTITY();
+                    INSERT INTO DevolucionesProveedor (PROV_ID, DPR_Fecha, DPR_Usuario, DPR_Motivo, DPR_Estado, DPR_FechaCierre, DPR_UsuarioCierre, DPR_NotaCredito, DPR_ImporteAcreditado, DPR_Reingreso) VALUES
+                        (@proveedor, '20261201', N'ana', N'FALLADO', N'ACREDITADA', '20261205 10:30', N'beto', N'NC-7', 180.5, 0),
+                        (@proveedor, '20261201', N'ana', N'FALLADO', N'ACREDITADA', '20261206', N'beto', N'NC-7', 20, 0),
+                        (@proveedor, '20261202', N'ana', N'FALLADO', N'PENDIENTE', NULL, NULL, NULL, NULL, 0);");
+
+                async Task ControlarAsync()
+                {
+                    var notas = await db.NotasCreditoProveedor.AsNoTracking().OrderBy(n => n.DPR_ID).ToListAsync();
+                    Assert.Equal([180.5m, 20m], notas.Select(n => n.NCP_Importe));
+                    Assert.Equal(("NC-7", new DateTime(2026, 12, 5), "beto", false), (notas[0].NCP_Numero, notas[0].NCP_Fecha, notas[0].NCP_Usuario, notas[0].NCP_Anulada));
+                    Assert.Equal(1, await db.Acciones.CountAsync(a => a.ACC_Nombre == "PagarProveedor"));
+                    Assert.Equal(["Administrador"], await db.Grupos.Where(g => g.Acciones.Any(a => a.ACC_Nombre == "PagarProveedor")).Select(g => g.GRU_Nombre).ToListAsync());
+                }
+                await migrador.MigrateAsync();
+                await ControlarAsync();
+                await migrador.MigrateAsync(anterior);
+                await migrador.MigrateAsync();
+                await ControlarAsync();
+
+                await db.Database.ExecuteSqlRawAsync("UPDATE TOP (1) NotasCreditoProveedor SET NCP_Anulada = 1;");
+                Assert.Contains("hay pagos o notas", (await Assert.ThrowsAsync<SqlException>(() => migrador.MigrateAsync(anterior))).Message);
+                await db.Database.ExecuteSqlRawAsync(@"UPDATE NotasCreditoProveedor SET NCP_Anulada = 0;
+                    INSERT INTO PagosProveedor (PROV_ID, PAP_Fecha, PAP_Importe, PAP_FechaRegistro, PAP_Usuario, PAP_Anulado) SELECT PROV_ID, GETDATE(), 0, GETDATE(), N'x', 1 FROM Proveedores;");
+                Assert.Contains("hay pagos o notas", (await Assert.ThrowsAsync<SqlException>(() => migrador.MigrateAsync(anterior))).Message);
+                Assert.Equal(2, await db.NotasCreditoProveedor.CountAsync());
+            }
+            finally
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+
         [Fact(DisplayName = "Entregas parciales: las órdenes recibidas se convierten sin cambiar unidades, montos ni stock, y se puede volver")]
         public async Task OrdenesEntregasParciales_Conversion()
         {

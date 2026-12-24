@@ -86,8 +86,11 @@ namespace Modelo
         public static bool ExigeDetalle(ConceptoMovimientoCaja concepto) =>
             concepto is not (ConceptoMovimientoCaja.Cambio or ConceptoMovimientoCaja.Retiro);
 
+        /// <summary>El pago a un proveedor no se carga a mano: lo crea su pago, y se anula desde ahí.</summary>
+        public static bool EsManual(ConceptoMovimientoCaja concepto) => concepto != ConceptoMovimientoCaja.PagoProveedor;
+
         /// <summary>Conceptos que se ofrecen para un tipo, en el orden en que se muestran.</summary>
         public static IReadOnlyList<ConceptoMovimientoCaja> De(TipoMovimientoCaja tipo) =>
-            Enum.GetValues<ConceptoMovimientoCaja>().Where(c => Tipo(c) == tipo).ToList();
+            Enum.GetValues<ConceptoMovimientoCaja>().Where(c => Tipo(c) == tipo && EsManual(c)).ToList();
     }
 }

@@ -25,6 +25,9 @@ namespace Controladora
             var hoy = DateTime.Today;
             var prometidas = await db.OrdenesReposicion.AsNoTracking().Where(OrdenReposicion.EstaAtrasada(hoy))
                 .Select(o => o.OR_FechaPrometida).ToListAsync(ct);
+            var limite = hoy.AddDays(PendientesReposicion.DiasPorVencer);
+            var facturas = await CuentaProveedorService.PorPagar(db).Where(f => f.Vencimiento <= limite)
+                .Select(f => new { Vencida = f.Vencimiento < hoy, f.Pendiente }).ToListAsync(ct);
             return new PendientesReposicion
             {
                 ParaPedir = paraPedir.Count,
@@ -33,6 +36,10 @@ namespace Controladora
                 DiasDeAtraso = prometidas.Count == 0 ? 0 : (hoy - prometidas.Min()!.Value.Date).Days,
                 Borradores = await db.OrdenesReposicion.CountAsync(o => o.OR_Estado == EstadoOrden.Pendiente, ct),
                 Devoluciones = devoluciones,
+                FacturasVencidas = facturas.Count(f => f.Vencida),
+                MontoVencido = facturas.Where(f => f.Vencida).Sum(f => f.Pendiente),
+                FacturasPorVencer = facturas.Count(f => !f.Vencida),
+                MontoPorVencer = facturas.Where(f => !f.Vencida).Sum(f => f.Pendiente),
             };
         }
     }
