@@ -34,7 +34,7 @@ Severidad: 🔴 crítica · 🟠 alta · 🟡 media.
 | 8 | 🟠 | Las **altas y los reseteos no exigían cambiar la clave** temporal recibida por email. | ✅ `USU_DebeCambiarClave`: no se entra sin elegir una clave propia. |
 | 9 | 🟠 | **Autorización solo en la UI**: los métodos de negocio no verificaban permisos. | 🟡 Parcial: usuarios, grupos, caja (incluidos sus ingresos y egresos), ventas, devoluciones (`RegistrarDevolucion`), cuenta corriente (`VenderCuentaCorriente`, `CobrarCuentaCorriente`), medios de pago y órdenes de reposición (`GenerarOrdenReposicion`, `RegistrarRecepcionOrden`, `CancelarOrden`, `AnularRecepcionOrden`), devoluciones a proveedores (`DevolverProveedor`), facturas de proveedores (`RegistrarFacturaProveedor`), pagos a proveedores (`PagarProveedor`) e inventario (`AjustarStock`) ya llaman a `PermisoService.Exigir(...)`. Falta en los ABM (ver pendientes). |
 | 10 | 🟠 | Un usuario con permiso para editar usuarios o grupos podía **ampliarse sus propios permisos**. | ✅ Nadie modifica sus propios grupos o acciones, ni las acciones de un grupo al que pertenece. |
-| 11 | 🟠 | **Sin auditoría** de logins fallidos ni de cambios de permisos. | ✅ Tabla `AuditoriaSeguridad`: logins (correctos, fallidos, bloqueos), recuperación, reseteo, cambio de clave y un resumen de cada alta, cambio y baja de usuarios y grupos. El detalle queda en `AuditoriaPermisos`: qué dato cambió y qué permiso o grupo se agregó o se quitó, en la misma transacción. |
+| 11 | 🟠 | **Sin auditoría** de logins fallidos ni de cambios de permisos. | ✅ Tabla `AuditoriaSeguridad`: logins (correctos, fallidos, bloqueos), recuperación, reseteo, cambio de clave y un resumen de cada alta, cambio y baja de usuarios y grupos. El detalle queda en `AuditoriaPermisos`: qué dato cambió y qué permiso o grupo se agregó o se quitó, en la misma transacción. Ningún evento se pierde si la base no lo acepta (ver "Eventos sin pérdidas"). |
 | 12 | 🟡 | `AuditoriaSesiones.AS_USU_ID` guardaba el **ID de la persona** en lugar del ID del usuario. | ✅ Corregido, y la migración arregla los registros existentes. |
 | 13 | 🟡 | El estado "Inactivo" **no existía en la base**: no había forma de inhabilitar un usuario. | ✅ La migración lo crea. |
 | 14 | 🟡 | El nombre de usuario **no era único**, aunque el login busca por nombre. | ✅ Índice único y validación en el alta y la modificación. |
@@ -88,10 +88,17 @@ public void AnularVenta(int ventaId, string motivo)
 
 `ManejadorErrores.Mostrar` muestra el mensaje de `AccesoDenegadoException` sin datos técnicos. El menú (`FrmMenu`) aplica la misma idea: `AplicarSeguridad()` oculta los botones y `Navegar<T>()` vuelve a verificar el permiso antes de abrir la sección.
 
+## Eventos sin pérdidas
+
+- **Con un cambio de datos** (medios de pago, usuarios, grupos, blanqueo y cambio de clave, desbloqueo): el evento se agrega con `BitacoraSeguridad.Crear` al mismo contexto que el cambio. Se guardan los dos o ninguno.
+- **Sin cambio, o si la auditoría no puede impedir la operación** (inicio de sesión, bloqueo automático, recuperación por correo, resguardos): `BitacoraSeguridad.Registrar`. Si la base no lo acepta, espera en `%LocalAppData%\Scriptum\eventos-pendientes-<base>.jsonl` y se carga solo con el siguiente evento o al entrar a Inicio, con su fecha, usuario y equipo originales.
+- `AUD_Codigo` sólo lo llevan los cargados después: evita duplicarlos y los distingue en la pantalla.
+- Límite: quien tenga acceso a esa PC puede borrar el archivo antes de que se cargue.
+
 ## Pendientes
 
 1. ~~**`Exigir` en el resto de la capa de negocio**~~ ✅ Hecho en ventas: registrar, aplicar descuento, anular, registrar y anular devoluciones, y gestionar medios de pago; en órdenes de reposición, en los ajustes y parámetros de stock, y en los servicios ABM de libros, clientes y proveedores (`AgregarX`, `ModificarX`, `EliminarX`; para reactivar alcanza con agregar o eliminar).
-2. **Usuario de auditoría tomado de la sesión, no de la UI**: ✅ hecho en ventas (registro, anulación, devoluciones y sus movimientos de stock), en órdenes de reposición (alta, emisión, cambio de fecha, correos, recepción, anulación de entregas, cancelación y sus movimientos de stock) y en los ABM de libros, clientes y proveedores. En inventario, `MOV_Usuario` todavía llega en la solicitud que arma el formulario y debería leerse de `Sesion.Instancia.Usuario` en la capa de negocio.
+2. ~~**Usuario de auditoría tomado de la sesión, no de la UI**~~ ✅ Hecho en ventas (registro, anulación, devoluciones y sus movimientos de stock), en órdenes de reposición (alta, emisión, cambio de fecha, correos, recepción, anulación de entregas, cancelación y sus movimientos de stock), en los ABM de libros, clientes y proveedores y en los ajustes de stock.
 3. **Acceso directo a la base (arquitectura de 2 capas)**: cada PC se conecta a SQL Server con su usuario de Windows (`Integrated Security`). Cualquiera con esos permisos puede abrir SSMS y saltear toda la seguridad de la aplicación, por ejemplo con un `UPDATE` sobre `Usuarios`. Mitigaciones, de menor a mayor esfuerzo:
    - Un login SQL de mínimo privilegio solo para la app (sin `db_owner`) y que los usuarios de Windows no tengan acceso a la base.
    - Permisos por tabla o procedimientos almacenados para las operaciones sensibles.

@@ -22,7 +22,7 @@ Reglas:
 - **Las lecturas** son `AsNoTracking()` + `Select(...)` a un DTO: una consulta SQL, sin cargar entidades relacionadas (sin N+1).
 - **La validación vive en el servicio.** La UI repite las de formato solo para dar feedback inmediato; si la UI falla, el servicio igual rechaza.
 - **El permiso se exige en el servicio** (`ExigirGuardar`, `ExigirCambioEstado`), no sólo al mostrar los botones.
-- **Todo cambio queda auditado**, en la misma transacción y con el usuario de la sesión: los libros en `AuditoriaLibros`; los clientes y proveedores en `AuditoriaFichas`; los usuarios, grupos y permisos en `AuditoriaPermisos`. Un campo nuevo de la ficha se agrega también a la lista de campos y a `Instantanea`.
+- **Todo cambio queda auditado**, en la misma transacción y con el usuario de la sesión: los libros en `AuditoriaLibros`; los clientes y proveedores en `AuditoriaFichas`; los usuarios, grupos y permisos en `AuditoriaPermisos`. Un evento de `AuditoriaSeguridad` que acompaña a un cambio se agrega con `BitacoraSeguridad.Crear` antes de guardar, no con `Registrar`. Un campo nuevo de la ficha se agrega también a la lista de campos y a `Instantanea`.
 - **No hay borrado físico.** `CambiarEstadoAsync(id, false)` da de baja; el registro conserva su historial (ventas, órdenes, precios).
 - **Identificador único que ya existe pero está inactivo:** el servicio lanza `EntidadInactivaException` y el modal ofrece reactivar ese registro en lugar de duplicarlo.
 

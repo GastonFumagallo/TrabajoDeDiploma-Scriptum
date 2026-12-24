@@ -95,14 +95,13 @@ namespace Controladora
             medio.MP_Nombre = nombre;
             medio.MP_Tipo = dto.Tipo;
             medio.MP_PorcentajeAjuste = dto.PorcentajeAjuste;
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-
             var despues = Describir(medio);
             if (antes == null)
-                BitacoraSeguridad.Registrar(BitacoraSeguridad.MedioPagoCreado, despues);
+                db.AuditoriaSeguridad.Add(BitacoraSeguridad.Crear(BitacoraSeguridad.MedioPagoCreado, despues));
             else if (antes != despues)
-                BitacoraSeguridad.Registrar(BitacoraSeguridad.MedioPagoModificado, $"{antes} → {despues}");
+                db.AuditoriaSeguridad.Add(BitacoraSeguridad.Crear(BitacoraSeguridad.MedioPagoModificado, $"{antes} → {despues}"));
+            await GuardarAsync(db, ct);
+            await tx.CommitAsync(ct);
             return medio.MP_ID;
         }
 
@@ -120,10 +119,20 @@ namespace Controladora
                 throw new ReglaNegocioException("Tiene que quedar activo al menos un medio de pago que no sea cuenta corriente.");
 
             medio.MP_Estado = activo;
-            await db.SaveChangesAsync(ct);
+            db.AuditoriaSeguridad.Add(BitacoraSeguridad.Crear(BitacoraSeguridad.MedioPagoModificado,
+                $"{medio.MP_Nombre}: {(activo ? "activado" : "desactivado")}"));
+            await GuardarAsync(db, ct);
             await tx.CommitAsync(ct);
-            BitacoraSeguridad.Registrar(BitacoraSeguridad.MedioPagoModificado,
-                $"{medio.MP_Nombre}: {(activo ? "activado" : "desactivado")}");
+        }
+
+        /// <summary>El cambio y su evento, los dos o ninguno.</summary>
+        private static async Task GuardarAsync(Libreria db, CancellationToken ct)
+        {
+            try { await db.SaveChangesAsync(ct); }
+            catch (DbUpdateException ex)
+            {
+                throw new PersistenciaException("No se pudo guardar el medio de pago en la base de datos. Intentá de nuevo.", ex);
+            }
         }
 
         private static string Validar(MetodoPagoEdicionDTO dto)

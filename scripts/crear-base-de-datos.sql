@@ -3896,3 +3896,32 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224212124_AuditoriaEventosPendientes'
+)
+BEGIN
+    ALTER TABLE [AuditoriaSeguridad] ADD [AUD_Codigo] uniqueidentifier NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224212124_AuditoriaEventosPendientes'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_AuditoriaSeguridad_AUD_Codigo] ON [AuditoriaSeguridad] ([AUD_Codigo]) WHERE [AUD_Codigo] IS NOT NULL');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224212124_AuditoriaEventosPendientes'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261224212124_AuditoriaEventosPendientes', N'10.0.8');
+END;
+
+COMMIT;
+GO
+

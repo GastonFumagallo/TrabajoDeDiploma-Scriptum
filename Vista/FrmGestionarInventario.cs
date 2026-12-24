@@ -113,8 +113,6 @@ namespace Vista
             }
         }
 
-        private static string Usuario => PermisoService.Instancia.UsuarioActual?.USU_Nombre ?? "desconocido";
-
         #region Configuración
 
         private static void DobleBuffer(DataGridView dgv) =>
@@ -546,19 +544,9 @@ namespace Vista
             using var dlg = new DlgAjusteStock(libro);
             if (dlg.ShowDialog(this) != DialogResult.OK || dlg.Resultado == null) return;
 
-            var solicitud = new AjusteStockSolicitud
-            {
-                LibroId = dlg.Resultado.LibroId,
-                Tipo = dlg.Resultado.Tipo,
-                Cantidad = dlg.Resultado.Cantidad,
-                Motivo = dlg.Resultado.Motivo,
-                Observacion = dlg.Resultado.Observacion,
-                Usuario = Usuario,
-            };
-
             await EjecutarAsync(async () =>
             {
-                var r = await InventarioService.Instancia.AjustarStockAsync(solicitud, ctsFormulario.Token);
+                var r = await InventarioService.Instancia.AjustarStockAsync(dlg.Resultado, ctsFormulario.Token);
                 MostrarResultado(r, "Ajuste de stock");
                 if (r.Exito) await CargarInventarioAsync(new[] { libro.LibroId });
             }, "No se pudo registrar el ajuste. No se modificó el stock.");

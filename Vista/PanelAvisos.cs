@@ -4,15 +4,16 @@ using Vista.Theme;
 
 namespace Vista
 {
-    /// <summary>Tarjeta del inicio con lo que la reposición tiene pendiente. Cada renglón lleva a la parte de Inventario que lo resuelve.</summary>
+    /// <summary>Tarjeta del inicio con lo que está pendiente. Los renglones de reposición llevan a la parte de Inventario que los resuelve.</summary>
     public sealed class PanelAvisos : Panel
     {
-        private readonly Label lblTitulo = new() { Text = "Reposición", AutoSize = true, Font = ScriptumTheme.FuenteSubtitulo };
+        private readonly Label lblTitulo = new() { AutoSize = true, Font = ScriptumTheme.FuenteSubtitulo };
 
         public event Action<DestinoInventario>? Elegido;
 
-        public PanelAvisos()
+        public PanelAvisos(string titulo)
         {
+            lblTitulo.Text = titulo;
             Visible = false;
             Controls.Add(lblTitulo);
         }
@@ -29,12 +30,15 @@ namespace Vista
             Visible = avisos.Count > 0;
         }
 
-        /// <summary>No se pudieron consultar: se dice acá, sin interrumpir a quien recién entra.</summary>
-        public void MostrarError()
+        /// <summary>Un renglón que sólo informa, sin nada para abrir.</summary>
+        public void Mostrar(string texto)
         {
-            Armar([(Renglon("No se pudieron cargar los avisos. Volvé a entrar a Inicio para reintentar."), null)]);
+            Armar([(Renglon(texto), null)]);
             Visible = true;
         }
+
+        /// <summary>No se pudieron consultar: se dice acá, sin interrumpir a quien recién entra.</summary>
+        public void MostrarError() => Mostrar("No se pudieron cargar los avisos. Volvé a entrar a Inicio para reintentar.");
 
         private static Label Renglon(string texto) => new() { Text = texto, AutoSize = true, Font = ScriptumTheme.FuenteTexto };
 

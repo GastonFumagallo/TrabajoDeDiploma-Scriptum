@@ -95,6 +95,7 @@ namespace Controladora
                     Usuario = a.AUD_Usuario ?? "",
                     Equipo = a.AUD_Equipo ?? "",
                     Detalle = a.AUD_Detalle ?? "",
+                    Carga = a.AUD_Codigo != null ? "Cargado después" : "",
                 })
                 .ToListAsync(ct);
         }

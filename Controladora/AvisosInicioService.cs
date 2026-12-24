@@ -13,6 +13,17 @@ namespace Controladora
 
         private AvisosInicioService() { }
 
+        /// <summary>
+        /// Carga los eventos de seguridad que esperan en esta PC, entre quien entre, y devuelve cuántos siguen esperando.
+        /// Sólo se le avisa a quien puede ver la auditoría: a los demás les devuelve 0.
+        /// </summary>
+        public async Task<int> ContarEventosSinCargarAsync(CancellationToken ct = default)
+        {
+            bool avisa = PermisoService.Instancia.TienePermiso(AuditoriaService.PermisoVer);
+            int enEspera = await Task.Run(BitacoraSeguridad.CargarPendientes, ct);
+            return avisa ? enEspera : 0;
+        }
+
         /// <summary>Cada número sale del mismo criterio que la lista que abre su aviso. Sin acceso a Inventario no hay nada que avisar.</summary>
         public async Task<PendientesReposicion> ObtenerPendientesAsync(CancellationToken ct = default)
         {

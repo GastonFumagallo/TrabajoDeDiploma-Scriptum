@@ -29,5 +29,8 @@ namespace Modelo.Seguridad
 
         [StringLength(100)]
         public string? AUD_Equipo { get; set; }
+
+        /// <summary>Identifica a los eventos que no se pudieron guardar en su momento y se cargaron después. En los demás es null.</summary>
+        public Guid? AUD_Codigo { get; set; }
     }
 }

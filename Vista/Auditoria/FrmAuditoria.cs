@@ -165,6 +165,7 @@ namespace Vista.Auditoria
             GrillaHelper.Columna(dgvEventos, nameof(EventoSeguridadDTO.Usuario), "Usuario", 80);
             GrillaHelper.Columna(dgvEventos, nameof(EventoSeguridadDTO.Equipo), "Equipo", 80);
             GrillaHelper.Columna(dgvEventos, nameof(EventoSeguridadDTO.Detalle), "Detalle", 260);
+            GrillaHelper.Columna(dgvEventos, nameof(EventoSeguridadDTO.Carga), "Carga", 80);
         }
 
         private DataGridView GrillaActual => tabs.SelectedIndex switch { 1 => dgvFichas, 2 => dgvPermisos, 3 => dgvSesiones, 4 => dgvEventos, _ => dgvLibros };

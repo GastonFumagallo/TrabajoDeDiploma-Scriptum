@@ -1638,6 +1638,9 @@ namespace Modelo.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AUD_ID"));
 
+                    b.Property<Guid?>("AUD_Codigo")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("AUD_Detalle")
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
@@ -1659,6 +1662,10 @@ namespace Modelo.Migrations
                         .HasColumnType("nvarchar(60)");
 
                     b.HasKey("AUD_ID");
+
+                    b.HasIndex("AUD_Codigo")
+                        .IsUnique()
+                        .HasFilter("[AUD_Codigo] IS NOT NULL");
 
                     b.HasIndex("AUD_Fecha");
 

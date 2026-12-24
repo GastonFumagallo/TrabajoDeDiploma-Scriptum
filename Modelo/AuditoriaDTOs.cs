@@ -32,6 +32,8 @@ namespace Modelo
         public string Usuario { get; set; } = string.Empty;
         public string Equipo { get; set; } = string.Empty;
         public string Detalle { get; set; } = string.Empty;
+        /// <summary>"Cargado después" si no se pudo guardar en su momento; vacío en los demás.</summary>
+        public string Carga { get; set; } = string.Empty;
     }
 
     /// <summary>Un campo que cambió en una operación, con su valor anterior y el nuevo.</summary>

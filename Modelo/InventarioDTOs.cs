@@ -108,7 +108,6 @@ namespace Modelo
         public int Cantidad { get; init; }
         public string Motivo { get; init; } = string.Empty;
         public string? Observacion { get; init; }
-        public string Usuario { get; init; } = string.Empty;
     }
 
     public sealed class ParametrosStockSolicitud
