@@ -224,7 +224,7 @@ namespace Vista
             lblAnio.Name = "lblAnio";
             lblAnio.Size = new Size(110, 20);
             lblAnio.TabIndex = 12;
-            lblAnio.Text = "Año publicación";
+            lblAnio.Text = "Año";
             //
             // numAnio
             //
