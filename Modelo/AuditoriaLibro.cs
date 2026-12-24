@@ -12,6 +12,7 @@ namespace Modelo
         public const string Reactivacion = "Reactivación";
         public const string ParametrosStock = "Parámetros de stock";
         public const string RecepcionOrden = "Recepción de orden";
+        public const string RevisionPrecio = "Revisión de precio";
     }
 
     /// <summary>

@@ -899,10 +899,13 @@ namespace Vista
                               .ToList(),
             };
 
+            bool revisaPrecios = PermisoService.Instancia.TienePermiso(PreciosService.Permiso);
+            int? entrega = null;
             await EjecutarAsync(async () =>
             {
                 var r = await OrdenReposicionService.Instancia.RecibirAsync(solicitud, cts.Token);
-                MessageBox.Show(r.Mensaje, r.Exito ? "Recepción registrada" : "No se pudo registrar la recepción",
+                entrega = r.PreciosARevisar;
+                MessageBox.Show(r.Mensaje + (entrega != null && !revisaPrecios ? "\n\nCambió el costo de algún libro: quedan precios de venta para revisar." : ""), r.Exito ? "Recepción registrada" : "No se pudo registrar la recepción",
                     MessageBoxButtons.OK, r.Exito ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
                 if (r.Exito || r.Desactualizada)
                 {
@@ -910,6 +913,13 @@ namespace Vista
                     await RecargarAsync(ordenId, r.Exito ? "La recepción quedó registrada." : r.Mensaje);
                 }
             }, "No se pudo registrar la recepción. No se modificó el stock.");
+            if (entrega is int id && revisaPrecios) RevisarPrecios(ordenId, id);
+        }
+
+        private void RevisarPrecios(int ordenId, int recepcionId)
+        {
+            using var dlg = new DlgRevisarPrecios(recepcionId, OrdenReposicion.FormatearNumero(ordenId), ProveedorSeleccionado?.Empresa);
+            dlg.ShowDialog(this);
         }
 
         private async Task VerRecepcionesAsync()
@@ -920,14 +930,20 @@ namespace Vista
                                PermisoService.Instancia.TienePermiso(OrdenReposicionService.PermisoAnularRecepcion);
             bool puedeDevolver = !modoRecepcion && PermisoService.Instancia.TienePermiso(DevolucionProveedorService.Permiso);
             (int RecepcionId, string Motivo)? anulacion = null;
-            int? devolver = null;
+            bool puedeRevisar = !modoRecepcion && PermisoService.Instancia.TienePermiso(PreciosService.Permiso);
+            int? devolver = null, revisar = null;
             await EjecutarAsync(async () =>
             {
                 var recepciones = await OrdenReposicionService.Instancia.ObtenerRecepcionesAsync(ordenId, cts.Token);
-                using var frm = new FrmRecepcionesOrden(OrdenReposicion.FormatearNumero(ordenId), recepciones, puedeAnular, cerradaConFaltante, puedeDevolver);
+                using var frm = new FrmRecepcionesOrden(OrdenReposicion.FormatearNumero(ordenId), recepciones, puedeAnular, cerradaConFaltante, puedeDevolver, puedeRevisar);
                 frm.ShowDialog(this);
-                (anulacion, devolver) = (frm.Anulacion, frm.Devolver);
+                (anulacion, devolver, revisar) = (frm.Anulacion, frm.Devolver, frm.Revisar);
             }, "No se pudieron cargar las recepciones.");
+            if (revisar is int aRevisar)
+            {
+                RevisarPrecios(ordenId, aRevisar);
+                return;
+            }
             if (devolver is int entrega)
             {
                 using var frm = new FrmNuevaDevolucionProveedor(ProveedorSeleccionado?.ProveedorId, entrega);

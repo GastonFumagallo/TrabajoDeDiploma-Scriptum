@@ -500,6 +500,12 @@ namespace Modelo.Migrations
                     b.Property<decimal>("DRE_Costo")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<decimal?>("DRE_CostoAnterior")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("DRE_PrecioAnterior")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<int>("REC_ID")
                         .HasColumnType("int");
 
@@ -511,6 +517,8 @@ namespace Modelo.Migrations
 
                     b.ToTable("DetallesRecepcion", t =>
                         {
+                            t.HasCheckConstraint("CK_DetallesRecepcion_Anteriores", "([DRE_CostoAnterior] IS NULL AND [DRE_PrecioAnterior] IS NULL) OR ([DRE_CostoAnterior] IS NOT NULL AND [DRE_PrecioAnterior] IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_DetallesRecepcion_Cantidad", "[DRE_Cantidad] > 0");
 
                             t.HasCheckConstraint("CK_DetallesRecepcion_Costo", "[DRE_Costo] >= 0");

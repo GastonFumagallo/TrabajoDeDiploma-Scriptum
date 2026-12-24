@@ -3747,3 +3747,40 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224155940_PreciosAlRecibir'
+)
+BEGIN
+    ALTER TABLE [DetallesRecepcion] ADD [DRE_CostoAnterior] decimal(18,2) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224155940_PreciosAlRecibir'
+)
+BEGIN
+    ALTER TABLE [DetallesRecepcion] ADD [DRE_PrecioAnterior] decimal(18,2) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224155940_PreciosAlRecibir'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [DetallesRecepcion] ADD CONSTRAINT [CK_DetallesRecepcion_Anteriores] CHECK (([DRE_CostoAnterior] IS NULL AND [DRE_PrecioAnterior] IS NULL) OR ([DRE_CostoAnterior] IS NOT NULL AND [DRE_PrecioAnterior] IS NOT NULL))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224155940_PreciosAlRecibir'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261224155940_PreciosAlRecibir', N'10.0.8');
+END;
+
+COMMIT;
+GO
+

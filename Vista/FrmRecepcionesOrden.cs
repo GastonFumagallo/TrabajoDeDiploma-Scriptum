@@ -13,7 +13,7 @@ namespace Vista
     /// <summary>
     /// Entregas de una orden de reposición: arriba cada recepción y abajo los libros de la elegida. No guarda nada: si se
     /// pide anular una, devuelve cuál y por qué en <see cref="Anulacion"/>, y la anula <c>OrdenReposicionService</c>;
-    /// si se pide devolver libros, deja la entrega en <see cref="Devolver"/>.
+    /// si se pide devolver libros, deja la entrega en <see cref="Devolver"/>; si se pide revisar los precios, en <see cref="Revisar"/>.
     /// </summary>
     public sealed class FrmRecepcionesOrden : Form
     {
@@ -22,16 +22,20 @@ namespace Vista
         private readonly Label lblAnulacion = new() { Dock = DockStyle.Fill, AutoEllipsis = true, Tag = "BLANCO" };
         private readonly Button btnAnular = new() { Text = "Anular entrega", Size = new Size(150, 38) };
         private readonly Button btnDevolver = new() { Text = "Devolver al proveedor", Size = new Size(210, 38) };
+        private readonly Button btnRevisar = new() { Text = "Revisar precios", Size = new Size(160, 38) };
         private readonly string numero;
         private readonly bool cerradaConFaltante;
 
         public (int RecepcionId, string Motivo)? Anulacion { get; private set; }
         public int? Devolver { get; private set; }
+        public int? Revisar { get; private set; }
 
         /// <param name="puedeAnular">false si falta el permiso o si se está cargando otra entrega.</param>
         /// <param name="cerradaConFaltante">true para avisar que anular deja sin efecto ese cierre.</param>
         /// <param name="puedeDevolver">false si falta el permiso o si se está cargando otra entrega.</param>
-        public FrmRecepcionesOrden(string numero, IReadOnlyList<RecepcionDTO> recepciones, bool puedeAnular, bool cerradaConFaltante, bool puedeDevolver)
+        /// <param name="puedeRevisar">false si falta el permiso para modificar libros o si se está cargando otra entrega.</param>
+        public FrmRecepcionesOrden(string numero, IReadOnlyList<RecepcionDTO> recepciones, bool puedeAnular, bool cerradaConFaltante, bool puedeDevolver,
+            bool puedeRevisar)
         {
             this.numero = numero;
             this.cerradaConFaltante = cerradaConFaltante;
@@ -39,7 +43,7 @@ namespace Vista
             StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = ShowInTaskbar = false;
             ClientSize = new Size(820, 520);
-            MinimumSize = new Size(640, 420);
+            MinimumSize = new Size(740, 420);
 
             GrillaHelper.ConfigurarListado(dgvEntregas);
             GrillaHelper.Columna(dgvEntregas, nameof(RecepcionDTO.Fecha), "Fecha", peso: 145, formato: "dd/MM/yyyy HH:mm");
@@ -67,7 +71,8 @@ namespace Vista
             var pie = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 56, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
             btnAnular.Visible = puedeAnular;
             btnDevolver.Visible = puedeDevolver;
-            pie.Controls.AddRange([btnCerrar, btnAnular, btnDevolver]);
+            btnRevisar.Visible = puedeRevisar;
+            pie.Controls.AddRange([btnCerrar, btnAnular, btnDevolver, btnRevisar]);
             Controls.Add(filas);
             Controls.Add(pie);
             CancelButton = btnCerrar;
@@ -76,6 +81,11 @@ namespace Vista
             btnDevolver.Click += (_, _) =>
             {
                 Devolver = Elegida?.RecepcionId;
+                DialogResult = DialogResult.OK;
+            };
+            btnRevisar.Click += (_, _) =>
+            {
+                Revisar = Elegida?.RecepcionId;
                 DialogResult = DialogResult.OK;
             };
             dgvEntregas.SelectionChanged += (_, _) => MostrarElegida();
@@ -95,6 +105,7 @@ namespace Vista
         {
             dgvLineas.DataSource = Elegida?.Lineas;
             btnAnular.Enabled = btnDevolver.Enabled = Elegida is { Anulada: false };
+            btnRevisar.Enabled = Elegida is { Anulada: false, CambioCostos: true };
             lblAnulacion.Text = Elegida is { Anulada: true } r
                 ? $"Anulada el {r.FechaAnulacion:dd/MM/yyyy HH:mm} por {r.UsuarioAnulacion}: {r.MotivoAnulacion}"
                 : string.Empty;

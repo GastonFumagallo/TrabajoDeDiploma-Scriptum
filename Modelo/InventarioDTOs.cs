@@ -365,6 +365,8 @@ namespace Modelo
         public string? UsuarioAnulacion { get; set; }
         public string? MotivoAnulacion { get; set; }
         public string Situacion => Anulada ? "Anulada" : string.Empty;
+        /// <summary>Le cambió el costo a algún libro: se pueden revisar sus precios de venta.</summary>
+        public bool CambioCostos { get; set; }
         public List<LineaRecepcionDTO> Lineas { get; set; } = new();
         public int Unidades => Lineas.Sum(l => l.Cantidad);
         public decimal Monto => Lineas.Sum(l => l.Subtotal);
@@ -389,8 +391,11 @@ namespace Modelo
         public string Mensaje { get; private init; } = string.Empty;
         public int Id { get; private init; }
         public bool Desactualizada { get; private init; }
+        /// <summary>Entrega recién registrada que cambió algún costo: hay precios de venta para revisar.</summary>
+        public int? PreciosARevisar { get; private init; }
 
-        public static ResultadoOperacion Ok(int id = 0, string mensaje = "") => new() { Exito = true, Id = id, Mensaje = mensaje };
+        public static ResultadoOperacion Ok(int id = 0, string mensaje = "", int? preciosARevisar = null) =>
+            new() { Exito = true, Id = id, Mensaje = mensaje, PreciosARevisar = preciosARevisar };
         public static ResultadoOperacion Error(string mensaje) => new() { Exito = false, Mensaje = mensaje };
         /// <summary>No se hizo porque otro usuario cambió los datos: hay que recargarlos.</summary>
         public static ResultadoOperacion Conflicto(string mensaje) => new() { Exito = false, Desactualizada = true, Mensaje = mensaje };

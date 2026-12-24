@@ -151,6 +151,7 @@ namespace Controladora
                     FechaAnulacion = r.REC_FechaAnulacion,
                     UsuarioAnulacion = r.REC_UsuarioAnulacion,
                     MotivoAnulacion = r.REC_MotivoAnulacion,
+                    CambioCostos = r.REC_Detalles.Any(d => d.DRE_CostoAnterior != null),
                     Lineas = r.REC_Detalles.OrderBy(d => d.DRE_Item.DOR_Libro.LIB_Titulo).Select(d => new LineaRecepcionDTO
                     {
                         Titulo = d.DRE_Item.DOR_Libro.LIB_Titulo,
@@ -631,12 +632,8 @@ namespace Controladora
             {
                 if (!llega.TryGetValue(detalle.DOR_ID, out var linea) || linea.CantidadRecibida == 0) continue;
                 decimal costo = Math.Round(linea.CostoRecibido, 2);
-                recepcion.REC_Detalles.Add(new DetalleRecepcion
-                {
-                    DOR_ID = detalle.DOR_ID,
-                    DRE_Cantidad = linea.CantidadRecibida,
-                    DRE_Costo = costo,
-                });
+                var renglon = new DetalleRecepcion { DOR_ID = detalle.DOR_ID, DRE_Cantidad = linea.CantidadRecibida, DRE_Costo = costo };
+                recepcion.REC_Detalles.Add(renglon);
 
                 var mov = await RegistroStock.AplicarAsync(db, detalle.LIB_ID, linea.CantidadRecibida, TipoMovimientoStock.RecepcionOrden,
                     usuario, motivo: "Recepción de mercadería",
@@ -644,8 +641,10 @@ namespace Controladora
                     referencia: referencia, ct: ct);
                 if (mov != null) db.MovimientosStock.Add(mov);
 
-                if (s.ActualizarCostos)
-                    await ActualizarCostoAsync(db, detalle.DOR_Libro, orden.OR_PROV_ID, costo, referencia, ct);
+                if (!s.ActualizarCostos) continue;
+                if (detalle.DOR_Libro.LIB_PrecioCosto != costo)
+                    (renglon.DRE_CostoAnterior, renglon.DRE_PrecioAnterior) = (detalle.DOR_Libro.LIB_PrecioCosto, detalle.DOR_Libro.LIB_PrecioVenta);
+                await ActualizarCostoAsync(db, detalle.DOR_Libro, orden.OR_PROV_ID, costo, referencia, ct);
             }
 
             await db.SaveChangesAsync(ct);
@@ -654,7 +653,8 @@ namespace Controladora
             string ingreso = $"Ingresaron {s.Lineas.Sum(l => l.CantidadRecibida)} unidad(es) al stock.";
             return ResultadoOperacion.Ok(orden.OR_ID, faltan > 0
                 ? $"{ingreso} La orden queda abierta: faltan {faltan} unidad(es)."
-                : $"{ingreso} La orden quedó recibida.");
+                : $"{ingreso} La orden quedó recibida.",
+                recepcion.REC_Detalles.Any(d => d.DRE_CostoAnterior != null) ? recepcion.REC_ID : null);
         }
 
         /// <summary>

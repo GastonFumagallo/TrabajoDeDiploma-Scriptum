@@ -3,7 +3,7 @@
 Especificación detallada del pedido de libros a un proveedor y de su recepción en **Scriptum** (Sistema de Gestión de Librería).
 Redactada a partir del código real: `Vista/FrmGestionarInventario.cs`, `Vista/FrmOrdenReposicion.cs`,
 `Vista/FrmRecepcionesOrden.cs`, `Vista/DlgFechaOrden.cs`, `Vista/DlgEnviarCorreo.cs`,
-`Vista/DlgSugerirParametros.cs`, `Vista/PanelAvisos.cs`, `Controladora/AvisosInicioService.cs`, `Controladora/InventarioService.cs`, `Controladora/CalculadoraReposicion.cs`,
+`Vista/DlgSugerirParametros.cs`, `Vista/DlgRevisarPrecios.cs`, `Controladora/PreciosService.cs`, `Vista/PanelAvisos.cs`, `Controladora/AvisosInicioService.cs`, `Controladora/InventarioService.cs`, `Controladora/CalculadoraReposicion.cs`,
 `Controladora/OrdenReposicionService.cs`, `Controladora/PedidoPdf.cs`,
 `Servicios/ServiciosOrdenReposicion.cs` y `Modelo/EstadosOrden`.
 
@@ -30,6 +30,7 @@ Redactada a partir del código real: `Vista/FrmGestionarInventario.cs`, `Vista/F
 | `CancelarOrden` | Acción | Cancelar una orden o cerrarla con faltante. |
 | `AnularRecepcionOrden` | Acción | Anular una entrega mal cargada. De entrada sólo lo tiene Administrador. |
 | `AjustarStock` | Acción | Sugerir y cambiar el mínimo, el punto de reposición y el óptimo. |
+| `ModificarLibro` | Acción | Revisar el precio de venta de los libros cuyo costo cambió. Sin él se recibe igual. |
 
 Las acciones se controlan dos veces: la pantalla oculta lo que no corresponde y el servicio lo vuelve a exigir.
 
@@ -55,6 +56,7 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 2. Por cada entrega se persiste una **`RecepcionOrden`** con sus renglones, el stock de cada libro sube por lo que llegó y se
    registra un `MovimientoStock` con la referencia de la orden (`OC-000123`).
 3. Si se eligió actualizar costos, cambian el último costo del libro y el precio pactado con ese proveedor.
+   Si algún costo cambió, la entrega guarda el costo y el precio de venta anteriores.
 4. Si se anula una entrega, queda marcada con fecha, usuario y motivo. Su stock sale con un movimiento *Anulación de recepción*
    y la orden se recalcula con las que siguen vigentes.
 5. Por cada correo que sale se persiste un **`EnvioOrden`** con fecha, tipo, usuario, destinatario y nota.
@@ -160,6 +162,12 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 1. Al entrar a Inicio, el sistema muestra qué hay pendiente: libros para pedir, órdenes atrasadas, borradores y devoluciones sin respuesta.
 2. El actor presiona "Ver" y el sistema abre Inventario en esa pestaña, ya filtrada.
 
+**A20 — Revisar los precios de venta** (después del paso 12, o desde A7)
+1. Si la entrega cambió algún costo, el sistema muestra esos libros con el costo anterior y el nuevo, el precio, cómo queda el margen y un precio propuesto (RN-35).
+2. El actor puede cambiar el redondeo, corregir un precio o destildar libros. Los aumentos vienen marcados y las bajas no.
+3. Presiona "Cambiar precios" y confirma. El sistema los guarda todos juntos y registra cada cambio en la trazabilidad, con el número de orden.
+4. Con "Ahora no" no cambia nada. Se vuelve desde A7, con "Revisar precios".
+
 ---
 
 ## 6. Flujos de excepción
@@ -189,6 +197,8 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | E21 | A16 | Otro usuario cambió o dio de baja un libro después de abrir la lista. | Ese libro no se toca y se nombra en el aviso. Los demás se guardan. |
 | E22 | A8 | De esa entrega ya se devolvieron libros al proveedor (CU-05). | Nombra la devolución. No se anula nada. |
 | E23 | A8 | La entrega está en una factura del proveedor (CU-06). | Nombra la factura. No se anula nada. |
+| E24 | A20 | Otro usuario cambió el precio o el costo, o dio de baja el libro. | Ese libro no se toca y se nombra en el aviso. Los demás se guardan. |
+| E25 | A20 | El precio escrito no supera el costo. | *"El precio tiene que ser mayor que el costo (…)."* |
 
 ---
 
@@ -230,6 +240,8 @@ mientras falte mercadería, y cada entrega conserva su fecha, usuario, remito, c
 | RN-32 | *Falta pedir* = libros en el punto de reposición o por debajo a los que, sumando lo ya pedido, les falta para llegar al óptimo. |
 | RN-33 | *Plazo real* de un proveedor = mediana de los días corridos entre que se emitió cada orden y su última entrega sin anular, en las últimas 10 recibidas del último año. El mismo día cuenta 1. Incluye las cerradas con faltante y deja afuera las que no tienen fecha de pedido. Con menos de 3 órdenes no hay plazo real. |
 | RN-34 | El plazo cargado manda y nunca cambia solo. Si es menor que el real, se avisa al sugerir parámetros. La ficha del proveedor ofrece copiar el real. |
+| RN-35 | `Precio propuesto = Precio anterior × Costo nuevo ÷ Costo anterior`, redondeado hacia arriba a 1, 10, 100 o 500 pesos (al abrir, 100). No se propone si no había costo, si el libro ya se vendía sin ganancia, o si el costo bajó y el redondeo no deja un precio menor. |
+| RN-36 | Recibir nunca cambia el precio de venta. Un precio se revisa una vez por entrega: si después cambiaron el precio o el costo, el libro se muestra sin propuesta. |
 
 ---
 
@@ -257,7 +269,7 @@ Diagramas: `docs/diagrama-estados-orden.puml` y `docs/diagrama-patron-state.puml
 
 ## 10. Casos de prueba
 
-Cada uno tiene su prueba automática en `Pruebas` o `Pruebas.Integracion`. Los de pantalla (CP-12, CP-13, CP-17, CP-18, CP-26, CP-27, CP-29 y CP-39) se recorrieron con el
+Cada uno tiene su prueba automática en `Pruebas` o `Pruebas.Integracion`. Los de pantalla (CP-12, CP-13, CP-17, CP-18, CP-26, CP-27, CP-29, CP-39 y CP-48) se recorrieron con el
 programa contra una base de prueba.
 
 | ID | Caso | Datos | Resultado esperado |
@@ -305,3 +317,8 @@ programa contra una base de prueba.
 | CP-41 | Órdenes que no cuentan para el plazo real | Una abierta, una sin fecha de pedido y una de hace más de un año | No se cuentan. |
 | CP-42 | Plazo real de una cerrada con faltante | Entregas a los 2 y 7 días, otra anulada a los 15, cierre a los 20 | 7 días. |
 | CP-43 | Sugerir parámetros con el plazo real | Tarda 7 días: sin plazo cargado; con 1 cargado | Usa 7 y lo dice; usa 1 y avisa que tarda 7. |
+| CP-44 | Precio propuesto | Costo $ 9.000 → $ 15.500, precio $ 15.000 | $ 25.900 redondeando a 100; $ 25.834, a 1. |
+| CP-45 | Costo que baja apenas | $ 10.000 → $ 9.999, precio $ 16.050 | No propone: redondear a 100 lo subiría. |
+| CP-46 | Revisar dos veces la misma entrega | Precio ya cambiado de $ 200 a $ 240 | No propone ni cambia otra vez. |
+| CP-47 | Ficha abierta antes de cambiar el precio | Se guarda la ficha con el precio viejo | Se rechaza y queda el precio nuevo. |
+| CP-48 | Recibir con costos distintos y revisar los precios | Tres aumentos, una baja y un costo igual | Muestra cuatro libros, con tres marcados; el que igualó el costo no aparece. |
