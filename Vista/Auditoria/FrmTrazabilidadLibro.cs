@@ -24,6 +24,8 @@ namespace Vista.Auditoria
         private readonly Button btnCerrar = new() { Text = "Cerrar", AutoSize = true, Height = 32, DialogResult = DialogResult.Cancel };
         private readonly CancellationTokenSource cts = new();
         private Font? fuenteModificado;
+        /// <summary>Número de la última carga pedida: una respuesta anterior que llega tarde no pisa al libro elegido.</summary>
+        private int pedido;
 
         public FrmTrazabilidadLibro(int? libroId)
         {
@@ -114,10 +116,12 @@ namespace Vista.Auditoria
 
         private async Task CargarAsync(int libroId)
         {
+            int propio = ++pedido;
             UseWaitCursor = true;
             try
             {
                 var t = await servicio.ObtenerTrazabilidadAsync(libroId, cts.Token);
+                if (propio != pedido) return;
                 if (t == null) { lblTitulo.Text = "El libro ya no existe."; return; }
                 lblTitulo.Text = t.Titulo + (t.ISBN.Length > 0 ? " — ISBN " + t.ISBN : "");
                 lblAclaracion.Text = (t.AltaRegistrada
@@ -129,7 +133,7 @@ namespace Vista.Auditoria
             }
             catch (Exception c) when (ManejadorErrores.EsCancelacion(c, cts.Token)) { }
             catch (Exception ex) { ManejadorErrores.Mostrar(this, ex, "No se pudo cargar la trazabilidad del libro."); }
-            finally { UseWaitCursor = false; }
+            finally { if (propio == pedido) UseWaitCursor = false; }
         }
     }
 }

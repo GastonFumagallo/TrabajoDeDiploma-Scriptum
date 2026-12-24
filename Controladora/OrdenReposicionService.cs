@@ -729,25 +729,30 @@ namespace Controladora
             return null;
         }
 
-        /// <summary>Actualiza el último costo del libro y el precio pactado con el proveedor (o crea la asociación).</summary>
+        /// <summary>Actualiza el último costo del libro y el precio pactado con el proveedor (o crea la asociación), con su trazabilidad.</summary>
         private static async Task ActualizarCostoAsync(Libreria db, Libro libro, int proveedorId, decimal costo, string? referencia, CancellationToken ct)
         {
-            if (libro.LIB_PrecioCosto != costo)
-            {
-                // Trazabilidad del costo que actualiza la recepción.
-                var filas = AuditoriaLibros.Comparar(
-                    new Dictionary<string, string?> { ["Precio de costo"] = AuditoriaLibros.Moneda(libro.LIB_PrecioCosto) },
-                    new Dictionary<string, string?> { ["Precio de costo"] = AuditoriaLibros.Moneda(costo) },
-                    OperacionAuditoriaLibro.RecepcionOrden, AuditoriaLibros.UsuarioActual, DateTime.Now, referencia);
-                AuditoriaLibros.Registrar(db, libro, filas);
-                libro.LIB_PrecioCosto = costo;
-            }
+            var proveedores = await db.ProveedoresLibros.Where(pl => pl.LIB_ID == libro.LIB_ID).ToListAsync(ct);
+            var asociacion = proveedores.Find(pl => pl.PROV_ID == proveedorId);
+            if (libro.LIB_PrecioCosto == costo && asociacion?.PL_PrecioCompra == costo) return;
 
-            var asociacion = await db.ProveedoresLibros.FirstOrDefaultAsync(pl => pl.PROV_ID == proveedorId && pl.LIB_ID == libro.LIB_ID, ct);
+            async Task<Dictionary<string, string?>> ValoresAsync() => new()
+            {
+                ["Precio de costo"] = AuditoriaLibros.Moneda(libro.LIB_PrecioCosto),
+                ["Proveedores"] = await AuditoriaLibros.DescribirProveedoresAsync(db, proveedores.Select(p => (p.PROV_ID, p.PL_PrecioCompra, p.PL_Habitual)), ct),
+            };
+
+            var antes = await ValoresAsync();
+            libro.LIB_PrecioCosto = costo;
             if (asociacion == null)
-                db.ProveedoresLibros.Add(new ProveedorLibro { PROV_ID = proveedorId, LIB_ID = libro.LIB_ID, PL_PrecioCompra = costo });
-            else if (asociacion.PL_PrecioCompra != costo)
-                asociacion.PL_PrecioCompra = costo;
+            {
+                asociacion = new ProveedorLibro { PROV_ID = proveedorId, LIB_ID = libro.LIB_ID };
+                db.ProveedoresLibros.Add(asociacion);
+                proveedores.Add(asociacion);
+            }
+            asociacion.PL_PrecioCompra = costo;
+            AuditoriaLibros.Registrar(db, libro, AuditoriaLibros.Comparar(antes, await ValoresAsync(),
+                OperacionAuditoriaLibro.RecepcionOrden, AuditoriaLibros.UsuarioActual, DateTime.Now, referencia));
         }
 
         public Task<ResultadoOperacion> CancelarAsync(int ordenId, int version, string motivo, CancellationToken ct = default) =>
