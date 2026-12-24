@@ -6,8 +6,8 @@ namespace Vista.Auditoria
 {
     /// <summary>
     /// Historial de un registro auditado: su estado original, su estado actual y todas sus transformaciones, con usuario,
-    /// fecha y valores anteriores y nuevos. La comparten los libros y las fichas de clientes y proveedores; cada una
-    /// define qué se busca, cómo se carga y si agrega columnas.
+    /// fecha y valores anteriores y nuevos. La comparten los libros, las fichas de clientes y proveedores y los usuarios y
+    /// grupos; cada una define qué se busca, cómo se carga y si agrega columnas.
     /// </summary>
     public abstract class FrmTrazabilidad<TItem> : Form where TItem : class
     {

@@ -190,6 +190,9 @@ namespace Controladora.Seguridad
                     nameof(dto.Nombre), "Ya existe un grupo con ese nombre.");
             errores.Lanzar();
 
+            var estados = await db.Estados_Grupos.AsNoTracking().ToDictionaryAsync(e => e.EST_GRU_ID, e => e.EST_GRU_Nombre, ct);
+            var antes = dto.Id is null ? null : AuditoriaPermisos.Instantanea(grupo, estados.GetValueOrDefault(grupo.EST_GRU_ID));
+
             grupo.GRU_Nombre = nombre;
             grupo.GRU_Descripcion = descripcion;
             if (!esSistema)
@@ -198,12 +201,20 @@ namespace Controladora.Seguridad
                 await SincronizarAccionesAsync(db, grupo, dto.AccionIds, ct);
             }
 
+            // El alta se guarda en dos pasos porque el registro necesita el ID nuevo: la transacción los une.
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
             if (dto.Id is null)
+            {
                 db.Grupos.Add(grupo);
+                await GuardarCambiosAsync(db, ct, nameof(dto.Nombre), "nombre");
+            }
+            var cambios = AuditoriaPermisos.Comparar(grupo.GRU_ID, antes, AuditoriaPermisos.Instantanea(grupo, estados.GetValueOrDefault(grupo.EST_GRU_ID)));
+            db.AuditoriaPermisos.AddRange(cambios);
+            await GuardarCambiosAsync(db, ct, nameof(dto.Nombre), "nombre");
+            await tx.CommitAsync(ct);
 
-            await GuardarCambiosAsync(db, ct, nameof(dto.Nombre), "nombre");   // un SaveChanges = una transacción
-            BitacoraSeguridad.Registrar(dto.Id is null ? BitacoraSeguridad.GrupoCreado : BitacoraSeguridad.GrupoModificado,
-                $"{grupo.GRU_Nombre} · acciones: [{string.Join(", ", grupo.Acciones.Select(a => a.ACC_Nombre))}]");
+            if (cambios.Count > 0)
+                BitacoraSeguridad.Registrar(dto.Id is null ? BitacoraSeguridad.GrupoCreado : BitacoraSeguridad.GrupoModificado, AuditoriaPermisos.Resumir(cambios));
             return grupo.GRU_ID;
         }
 
@@ -234,7 +245,7 @@ namespace Controladora.Seguridad
             // (la FK de GrupoUsuario es en cascada y se llevaría esa asignación sin avisar).
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
 
-            var grupo = await db.Grupos.FirstOrDefaultAsync(g => g.GRU_ID == id, ct);
+            var grupo = await db.Grupos.Include(g => g.Acciones).Include(g => g.Estado_Grupo).FirstOrDefaultAsync(g => g.GRU_ID == id, ct);
             if (grupo is null) return;
 
             if (grupo.GRU_Nombre == Grupo.NombreAdministrador)
@@ -245,10 +256,12 @@ namespace Controladora.Seguridad
                 throw new ValidacionException("Grupo",
                     $"El grupo tiene {usuarios} usuario(s) asignado(s). Quitalos del grupo o, si querés conservar el historial, deshabilitalo en lugar de eliminarlo.");
 
+            var cambios = AuditoriaPermisos.Comparar(id, AuditoriaPermisos.Instantanea(grupo, grupo.Estado_Grupo?.EST_GRU_Nombre), null);
+            db.AuditoriaPermisos.AddRange(cambios);
             db.Grupos.Remove(grupo);   // las filas de AccionGrupo se borran en cascada
             await GuardarCambiosAsync(db, ct);
             await tx.CommitAsync(ct);
-            BitacoraSeguridad.Registrar(BitacoraSeguridad.GrupoEliminado, grupo.GRU_Nombre);
+            BitacoraSeguridad.Registrar(BitacoraSeguridad.GrupoEliminado, AuditoriaPermisos.Resumir(cambios));
         }
     }
 }

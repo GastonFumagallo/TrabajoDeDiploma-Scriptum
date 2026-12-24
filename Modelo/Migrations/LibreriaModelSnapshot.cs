@@ -177,6 +177,71 @@ namespace Modelo.Migrations
                     b.ToTable("AuditoriaLibros");
                 });
 
+            modelBuilder.Entity("Modelo.AuditoriaPermiso", b =>
+                {
+                    b.Property<int>("AUP_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AUP_ID"));
+
+                    b.Property<string>("AUP_Campo")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int?>("AUP_ElementoId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("AUP_Fecha")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("AUP_Lote")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AUP_Nombre")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("AUP_Operacion")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("AUP_RegistroId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AUP_Tipo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("AUP_Usuario")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("AUP_ValorAnterior")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("AUP_ValorNuevo")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("AUP_ID");
+
+                    b.HasIndex("AUP_Fecha");
+
+                    b.HasIndex("AUP_Tipo", "AUP_RegistroId", "AUP_Fecha");
+
+                    b.ToTable("AuditoriaPermisos", t =>
+                        {
+                            t.HasCheckConstraint("CK_AuditoriaPermisos_Tipo", "[AUP_Tipo] IN (N'Usuario', N'Grupo')");
+                        });
+                });
+
             modelBuilder.Entity("Modelo.Caja", b =>
                 {
                     b.Property<int>("CAJ_ID")

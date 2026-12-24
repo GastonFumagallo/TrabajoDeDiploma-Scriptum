@@ -9,7 +9,7 @@ namespace Modelo
         /// <summary>Evento de seguridad, operación sobre libros o texto del libro, según el reporte.</summary>
         public string? Texto { get; init; }
         public string? Operacion { get; init; }
-        /// <summary>Sólo para clientes y proveedores: uno de <see cref="TipoFicha"/>, o null para los dos.</summary>
+        /// <summary>Uno de <see cref="TipoFicha"/> o de <see cref="TipoAcceso"/>, según el reporte, o null para los dos.</summary>
         public string? Tipo { get; init; }
         public int Maximo { get; init; } = 2000;
     }
@@ -53,10 +53,10 @@ namespace Modelo
         public string? Referencia { get; set; }
     }
 
-    /// <summary>Cambio en la ficha de un cliente o de un proveedor.</summary>
+    /// <summary>Cambio en la ficha de un cliente o de un proveedor, o en un usuario o un grupo.</summary>
     public sealed class CambioFichaDTO : CambioAuditoriaDTO
     {
-        /// <summary>Uno de <see cref="TipoFicha"/>.</summary>
+        /// <summary>Uno de <see cref="TipoFicha"/> o de <see cref="TipoAcceso"/>.</summary>
         public string Tipo { get; set; } = string.Empty;
         public int FichaId { get; set; }
         public string Nombre { get; set; } = string.Empty;
@@ -98,7 +98,7 @@ namespace Modelo
         public List<CambioFichaDTO> Historial { get; set; } = new();
     }
 
-    /// <summary>Cliente o proveedor que se puede elegir para ver su historial.</summary>
+    /// <summary>Cliente, proveedor, usuario o grupo que se puede elegir para ver su historial.</summary>
     public sealed class FichaAuditableDTO
     {
         public string Tipo { get; set; } = string.Empty;

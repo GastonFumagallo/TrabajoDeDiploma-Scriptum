@@ -1,12 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Modelo;
 using Modelo.Contexto;
+using Modelo.Seguridad;
 using Servicios;
 
 namespace Controladora
 {
     /// <summary>
-    /// Reportes de auditoría: inicios y cierres de sesión, eventos de seguridad y trazabilidad de libros, clientes y proveedores.
+    /// Reportes de auditoría: inicios y cierres de sesión, eventos de seguridad y trazabilidad de libros, clientes, proveedores, usuarios y grupos.
     /// Sólo lectura. Todas las consultas exigen el permiso <see cref="PermisoVer"/>.
     /// </summary>
     public sealed class AuditoriaService
@@ -358,6 +359,138 @@ namespace Controladora
                 Tipo = tipo, FichaId = id, Nombre = nombre, Documento = documento,
                 AltaRegistrada = ascendente.Any(c => c.Operacion == OperacionAuditoriaLibro.Alta),
                 Estado = AuditoriaLibros.ReconstruirEstado(ascendente, actual, esCliente ? AuditoriaFichas.CamposCliente : AuditoriaFichas.CamposProveedor),
+                Historial = ascendente.AsEnumerable().Reverse().ToList(),
+            };
+        }
+
+        #endregion
+
+        #region Trazabilidad de usuarios, grupos y permisos
+
+        public static IReadOnlyList<string> OperacionesPermisos { get; } = new[]
+        {
+            OperacionAuditoriaPermiso.PermisoAgregado, OperacionAuditoriaPermiso.PermisoQuitado,
+            OperacionAuditoriaPermiso.GrupoAgregado, OperacionAuditoriaPermiso.GrupoQuitado,
+            OperacionAuditoriaLibro.Alta, OperacionAuditoriaLibro.Modificacion, OperacionAuditoriaLibro.Baja,
+            OperacionAuditoriaLibro.Reactivacion, OperacionAuditoriaPermiso.Eliminacion,
+        };
+
+        /// <summary>
+        /// Cambios en usuarios y grupos. El texto busca por el nombre del usuario o grupo (el de entonces o el actual) o por el
+        /// del permiso o grupo asignado: "AnularVenta" muestra a quién se le dio y a quién se le quitó.
+        /// </summary>
+        public async Task<List<CambioFichaDTO>> ObtenerCambiosPermisosAsync(FiltroAuditoria f, CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoVer);
+            var (desde, hasta) = Rango(f);
+            await using var db = new Libreria();
+            var q = db.AuditoriaPermisos.AsNoTracking().Where(a => a.AUP_Fecha >= desde && a.AUP_Fecha < hasta);
+            if (!string.IsNullOrWhiteSpace(f.Usuario)) q = q.Where(a => a.AUP_Usuario == f.Usuario);
+            if (!string.IsNullOrWhiteSpace(f.Operacion)) q = q.Where(a => a.AUP_Operacion == f.Operacion);
+            if (!string.IsNullOrWhiteSpace(f.Tipo)) q = q.Where(a => a.AUP_Tipo == f.Tipo);
+            if (!string.IsNullOrWhiteSpace(f.Texto))
+            {
+                var t = f.Texto.Trim();
+                q = q.Where(a => a.AUP_Nombre.Contains(t)
+                    || (a.AUP_ElementoId != null && ((a.AUP_ValorAnterior != null && a.AUP_ValorAnterior.Contains(t))
+                                                  || (a.AUP_ValorNuevo != null && a.AUP_ValorNuevo.Contains(t))))
+                    || (a.AUP_Tipo == TipoAcceso.Grupo && db.Grupos.Any(g => g.GRU_ID == a.AUP_RegistroId && g.GRU_Nombre.Contains(t))));
+            }
+            return await q.OrderByDescending(a => a.AUP_Fecha).ThenBy(a => a.AUP_ID).Take(f.Maximo)
+                .Select(a => new CambioFichaDTO
+                {
+                    Tipo = a.AUP_Tipo, FichaId = a.AUP_RegistroId, Nombre = a.AUP_Nombre,
+                    Fecha = a.AUP_Fecha, Usuario = a.AUP_Usuario, Operacion = a.AUP_Operacion,
+                    Campo = a.AUP_Campo, ValorAnterior = a.AUP_ValorAnterior, ValorNuevo = a.AUP_ValorNuevo,
+                })
+                .ToListAsync(ct);
+        }
+
+        /// <summary>Usuarios, grupos y permisos, para autocompletar el filtro.</summary>
+        public async Task<List<string>> ObtenerSugerenciasPermisosAsync(CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoVer);
+            await using var db = new Libreria();
+            var nombres = await db.Usuarios.Select(u => u.USU_Nombre)
+                .Union(db.Grupos.Select(g => g.GRU_Nombre))
+                .Union(db.Acciones.Select(a => a.ACC_Nombre))
+                .ToListAsync(ct);
+            return nombres.Distinct(StringComparer.CurrentCultureIgnoreCase).OrderBy(n => n, StringComparer.CurrentCulture).ToList();
+        }
+
+        /// <summary>Usuarios y grupos, activos o no, y los grupos eliminados que dejaron historial.</summary>
+        public async Task<List<FichaAuditableDTO>> BuscarAccesosAsync(string texto, CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoVer);
+            texto = texto?.Trim() ?? "";
+            await using var db = new Libreria();
+            var usuarios = await db.Usuarios.AsNoTracking()
+                .Where(u => u.USU_Nombre.Contains(texto) || u.USU_Persona.PER_Nombre.Contains(texto))
+                .OrderBy(u => u.USU_Nombre).Take(100)
+                .Select(u => new { u.USU_ID, u.USU_Nombre, u.USU_Persona.PER_Nombre, Estado = u.Estado_Usuario.EST_USU_Nombre })
+                .ToListAsync(ct);
+            var grupos = await db.Grupos.AsNoTracking()
+                .Where(g => g.GRU_Nombre.Contains(texto))
+                .OrderBy(g => g.GRU_Nombre).Take(100)
+                .Select(g => new { g.GRU_ID, g.GRU_Nombre, Estado = g.Estado_Grupo.EST_GRU_Nombre })
+                .ToListAsync(ct);
+            var eliminados = await db.AuditoriaPermisos.AsNoTracking()
+                .Where(a => a.AUP_Tipo == TipoAcceso.Grupo && a.AUP_Operacion == OperacionAuditoriaPermiso.Eliminacion && a.AUP_Nombre.Contains(texto))
+                .Select(a => new { a.AUP_RegistroId, a.AUP_Nombre }).Distinct()
+                .OrderBy(a => a.AUP_Nombre).Take(100)
+                .ToListAsync(ct);
+            return usuarios.Select(u => Opcion(TipoAcceso.Usuario, u.USU_ID, $"{u.USU_Nombre} — {u.PER_Nombre}", u.Estado == Estado_Usuario.Inactivo ? " (inactivo)" : ""))
+                .Concat(grupos.Select(g => Opcion(TipoAcceso.Grupo, g.GRU_ID, g.GRU_Nombre, g.Estado == Estado_Grupo.Inactivo ? " (inactivo)" : "")))
+                .Concat(eliminados.Select(g => Opcion(TipoAcceso.Grupo, g.AUP_RegistroId, g.AUP_Nombre, " (eliminado)")))
+                .ToList();
+
+            static FichaAuditableDTO Opcion(string tipo, int id, string nombre, string aclaracion) =>
+                new() { Tipo = tipo, Id = id, Texto = $"{tipo}: {nombre}{aclaracion}" };
+        }
+
+        /// <summary>
+        /// Historial de un usuario o grupo: datos, grupos y permisos originales y actuales, y todos sus cambios.
+        /// null si no existe ni dejó historial.
+        /// </summary>
+        public async Task<TrazabilidadFichaDTO?> ObtenerTrazabilidadAccesoAsync(string tipo, int id, CancellationToken ct = default)
+        {
+            PermisoService.Instancia.Exigir(PermisoVer);
+            await using var db = new Libreria();
+            AuditoriaPermisos.Foto? actual = null;
+            if (tipo == TipoAcceso.Usuario)
+            {
+                var u = await db.Usuarios.AsNoTracking().AsSplitQuery()
+                    .Include(x => x.USU_Persona).Include(x => x.Estado_Usuario).Include(x => x.Grupos).Include(x => x.Acciones)
+                    .FirstOrDefaultAsync(x => x.USU_ID == id, ct);
+                if (u != null) actual = AuditoriaPermisos.Instantanea(u, AuditoriaPermisos.EstaActivo(u));
+            }
+            else
+            {
+                var g = await db.Grupos.AsNoTracking().Include(x => x.Estado_Grupo).Include(x => x.Acciones).FirstOrDefaultAsync(x => x.GRU_ID == id, ct);
+                if (g != null) actual = AuditoriaPermisos.Instantanea(g, g.Estado_Grupo?.EST_GRU_Nombre);
+            }
+
+            var filas = await db.AuditoriaPermisos.AsNoTracking()
+                .Where(a => a.AUP_Tipo == tipo && a.AUP_RegistroId == id)
+                .OrderBy(a => a.AUP_Fecha).ThenBy(a => a.AUP_ID).ToListAsync(ct);
+            if (actual == null && filas.Count == 0) return null;
+
+            var nombre = actual?.Nombre ?? filas[^1].AUP_Nombre + " (eliminado)";
+            var ascendente = filas.Select(a => new CambioFichaDTO
+            {
+                Tipo = tipo, FichaId = id, Nombre = a.AUP_Nombre,
+                Fecha = a.AUP_Fecha, Usuario = a.AUP_Usuario, Operacion = a.AUP_Operacion,
+                Campo = a.AUP_Campo, ValorAnterior = a.AUP_ValorAnterior, ValorNuevo = a.AUP_ValorNuevo,
+            }).ToList();
+            var estado = AuditoriaLibros.ReconstruirEstado(ascendente, actual?.Datos ?? new Dictionary<string, string?>(),
+                tipo == TipoAcceso.Usuario ? AuditoriaPermisos.CamposUsuario : AuditoriaPermisos.CamposGrupo);
+            estado.AddRange(AuditoriaPermisos.EstadoDeElementos(filas, AuditoriaPermisos.CampoGrupo, actual?.Grupos ?? new Dictionary<int, string>()));
+            estado.AddRange(AuditoriaPermisos.EstadoDeElementos(filas, AuditoriaPermisos.CampoPermiso, actual?.Permisos ?? new Dictionary<int, string>()));
+            return new TrazabilidadFichaDTO
+            {
+                Tipo = tipo, FichaId = id, Nombre = nombre,
+                AltaRegistrada = filas.Any(a => a.AUP_Operacion == OperacionAuditoriaLibro.Alta),
+                Estado = estado,
                 Historial = ascendente.AsEnumerable().Reverse().ToList(),
             };
         }

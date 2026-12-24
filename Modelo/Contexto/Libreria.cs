@@ -65,6 +65,7 @@ namespace Modelo.Contexto
         public virtual DbSet<ReintegroDevolucion> ReintegrosDevolucion { get; set; }
         public virtual DbSet<AuditoriaLibro> AuditoriaLibros { get; set; }
         public virtual DbSet<AuditoriaFicha> AuditoriaFichas { get; set; }
+        public virtual DbSet<AuditoriaPermiso> AuditoriaPermisos { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -492,6 +493,14 @@ namespace Modelo.Contexto
                 f.HasIndex(a => new { a.CLI_ID, a.AUF_Fecha });
                 f.HasIndex(a => new { a.PROV_ID, a.AUF_Fecha });
                 f.HasIndex(a => a.AUF_Fecha);
+            });
+
+            // Trazabilidad de usuarios y grupos: sin FK, para que el historial de un grupo quede cuando se lo elimina.
+            modelBuilder.Entity<AuditoriaPermiso>(p =>
+            {
+                p.ToTable(t => t.HasCheckConstraint("CK_AuditoriaPermisos_Tipo", "[AUP_Tipo] IN (N'Usuario', N'Grupo')"));
+                p.HasIndex(a => new { a.AUP_Tipo, a.AUP_RegistroId, a.AUP_Fecha });
+                p.HasIndex(a => a.AUP_Fecha);
             });
         }
     }

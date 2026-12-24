@@ -3844,3 +3844,55 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224202510_AuditoriaPermisos'
+)
+BEGIN
+    CREATE TABLE [AuditoriaPermisos] (
+        [AUP_ID] int NOT NULL IDENTITY,
+        [AUP_Tipo] nvarchar(20) NOT NULL,
+        [AUP_RegistroId] int NOT NULL,
+        [AUP_Nombre] nvarchar(60) NOT NULL,
+        [AUP_Fecha] datetime2 NOT NULL,
+        [AUP_Usuario] nvarchar(100) NOT NULL,
+        [AUP_Operacion] nvarchar(60) NOT NULL,
+        [AUP_Campo] nvarchar(60) NOT NULL,
+        [AUP_ElementoId] int NULL,
+        [AUP_ValorAnterior] nvarchar(500) NULL,
+        [AUP_ValorNuevo] nvarchar(500) NULL,
+        [AUP_Lote] uniqueidentifier NOT NULL,
+        CONSTRAINT [PK_AuditoriaPermisos] PRIMARY KEY ([AUP_ID]),
+        CONSTRAINT [CK_AuditoriaPermisos_Tipo] CHECK ([AUP_Tipo] IN (N'Usuario', N'Grupo'))
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224202510_AuditoriaPermisos'
+)
+BEGIN
+    CREATE INDEX [IX_AuditoriaPermisos_AUP_Fecha] ON [AuditoriaPermisos] ([AUP_Fecha]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224202510_AuditoriaPermisos'
+)
+BEGIN
+    CREATE INDEX [IX_AuditoriaPermisos_AUP_Tipo_AUP_RegistroId_AUP_Fecha] ON [AuditoriaPermisos] ([AUP_Tipo], [AUP_RegistroId], [AUP_Fecha]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261224202510_AuditoriaPermisos'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261224202510_AuditoriaPermisos', N'10.0.8');
+END;
+
+COMMIT;
+GO
+
