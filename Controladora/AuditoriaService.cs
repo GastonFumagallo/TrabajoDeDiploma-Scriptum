@@ -106,6 +106,7 @@ namespace Controladora
         {
             OperacionAuditoriaLibro.Alta, OperacionAuditoriaLibro.Modificacion, OperacionAuditoriaLibro.Baja,
             OperacionAuditoriaLibro.Reactivacion, OperacionAuditoriaLibro.ParametrosStock, OperacionAuditoriaLibro.RecepcionOrden,
+            OperacionAuditoriaLibro.RevisionPrecio,
         };
 
         /// <summary>Cambios de datos de libros (sin los movimientos de stock, que se ven en la trazabilidad de cada libro).</summary>

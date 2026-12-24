@@ -373,6 +373,8 @@ namespace Modelo.Contexto
                 {
                     t.HasCheckConstraint("CK_DetallesRecepcion_Cantidad", "[DRE_Cantidad] > 0");
                     t.HasCheckConstraint("CK_DetallesRecepcion_Costo", "[DRE_Costo] >= 0");
+                    t.HasCheckConstraint("CK_DetallesRecepcion_Anteriores",
+                        "([DRE_CostoAnterior] IS NULL AND [DRE_PrecioAnterior] IS NULL) OR ([DRE_CostoAnterior] IS NOT NULL AND [DRE_PrecioAnterior] IS NOT NULL)");
                 });
             });
 

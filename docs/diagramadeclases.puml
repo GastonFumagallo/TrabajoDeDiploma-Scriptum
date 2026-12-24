@@ -503,6 +503,8 @@ class DetalleRecepcion {
     +DRE_Item: DetalleOrdenReposicion[1]
     +DRE_Cantidad: int
     +DRE_Costo: decimal
+    +DRE_CostoAnterior: decimal[0..1]
+    +DRE_PrecioAnterior: decimal[0..1]
 }
 
 class EnvioOrden {

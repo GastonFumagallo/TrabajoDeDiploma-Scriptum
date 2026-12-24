@@ -390,11 +390,7 @@ namespace Controladora
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
 
-                const int maximo = 10;
-                string aviso = salteados.Count == 0 ? string.Empty
-                    : "\n\nNo se tocaron, porque otro usuario los cambió o los dio de baja:\n"
-                      + string.Join("\n", salteados.Take(maximo).Select(t => "• " + t))
-                      + (salteados.Count > maximo ? $"\n…y {salteados.Count - maximo} más." : "");
+                string aviso = AvisoSalteados(salteados);
                 int aplicados = cambios.Count - salteados.Count;
                 return aplicados == 0
                     ? ResultadoOperacion.Conflicto("No se actualizó ningún libro." + aviso)
@@ -405,6 +401,16 @@ namespace Controladora
                 await RollbackSeguroAsync(tx);
                 throw;
             }
+        }
+
+        /// <summary>Los libros que no se cambiaron, para agregar al resultado; vacío si no hubo ninguno.</summary>
+        internal static string AvisoSalteados(IReadOnlyList<string> titulos)
+        {
+            const int maximo = 10;
+            return titulos.Count == 0 ? string.Empty
+                : "\n\nNo se tocaron, porque otro usuario los cambió o los dio de baja:\n"
+                  + string.Join("\n", titulos.Take(maximo).Select(t => "• " + t))
+                  + (titulos.Count > maximo ? $"\n…y {titulos.Count - maximo} más." : "");
         }
 
         /// <summary>Cambia los parámetros sólo si siguen siendo los que se leyeron, y agrega la auditoría al contexto. false si no se cambió.</summary>

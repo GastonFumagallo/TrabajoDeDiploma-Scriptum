@@ -76,6 +76,13 @@ namespace Modelo
         [Column(TypeName = "decimal(18,2)")]
         public decimal DRE_Costo { get; set; }
 
+        /// <summary>Costo y precio de venta que tenía el libro, si esta entrega le cambió el costo. Con ellos se propone el precio nuevo.</summary>
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal? DRE_CostoAnterior { get; set; }
+
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal? DRE_PrecioAnterior { get; set; }
+
         public ICollection<DetalleDevolucionProveedor> DRE_Devoluciones { get; set; } = new List<DetalleDevolucionProveedor>();
     }
 }
