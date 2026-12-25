@@ -116,6 +116,28 @@ namespace Modelo
         public override string ToString() => Texto;
     }
 
+    #region Integridad
+
+    public sealed class ProblemaIntegridadDTO
+    {
+        public string Registro { get; set; } = string.Empty;
+        public int? Numero { get; set; }
+        public string Problema { get; set; } = string.Empty;
+        public string Detalle { get; set; } = string.Empty;
+    }
+
+    public sealed class IntegridadAuditoriaDTO
+    {
+        public int Revisados { get; set; }
+        public List<ProblemaIntegridadDTO> Problemas { get; set; } = new();
+        /// <summary>Cuándo se selló por primera vez: de lo anterior no se puede saber si se alteró antes.</summary>
+        public DateTime? ProtegidoDesde { get; set; }
+        /// <summary>Última restauración hecha desde el programa, si hubo: explica que falten registros posteriores al resguardo.</summary>
+        public string? Restauracion { get; set; }
+    }
+
+    #endregion
+
     #region Resguardo
 
     public sealed class ResguardoDTO

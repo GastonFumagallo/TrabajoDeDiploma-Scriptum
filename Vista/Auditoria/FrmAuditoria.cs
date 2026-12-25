@@ -31,6 +31,7 @@ namespace Vista.Auditoria
         private readonly Button btnTrazabilidad = new() { AutoSize = true, MinimumSize = new Size(0, 32) };
         private readonly Button btnExportar = new() { Text = "Exportar a Excel", AutoSize = true, MinimumSize = new Size(0, 32) };
         private readonly Button btnImprimir = new() { Text = "Imprimir", AutoSize = true, MinimumSize = new Size(0, 32) };
+        private readonly Button btnVerificar = new() { Text = "Verificar integridad", AutoSize = true, MinimumSize = new Size(0, 32) };
         private readonly Button btnVolver = new() { Text = "Volver", AutoSize = true, MinimumSize = new Size(0, 32) };
 
         private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
@@ -66,6 +67,7 @@ namespace Vista.Auditoria
             btnExportar.Click += async (_, _) => await ExportarAsync();
             btnImprimir.Click += (_, _) => ImpresorGrilla.Previsualizar(this, GrillaActual, Listado, FiltrosMostrados, Listado, FiltrosMostrados);
             btnTrazabilidad.Click += (_, _) => AbrirTrazabilidad();
+            btnVerificar.Click += async (_, _) => await VerificarAsync();
             btnVolver.Click += (_, _) => Volver();
             tabs.SelectedIndexChanged += async (_, _) => { AjustarFiltrosPorPestaña(); await BuscarAsync(); };
             dgvFichas.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) AbrirTrazabilidad(); };
@@ -97,7 +99,7 @@ namespace Vista.Auditoria
             btnBuscar.Margin = new Padding(12, 0, 0, 0);
 
             var acciones = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 6, 8, 6), FlowDirection = FlowDirection.LeftToRight };
-            acciones.Controls.AddRange(new Control[] { btnTrazabilidad, btnExportar, btnImprimir, btnVolver });
+            acciones.Controls.AddRange(new Control[] { btnTrazabilidad, btnExportar, btnImprimir, btnVerificar, btnVolver });
 
             tabs.TabPages.Add(Pestaña("Trazabilidad de libros", dgvLibros));
             tabs.TabPages.Add(Pestaña("Clientes y proveedores", dgvFichas));
@@ -360,6 +362,39 @@ namespace Vista.Auditoria
             {
                 ManejadorErrores.Mostrar(this, ex, "No se pudo exportar la auditoría.");
             }
+        }
+
+        /// <summary>Busca registros cambiados o borrados directamente en la base, en todas las pestañas y sin importar los filtros.</summary>
+        private async Task VerificarAsync()
+        {
+            btnVerificar.Enabled = false;
+            UseWaitCursor = true;
+            IntegridadAuditoriaDTO resultado;
+            try
+            {
+                var ct = ctsFormulario.Token;
+                resultado = await Task.Run(() => IntegridadAuditoria.VerificarAsync(ct), ct);
+            }
+            catch (Exception cancelada) when (ManejadorErrores.EsCancelacion(cancelada, ctsFormulario.Token)) { return; }
+            catch (Exception ex)
+            {
+                ManejadorErrores.Mostrar(this, ex, "No se pudo verificar la auditoría.");
+                return;
+            }
+            finally
+            {
+                if (!IsDisposed) (UseWaitCursor, btnVerificar.Enabled) = (false, true);
+            }
+            if (IsDisposed) return;
+
+            if (resultado.Problemas.Count == 0)
+            {
+                MessageBox.Show(this, FrmIntegridad.Resumen(resultado) + "\n\n" + FrmIntegridad.Nota(resultado), "Integridad de la auditoría",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            using var dialogo = new FrmIntegridad(resultado);
+            dialogo.ShowDialog(this);
         }
 
         /// <summary>Nombre de la pestaña actual al imprimir y en la auditoría.</summary>

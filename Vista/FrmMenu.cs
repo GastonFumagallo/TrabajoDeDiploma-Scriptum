@@ -69,6 +69,10 @@ namespace Vista
             // ControladoraSesiones es un singleton: si no nos desuscribimos, retiene a este menú para siempre.
             ControladoraSesiones.Instancia.OnSesionExpirada += SesionExpirada;
             FormClosed += (_, _) => ControladoraSesiones.Instancia.OnSesionExpirada -= SesionExpirada;
+
+            // Sella lo nuevo de la auditoría al entrar y cada un minuto, sin ocupar la pantalla.
+            var relojSellos = new System.Threading.Timer(_ => _ = IntegridadAuditoria.SellarSinInterrumpirAsync(), null, TimeSpan.Zero, TimeSpan.FromMinutes(1));
+            FormClosed += (_, _) => relojSellos.Dispose();
         }
 
         #region Navegación
@@ -285,6 +289,8 @@ namespace Vista
             }
 
             ControladoraSesiones.Instancia.RegistrarLogout(sesionExpirada ? "Inactividad" : "Normal");
+            // Lo último de la sesión no queda sin sellar hasta mañana. Si la base tarda, no se demora la salida.
+            Task.Run(IntegridadAuditoria.SellarSinInterrumpirAsync).Wait(TimeSpan.FromSeconds(3));
             PermisoService.Instancia.Logout();
             Sesion.Instancia.Usuario = null;
         }

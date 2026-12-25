@@ -49,6 +49,8 @@ namespace Pruebas.Integracion
             await db.PagosFactura.ExecuteDeleteAsync();
             await db.PagosProveedor.ExecuteDeleteAsync();
             await db.NotasCreditoProveedor.ExecuteDeleteAsync();
+            await db.SellosAuditoria.ExecuteDeleteAsync();
+            File.Delete(IntegridadAuditoria.RutaMarca);   // la marca de esta PC es de los sellos que se acaban de vaciar
             await db.MovimientosStock.ExecuteDeleteAsync();
             await db.ReintegrosDevolucion.ExecuteDeleteAsync();
             await db.DetallesDevolucion.ExecuteDeleteAsync();

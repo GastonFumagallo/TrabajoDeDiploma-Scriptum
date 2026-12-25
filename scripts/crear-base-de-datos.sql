@@ -3925,3 +3925,40 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261225155840_AuditoriaSellos'
+)
+BEGIN
+    CREATE TABLE [SellosAuditoria] (
+        [SEL_ID] int NOT NULL,
+        [SEL_Tabla] nvarchar(40) NOT NULL,
+        [SEL_RegistroId] int NOT NULL,
+        [SEL_Fecha] datetime2 NOT NULL,
+        [SEL_Huella] binary(32) NOT NULL,
+        [SEL_Codigo] binary(32) NOT NULL,
+        CONSTRAINT [PK_SellosAuditoria] PRIMARY KEY ([SEL_ID])
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261225155840_AuditoriaSellos'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_SellosAuditoria_SEL_Tabla_SEL_RegistroId] ON [SellosAuditoria] ([SEL_Tabla], [SEL_RegistroId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261225155840_AuditoriaSellos'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261225155840_AuditoriaSellos', N'10.0.8');
+END;
+
+COMMIT;
+GO
+

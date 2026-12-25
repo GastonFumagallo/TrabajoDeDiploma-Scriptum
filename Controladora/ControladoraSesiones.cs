@@ -91,17 +91,18 @@ namespace Controladora
             try
             {
                 using var db = new Libreria();
-                var auditoria = db.AuditoriaSesiones
-                    .FirstOrDefault(a => a.AS_ID == sesionId);
-
-                if (auditoria != null)
+                // Sólo si sigue abierta: si otra PC ya la cerró en forma forzada, ese registro queda como está.
+                var abierta = db.AuditoriaSesiones.Where(a => a.AS_ID == sesionId && a.AS_SesionActiva);
+                var inicio = abierta.Select(a => (DateTime?)a.AS_FechaHoraLogin).FirstOrDefault();
+                if (inicio != null)
                 {
                     var logout = DateTime.Now;
-                    auditoria.AS_FechaHoraLogout = logout;
-                    auditoria.AS_SesionActiva = false;
-                    auditoria.AS_TipoLogout = motivo;
-                    auditoria.AS_TiempoSesion = (int)(logout - auditoria.AS_FechaHoraLogin).TotalSeconds;
-                    db.SaveChanges();
+                    int segundos = (int)(logout - inicio.Value).TotalSeconds;
+                    abierta.ExecuteUpdate(s => s
+                        .SetProperty(a => a.AS_FechaHoraLogout, logout)
+                        .SetProperty(a => a.AS_SesionActiva, false)
+                        .SetProperty(a => a.AS_TipoLogout, motivo)
+                        .SetProperty(a => a.AS_TiempoSesion, segundos));
                 }
             }
             catch (Exception ex)
@@ -122,16 +123,11 @@ namespace Controladora
             try
             {
                 using var db = new Libreria();
-                var sesionesAbiertas = db.AuditoriaSesiones
-                            .Where(a => a.AS_USU_ID == usuarioId && a.AS_SesionActiva)
-                            .ToList();
-                foreach (var sesion in sesionesAbiertas)
-                {
-                    sesion.AS_SesionActiva = false;
-                    sesion.AS_TipoLogout = "Cierre forzado";
-                    sesion.AS_FechaHoraLogout = null;
-                }
-                db.SaveChanges();
+                db.AuditoriaSesiones.Where(a => a.AS_USU_ID == usuarioId && a.AS_SesionActiva)
+                    .ExecuteUpdate(s => s
+                        .SetProperty(a => a.AS_SesionActiva, false)
+                        .SetProperty(a => a.AS_TipoLogout, "Cierre forzado")
+                        .SetProperty(a => a.AS_FechaHoraLogout, (DateTime?)null));
             }
             catch (Exception ex)
             {

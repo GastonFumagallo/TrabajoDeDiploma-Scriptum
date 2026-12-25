@@ -66,6 +66,7 @@ namespace Modelo.Contexto
         public virtual DbSet<AuditoriaLibro> AuditoriaLibros { get; set; }
         public virtual DbSet<AuditoriaFicha> AuditoriaFichas { get; set; }
         public virtual DbSet<AuditoriaPermiso> AuditoriaPermisos { get; set; }
+        public virtual DbSet<SelloAuditoria> SellosAuditoria { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -506,6 +507,14 @@ namespace Modelo.Contexto
                 p.ToTable(t => t.HasCheckConstraint("CK_AuditoriaPermisos_Tipo", "[AUP_Tipo] IN (N'Usuario', N'Grupo')"));
                 p.HasIndex(a => new { a.AUP_Tipo, a.AUP_RegistroId, a.AUP_Fecha });
                 p.HasIndex(a => a.AUP_Fecha);
+            });
+
+            // Un sello por registro. Sin FK: si se borra el registro, el sello tiene que quedar para delatarlo.
+            modelBuilder.Entity<SelloAuditoria>(s =>
+            {
+                s.HasIndex(x => new { x.SEL_Tabla, x.SEL_RegistroId }).IsUnique();
+                s.Property(x => x.SEL_Huella).HasColumnType("binary(32)");
+                s.Property(x => x.SEL_Codigo).HasColumnType("binary(32)");
             });
         }
     }

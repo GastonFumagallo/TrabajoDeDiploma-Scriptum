@@ -63,6 +63,7 @@ namespace Controladora
             if (string.IsNullOrWhiteSpace(carpeta))
                 throw new ArgumentException("Indique la carpeta del servidor donde guardar el resguardo.", nameof(carpeta));
             string ruta;
+            await IntegridadAuditoria.SellarSinInterrumpirAsync();   // el resguardo se lleva los sellos al día
 
             string usuario = AuditoriaLibros.UsuarioActual;
             DateTime fecha = DateTime.Now;
