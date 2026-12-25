@@ -1,3 +1,4 @@
+using Controladora;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -10,10 +11,13 @@ namespace Vista.Comun
     /// <summary>
     /// Imprime una grilla tal como se ve (columnas visibles, en su orden y formato), en hoja apaisada,
     /// con encabezado repetido en cada página y numeración. Muestra vista previa antes de imprimir.
+    /// Cada impresión queda en la auditoría; la vista previa, no.
     /// </summary>
     internal static class ImpresorGrilla
     {
-        public static void Previsualizar(IWin32Window owner, DataGridView dgv, string titulo, string? subtitulo = null)
+        /// <param name="listado">Cómo se nombra lo impreso en la auditoría.</param>
+        /// <param name="filtros">Filtros de las filas que se imprimen, para la auditoría.</param>
+        public static void Previsualizar(IWin32Window owner, DataGridView dgv, string titulo, string? subtitulo, string listado, string? filtros)
         {
             var columnas = dgv.Columns.Cast<DataGridViewColumn>()
                 .Where(c => c.Visible && c is DataGridViewTextBoxColumn)
@@ -31,10 +35,11 @@ namespace Vista.Comun
             using var lapizLinea = new Pen(Color.Gainsboro);
 
             int filaActual = 0, pagina = 0;
+            bool completo = false;
             using var documento = new PrintDocument { DocumentName = titulo };
             documento.DefaultPageSettings.Landscape = true;
             documento.DefaultPageSettings.Margins = new Margins(40, 40, 40, 40);
-            documento.BeginPrint += (_, _) => { filaActual = 0; pagina = 0; };
+            documento.BeginPrint += (_, _) => { filaActual = 0; pagina = 0; completo = false; };
             documento.PrintPage += (_, e) =>
             {
                 var g = e.Graphics!;
@@ -63,6 +68,12 @@ namespace Vista.Comun
                     filaActual++;
                 }
                 e.HasMorePages = filaActual < filas.Count;
+                completo = !e.HasMorePages;
+            };
+            documento.EndPrint += (_, e) =>
+            {
+                // La vista previa también "imprime"; y si se cancela por la mitad, EndPrint llega igual.
+                if (completo && e.PrintAction != PrintAction.PrintToPreview) RegistroSalidas.Impreso(listado, filas.Count, filtros);
             };
 
             using var vista = new PrintPreviewDialog { Document = documento, Width = 1100, Height = 750, ShowIcon = false };

@@ -49,7 +49,8 @@ namespace Vista.Auditoria
             btnBuscar.Click += async (_, _) => await BuscarYMostrarAsync(null);
             txtBuscar.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await BuscarYMostrarAsync(null); } };
             cbItem.SelectedIndexChanged += async (_, _) => { if (cbItem.SelectedItem is TItem elegido) await MostrarAsync(elegido); };
-            btnImprimir.Click += (_, _) => ImpresorGrilla.Previsualizar(this, dgvHistorial, "Trazabilidad — " + lblTitulo.Text, lblAclaracion.Text);
+            btnImprimir.Click += (_, _) => ImpresorGrilla.Previsualizar(this, dgvHistorial, "Trazabilidad — " + lblTitulo.Text, lblAclaracion.Text,
+                listado: "Trazabilidad — " + lblTitulo.Text, filtros: null);
             Load += async (_, _) => await BuscarYMostrarAsync(inicial);
             FormClosing += (_, _) => cts.Cancel();
             Disposed += (_, _) => { cts.Dispose(); fuenteModificado?.Dispose(); };

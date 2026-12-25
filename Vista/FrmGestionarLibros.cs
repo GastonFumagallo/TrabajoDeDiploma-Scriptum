@@ -50,6 +50,7 @@ namespace Vista
                     Estado = estado,
                     GeneroId = cbFiltroExtra.SelectedItem is OpcionDTO { Id: > 0 } g ? g.Id : null,
                 }, ct),
+                FiltroPropio = () => cbFiltroExtra.SelectedIndex > 0 ? $"Género {cbFiltroExtra.Text}" : null,
                 AbrirEdicion = AbrirEdicion,
                 CambiarEstadoServicio = servicio.CambiarEstadoAsync,
                 AdvertenciaBaja = l => l.Stock > 0 ? $"todavía tiene {l.Stock} unidad(es) en stock; no se podrán vender." : null,

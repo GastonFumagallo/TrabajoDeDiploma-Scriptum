@@ -487,6 +487,7 @@ namespace Vista
                     if (pdf) ExportadorReportes.ExportarPdf(r, ruta, imagenes);
                     else ExportadorReportes.ExportarExcel(r, ruta, imagenes);
                 });
+                await RegistroSalidas.ExportadoAsync(r.Titulo, r.Filas.Count, ruta, r.Descripcion);
 
                 if (MessageBox.Show(this, $"Reporte exportado:\n{ruta}\n\n¿Abrirlo ahora?", "Exportación completa",
                         MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
