@@ -50,6 +50,11 @@ namespace Vista.Seguridad
                     GrupoId = (cbFiltroExtra.SelectedItem as GrupoAsignableDTO)?.Id,
                     SoloBloqueados = chkSoloBloqueados.Checked,
                 }, ct),
+                FiltroPropio = () => string.Join(" · ", new[]
+                {
+                    cbFiltroExtra.SelectedIndex > 0 ? $"Grupo {cbFiltroExtra.Text}" : null,
+                    chkSoloBloqueados.Checked ? "Solo bloqueados" : null,
+                }.Where(f => f != null)) is { Length: > 0 } f ? f : null,
                 AbrirEdicion = AbrirEdicion,
                 CambiarEstadoServicio = (id, activo, ct) => servicio.CambiarEstadoAsync(id, activo, ct),
                 AdvertenciaBaja = u => u.EsAdministrador ? "es administrador: va a perder el acceso total." : null,

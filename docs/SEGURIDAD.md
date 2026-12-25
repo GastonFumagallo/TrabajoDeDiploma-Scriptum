@@ -88,6 +88,10 @@ public void AnularVenta(int ventaId, string motivo)
 
 `ManejadorErrores.Mostrar` muestra el mensaje de `AccesoDenegadoException` sin datos técnicos. El menú (`FrmMenu`) aplica la misma idea: `AplicarSeguridad()` oculta los botones y `Navegar<T>()` vuelve a verificar el permiso antes de abrir la sección.
 
+## Exportaciones e impresiones
+
+`RegistroSalidas` deja en `AuditoriaSeguridad` quién sacó datos: `DATOS_EXPORTADOS` (clientes, libros, proveedores, usuarios, auditoría, ventas, inventario y reportes) y `DATOS_IMPRESOS` (los listados, la auditoría y los historiales), con la cantidad de filas, el archivo y los filtros. Se anota cuando el archivo ya se guardó o cuando se mandaron todas las hojas a la impresora, no al abrir la vista previa. Los tickets, los recibos y los PDF de una orden o devolución no se registran: son de una sola operación. No detecta Ctrl+C, fotos ni capturas de pantalla.
+
 ## Eventos sin pérdidas
 
 - **Con un cambio de datos** (medios de pago, usuarios, grupos, blanqueo y cambio de clave, desbloqueo): el evento se agrega con `BitacoraSeguridad.Crear` al mismo contexto que el cambio. Se guardan los dos o ninguno.

@@ -274,6 +274,16 @@ namespace Vista
             return filtro;
         }
 
+        /// <summary>El filtro en palabras, para la auditoría.</summary>
+        private string DescribirFiltro(FiltroVentas f) => string.Join(" · ", new[]
+        {
+            f.Desde == null ? "Todas las fechas" : $"{f.Desde:dd/MM/yyyy} a {f.Hasta:dd/MM/yyyy}",
+            string.IsNullOrEmpty(f.Cliente) ? null : $"Cliente \"{f.Cliente}\"",
+            f.NumeroComprobante == null ? null : $"Comprobante {txtComprobante.Text.Trim()}",
+            cbEstado.SelectedIndex > 0 ? cbEstado.Text : null,
+            f.MetodoPagoId == null ? null : $"Medio de pago {cbMetodoPago.Text}",
+        }.Where(s => s != null));
+
         private void ProgramarRecarga()
         {
             if (inicializando) return;
@@ -756,6 +766,7 @@ namespace Vista
                 return;
             }
 
+            string descripcion = DescribirFiltro(filtro);
             using var dialogo = new SaveFileDialog
             {
                 Filter = "Archivo CSV (Excel)|*.csv",
@@ -797,6 +808,7 @@ namespace Vista
 
                 // UTF-8 con BOM y separador ';' para que Excel en español lo abra bien con doble clic.
                 await File.WriteAllTextAsync(dialogo.FileName, sb.ToString(), new UTF8Encoding(true), ctsFormulario.Token);
+                await RegistroSalidas.ExportadoAsync("Ventas", todas.Ventas.Count, dialogo.FileName, descripcion);
                 MessageBox.Show($"Se exportaron {todas.Ventas.Count} venta(s).", "Exportación completa",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             }

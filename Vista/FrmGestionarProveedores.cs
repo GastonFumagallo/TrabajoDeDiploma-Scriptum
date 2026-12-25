@@ -51,6 +51,7 @@ namespace Vista
                     Estado = estado,
                     CondicionFiscal = cbFiltroExtra.SelectedItem as string is { } c && c != TodasLasCondiciones ? c : null,
                 }, ct),
+                FiltroPropio = () => cbFiltroExtra.SelectedIndex > 0 ? $"Condición fiscal {cbFiltroExtra.Text}" : null,
                 AbrirEdicion = AbrirEdicion,
                 CambiarEstadoServicio = servicio.CambiarEstadoAsync,
                 AdvertenciaBaja = p => p.OrdenesActivas > 0

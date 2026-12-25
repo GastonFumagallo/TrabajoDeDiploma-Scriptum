@@ -53,6 +53,7 @@ namespace Vista
                     Estado = estado,
                     Localidad = cbFiltroExtra.SelectedItem as string is { } l && l != TodasLasLocalidades ? l : null,
                 }, ct),
+                FiltroPropio = () => cbFiltroExtra.SelectedIndex > 0 ? $"Localidad {cbFiltroExtra.Text}" : null,
                 AbrirEdicion = AbrirEdicion,
                 CambiarEstadoServicio = servicio.CambiarEstadoAsync,
                 AdvertenciaBaja = c => c.Ventas > 0 ? $"tiene {c.Ventas} venta(s) registradas; se conservan en el historial." : null,

@@ -42,6 +42,8 @@ namespace Vista.Auditoria
         private readonly Label lblResumen = new() { Dock = DockStyle.Bottom, Height = 28, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 0, 0) };
 
         private List<string> tiposEvento = new();
+        /// <summary>Filtros con que se buscó lo que muestra cada pestaña: los de la pantalla pueden haber cambiado sin volver a buscar.</summary>
+        private readonly Dictionary<DataGridView, string> filtrosPorGrilla = new();
         private readonly AutoCompleteStringCollection sugerenciasLibros = new(), sugerenciasFichas = new(), sugerenciasPermisos = new();
         /// <summary>Lo que se escribió en el buscador de cada pestaña, para no aplicar un título a los clientes.</summary>
         private readonly Dictionary<DataGridView, string> textoPorPestaña = new();
@@ -62,7 +64,7 @@ namespace Vista.Auditoria
 
             btnBuscar.Click += async (_, _) => await BuscarAsync();
             btnExportar.Click += async (_, _) => await ExportarAsync();
-            btnImprimir.Click += (_, _) => ImpresorGrilla.Previsualizar(this, GrillaActual, "Auditoría — " + tabs.SelectedTab!.Text, DescribirFiltros());
+            btnImprimir.Click += (_, _) => ImpresorGrilla.Previsualizar(this, GrillaActual, Listado, FiltrosMostrados, Listado, FiltrosMostrados);
             btnTrazabilidad.Click += (_, _) => AbrirTrazabilidad();
             btnVolver.Click += (_, _) => Volver();
             tabs.SelectedIndexChanged += async (_, _) => { AjustarFiltrosPorPestaña(); await BuscarAsync(); };
@@ -256,11 +258,13 @@ namespace Vista.Auditoria
             ctsCarga = CancellationTokenSource.CreateLinkedTokenSource(ctsFormulario.Token);
             var ct = ctsCarga.Token;
             var filtro = ArmarFiltro();
+            var grilla = GrillaActual;
+            string pedidos = DescribirFiltros(filtro);
             UseWaitCursor = true;
             try
             {
                 int cantidad;
-                switch (GrillaActual)
+                switch (grilla)
                 {
                     case var g when g == dgvFichas:
                         var fichas = await servicio.ObtenerCambiosFichasAsync(filtro, ct);
@@ -300,6 +304,7 @@ namespace Vista.Auditoria
                                           $"{cambios.Count(c => c.Campo.StartsWith("Precio"))} cambios de precio";
                         break;
                 }
+                filtrosPorGrilla[grilla] = pedidos;
                 if (cantidad >= filtro.Maximo)
                     lblResumen.Text += $" · se muestran los {filtro.Maximo} más recientes: acote el período";
             }
@@ -346,7 +351,9 @@ namespace Vista.Auditoria
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
             try
             {
+                var (listado, filtros) = (Listado, FiltrosMostrados);
                 int filas = await ExportadorGrilla.ExportarCsvAsync(grilla, dlg.FileName, ctsFormulario.Token);
+                await RegistroSalidas.ExportadoAsync(listado, filas, dlg.FileName, filtros);
                 MessageBox.Show(this, $"Se exportaron {filas} registros.", "Exportar", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
@@ -355,9 +362,12 @@ namespace Vista.Auditoria
             }
         }
 
-        private string DescribirFiltros()
+        /// <summary>Nombre de la pestaña actual al imprimir y en la auditoría.</summary>
+        private string Listado => "Auditoría — " + tabs.SelectedTab!.Text;
+        private string FiltrosMostrados => filtrosPorGrilla.GetValueOrDefault(GrillaActual, "");
+
+        private string DescribirFiltros(FiltroAuditoria f)
         {
-            var f = ArmarFiltro();
             return $"Período {f.Desde:dd/MM/yyyy} a {f.Hasta:dd/MM/yyyy}" +
                    (f.Usuario != null ? $" · Usuario: {f.Usuario}" : "") +
                    (f.Tipo != null ? $" · Tipo: {f.Tipo}" : "") +

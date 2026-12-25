@@ -60,6 +60,8 @@ namespace Vista
         ];
 
         private readonly BindingSource bsInventario = new();
+        /// <summary>Filtros de los productos que se ven, no los que se están escribiendo.</summary>
+        private string filtrosInventario = "";
         private readonly BindingSource bsOrdenes = new();
         private readonly PanelDevolucionesProveedor devoluciones = new();
         private readonly PanelFacturasProveedor facturas = new();
@@ -395,6 +397,7 @@ namespace Vista
             ctsCarga?.Cancel();
                 ctsCarga = CancellationTokenSource.CreateLinkedTokenSource(ctsFormulario.Token);
             var token = ctsCarga.Token;
+            string pedidos = DescribirFiltros();
             var seleccion = (reseleccionar ?? LibrosSeleccionados.Select(p => p.LibroId)).ToHashSet();
 
             try
@@ -407,6 +410,7 @@ namespace Vista
 
                 var productos = productosTask.Result;
                 bsInventario.DataSource = productos;
+                filtrosInventario = pedidos;
                 MostrarResumen(resumenTask.Result);
                 lblResumenInventario.Text =
                     $"{productos.Count} producto(s) mostrados · Valor a costo de lo filtrado: ${productos.Sum(p => p.ValorCosto):N2} · " +
@@ -431,6 +435,14 @@ namespace Vista
                 }
             }
         }
+
+        private string DescribirFiltros() => string.Join(" · ", new[]
+        {
+            string.IsNullOrWhiteSpace(txtBuscar.Text) ? null : $"Texto \"{txtBuscar.Text.Trim()}\"",
+            cbCategoria.SelectedIndex > 0 ? $"Categoría {cbCategoria.Text}" : null,
+            cbProveedor.SelectedIndex > 0 ? $"Proveedor {cbProveedor.Text}" : null,
+            cbEstado.SelectedIndex > 0 ? cbEstado.Text : null,
+        }.Where(s => s != null)) is { Length: > 0 } f ? f : "Todos los productos";
 
         private void MostrarResumen(ResumenInventarioDTO r)
         {
@@ -729,13 +741,7 @@ namespace Vista
             };
             if (dialogo.ShowDialog(this) != DialogResult.OK) return;
 
-            string descripcionFiltro = string.Join(" · ", new[]
-            {
-                string.IsNullOrWhiteSpace(txtBuscar.Text) ? null : $"Texto \"{txtBuscar.Text.Trim()}\"",
-                cbCategoria.SelectedIndex > 0 ? $"Categoría {cbCategoria.Text}" : null,
-                cbProveedor.SelectedIndex > 0 ? $"Proveedor {cbProveedor.Text}" : null,
-                cbEstado.SelectedIndex > 0 ? cbEstado.Text : null,
-            }.Where(s => s != null)) is { Length: > 0 } f ? f : "Todos los productos";
+            string descripcionFiltro = filtrosInventario;   // los de los productos que se exportan
 
             await EjecutarAsync(async () =>
             {
@@ -743,6 +749,7 @@ namespace Vista
                     await Task.Run(() => ExportadorInventario.ExportarPdf(dialogo.FileName, productos, descripcionFiltro));
                 else
                     await ExportadorInventario.ExportarCsvAsync(dialogo.FileName, productos, ctsFormulario.Token);
+                await RegistroSalidas.ExportadoAsync("Existencias", productos.Count, dialogo.FileName, descripcionFiltro);
                 MessageBox.Show($"Se exportaron {productos.Count} producto(s).", "Exportación completa", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }, "No se pudo exportar. Verificá que el archivo no esté abierto en otro programa.");
         }

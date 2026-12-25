@@ -1,3 +1,4 @@
+using Controladora;
 using Modelo;
 using System;
 using System.Collections.Generic;
@@ -48,6 +49,8 @@ namespace Vista.Comun
 
             /// <summary>Consulta al servicio. Recibe texto y estado; los filtros propios del formulario se capturan en el lambda.</summary>
             public required Func<string, FiltroEstadoActivo, CancellationToken, Task<List<TListado>>> Cargar { get; init; }
+            /// <summary>Filtros propios del formulario en palabras ("Género Novela"), para la auditoría. Null si no hay ninguno puesto.</summary>
+            public Func<string?>? FiltroPropio { get; init; }
             /// <summary>Abre el modal (null = alta) y devuelve el id guardado, o null si se canceló.</summary>
             public required Func<int?, int?> AbrirEdicion { get; init; }
             public required Func<int, bool, CancellationToken, Task> CambiarEstadoServicio { get; init; }
@@ -68,6 +71,8 @@ namespace Vista.Comun
         private CancellationTokenSource? ctsCarga;
         private Font? fuenteInactivo;
         private bool listo;
+        /// <summary>Filtros de las filas que se ven, no los que se están escribiendo: son los que se anotan al exportar o imprimir.</summary>
+        private string filtros = "";
 
         public ListadoAbm(Form form, Opciones opciones)
         {
@@ -144,6 +149,7 @@ namespace Vista.Comun
             var token = ctsCarga.Token;
             int? idActual = seleccionarId ?? (Seleccionado is TListado s ? o.Id(s) : null);
             var estado = (o.Estado.SelectedItem as OpcionEstado)?.Valor ?? FiltroEstadoActivo.Activos;
+            string pedidos = DescribirFiltros();
 
             try
             {
@@ -151,6 +157,7 @@ namespace Vista.Comun
                 var filas = await o.Cargar(o.Buscar.Text, estado, token);
                 if (token.IsCancellationRequested) return;
 
+                filtros = pedidos;
                 bs.DataSource = filas;   // reemplazo único del origen: sin parpadeo ni columnas regeneradas
                 o.Resumen.Text = filas.Count == 0
                     ? $"No hay {o.EntidadPlural} que coincidan con los filtros."
@@ -172,6 +179,16 @@ namespace Vista.Comun
                 }
             }
         }
+
+        private string DescribirFiltros() => string.Join(" · ", new[]
+        {
+            string.IsNullOrWhiteSpace(o.Buscar.Text) ? null : $"Texto \"{o.Buscar.Text.Trim()}\"",
+            o.FiltroPropio?.Invoke(),
+            o.Estado.Enabled ? o.Estado.Text : null,   // deshabilitado: el filtro propio lo reemplaza
+        }.Where(f => f != null));
+
+        /// <summary>Nombre del listado en la auditoría y en el archivo: "Clientes".</summary>
+        private string Listado => char.ToUpper(o.EntidadPlural[0]) + o.EntidadPlural[1..];
 
         /// <summary>Vuelve al estado inicial de filtros con una sola carga.</summary>
         /// <param name="limpiarPropios">
@@ -255,13 +272,15 @@ namespace Vista.Comun
             using var dialogo = new SaveFileDialog
             {
                 Filter = "Archivo CSV (Excel)|*.csv",
-                FileName = $"{char.ToUpper(o.EntidadPlural[0])}{o.EntidadPlural[1..]}_{DateTime.Now:yyyyMMdd_HHmm}.csv",
+                FileName = $"{Listado}_{DateTime.Now:yyyyMMdd_HHmm}.csv",
             };
             if (dialogo.ShowDialog(form) != DialogResult.OK) return;
 
             try
             {
+                string exportados = filtros;
                 int filas = await ExportadorGrilla.ExportarCsvAsync(o.Grilla, dialogo.FileName, Token);
+                await RegistroSalidas.ExportadoAsync(Listado, filas, dialogo.FileName, exportados);
                 MessageBox.Show(form, $"Se exportaron {filas} {o.EntidadPlural}.", "Exportación completa", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (IOException ex)
@@ -279,7 +298,7 @@ namespace Vista.Comun
         {
             if (bs.Count == 0) return;
             string titulo = $"Listado de {o.EntidadPlural}";
-            ImpresorGrilla.Previsualizar(form, o.Grilla, titulo, o.Resumen.Text.Split('·')[0].Trim());
+            ImpresorGrilla.Previsualizar(form, o.Grilla, titulo, o.Resumen.Text.Split('·')[0].Trim(), Listado, filtros);
         }
 
         private async void Form_KeyDown(object? sender, KeyEventArgs e)
