@@ -33,6 +33,7 @@ namespace Controladora
         public const string MedioPagoModificado = "MEDIO_PAGO_MODIFICADO";
         public const string DatosExportados = "DATOS_EXPORTADOS";
         public const string DatosImpresos = "DATOS_IMPRESOS";
+        public const string AuditoriaVerificada = "AUDITORIA_VERIFICADA";
 
         /// <summary>Evento para agregar al mismo contexto que el cambio, antes de guardar.</summary>
         /// <param name="usuario">Por defecto, el usuario logueado. En el login, el nombre que se tipeó.</param>

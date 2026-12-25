@@ -1909,6 +1909,40 @@ namespace Modelo.Migrations
                     b.ToTable("Usuarios");
                 });
 
+            modelBuilder.Entity("Modelo.SelloAuditoria", b =>
+                {
+                    b.Property<int>("SEL_ID")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("SEL_Codigo")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)");
+
+                    b.Property<DateTime>("SEL_Fecha")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("SEL_Huella")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)");
+
+                    b.Property<int>("SEL_RegistroId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SEL_Tabla")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.HasKey("SEL_ID");
+
+                    b.HasIndex("SEL_Tabla", "SEL_RegistroId")
+                        .IsUnique();
+
+                    b.ToTable("SellosAuditoria");
+                });
+
             modelBuilder.Entity("Modelo.Venta", b =>
                 {
                     b.Property<int>("VEN_ID")

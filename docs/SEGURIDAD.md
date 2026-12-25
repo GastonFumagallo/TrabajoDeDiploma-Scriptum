@@ -99,6 +99,19 @@ public void AnularVenta(int ventaId, string motivo)
 - `AUD_Codigo` sólo lo llevan los cargados después: evita duplicarlos y los distingue en la pantalla.
 - Límite: quien tenga acceso a esa PC puede borrar el archivo antes de que se cargue.
 
+## Integridad de los registros
+
+`IntegridadAuditoria` detecta si alguien cambió o borró un registro directamente en la base. No lo impide.
+
+- **Qué protege**: `AuditoriaLibros`, `AuditoriaFichas`, `AuditoriaPermisos`, `AuditoriaSeguridad`, `MovimientosStock` y las sesiones cerradas.
+- **Cómo**: cada registro tiene una fila en `SellosAuditoria` con la huella (SHA-256) de su contenido y un código que incluye el del sello anterior. Los sellos se numeran de corrido, sin saltos.
+- **Cuándo se sella**: al abrir el menú, cada un minuto, al salir, antes de un resguardo hecho desde el programa y antes de verificar. Va aparte de las operaciones y se saltea lo que otra caja esté guardando, así que ninguna venta espera.
+- **Marca de cada PC**: `%LocalAppData%\Scriptum\sello-<servidor>-<base>.json` guarda el último sello visto. Delata que se borró lo último o que se rehizo la cadena. Si no coincide, no se actualiza, salvo que haya una restauración posterior hecha desde el programa.
+- **Verificar integridad** (Auditoría, permiso `VerAuditoria`): muestra los problemas y deja el evento `AUDITORIA_VERIFICADA`.
+- **Al programar**: los registros de esas tablas no se modifican ni se borran. Una columna nueva no entra en la huella; cambiar los campos de `IntegridadAuditoria.Fuentes` haría figurar todo como modificado.
+- **Límites**: no ve lo que se altere antes de sellarse ni una fila falsa agregada a mano; lo anterior al primer sello se toma como estaba. No hay clave secreta: quien rehaga la cadena y además cambie la marca de cada PC no sería detectado.
+- **Si se restaura con SQL Server Management Studio**, o una PC tiene una versión anterior del programa, puede haber avisos sin que nadie haya alterado nada. En el primer caso, después de confirmarlo, se borra el archivo de marca de cada PC.
+
 ## Pendientes
 
 1. ~~**`Exigir` en el resto de la capa de negocio**~~ ✅ Hecho en ventas: registrar, aplicar descuento, anular, registrar y anular devoluciones, y gestionar medios de pago; en órdenes de reposición, en los ajustes y parámetros de stock, y en los servicios ABM de libros, clientes y proveedores (`AgregarX`, `ModificarX`, `EliminarX`; para reactivar alcanza con agregar o eliminar).
